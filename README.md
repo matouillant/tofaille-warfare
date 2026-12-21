@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D solo humoristique. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard fumigène. Prototype V0.1.
+FPS 3D solo humoristique. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard fumigène. Prototype V0.2.
 
 ## Jouer
 
@@ -9,15 +9,16 @@ FPS 3D solo humoristique. Défends la ferme-auberge à coups de pommes de terre,
 - PC : ZQSD / WASD ou flèches, souris pour viser, clic gauche pour lancer. Molette ou 1–6 pour changer d’objet. Maj : sprint ; espace : saut ; Ctrl : accroupissement ; Échap : pause.
 - Mobile : joystick, zone de visée tactile, boutons sprint/saut/lancer et inventaire.
 
-## Code source et build
+## V0.2
 
-- [Projet TypeScript complet et assets CC0](Tofaille-Warfare-V0.1-source.zip)
-- [Build Vite prêt à héberger](Tofaille-Warfare-V0.1-site.zip)
+Sur PC, choisir **Ultra PC** pour les ombres 4096 × 4096, le ciel HDR et les effets de lumière. Le jeu reste un prototype solo semi-réaliste. Les visages et les mains sont stylisés.
 
-Décompresser les sources, puis exécuter avec Node.js 24 : `npm ci`, `npm run dev`. Les assets sont inclus. `npm run build` produit le dossier dist ; `npm run preview` permet de le tester. Le workflow Pages publie le ZIP du build sur main.
+## Sources et compilation
+
+[Télécharger le jeu, ses sources et les ressources](Tofaille-Warfare-V0.2.zip)
+
+Extraire l’archive, puis exécuter `npm ci` et `npm run dev` avec Node.js 24. Pour reconstruire le jeu, utiliser `npm run build`. GitHub Pages assemble le contenu de public et dist pour éviter de stocker les textures en double dans l’archive.
 
 ## Technique et licences
 
-Babylon.js, TypeScript, Vite, WebGPU lorsque disponible, WebGL 2 en secours, Havok et modèles/textures Poly Haven sous [CC0](https://polyhaven.com/license). Les références précises sont documentées dans le README de l’archive source.
-
-Les tests automatisés Chromium en mode WebGL/Havok passent sur les scénarios PC et mobile émulé. Ce prototype utilise des décors semi-réalistes, des personnages procéduraux et une IA simplifiée ; pas de multijoueur ni de photogrammétrie des personnages.
+Babylon.js, TypeScript, Vite, WebGPU, WebGL 2 et Havok. Modèles et textures de [Poly Haven](https://polyhaven.com/license) sous CC0. Corps et animation de marche adaptés de [CesiumMan](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan) © 2017 Cesium sous [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modifications de la géométrie, des couleurs et de la vitesse de marche, ajout du visage et de la toque. Voir public/CREDITS.txt.
