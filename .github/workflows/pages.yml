@@ -2,36 +2,24 @@ name: Deploy Tofaille Warfare
 on:
   push:
     branches: [main]
-    paths:
-      - "Tofaille-Warfare-V0.1-site.zip"
+    paths: ['Tofaille-Warfare-V0.2.zip', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
   pages: write
   id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: true
 jobs:
-  build:
+  publish:
     runs-on: ubuntu-latest
+    environment: github-pages
     steps:
       - uses: actions/checkout@v4
-      - name: Extract verified Vite build
-        run: |
-          unzip -q Tofaille-Warfare-V0.1-site.zip -d dist
+      - run: |
+          unzip -q Tofaille-Warfare-V0.2.zip 'dist/*' 'public/*'
+          cp -R public/. dist/
           test -f dist/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v4
