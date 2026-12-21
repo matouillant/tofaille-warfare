@@ -2,7 +2,7 @@ name: Deploy Tofaille Warfare
 on:
   push:
     branches: [main]
-    paths: ['Tofaille-Warfare-V0.6.zip', '.github/workflows/pages.yml']
+    paths: ['Tofaille-Warfare-V0.7.zip', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          unzip -q Tofaille-Warfare-V0.6.zip 'dist/*' 'public/*'
+          unzip -q Tofaille-Warfare-V0.7.zip 'dist/*' 'public/*'
           cp -R public/. dist/
           test -f dist/index.html
       - uses: actions/configure-pages@v5
