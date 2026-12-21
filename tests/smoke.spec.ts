@@ -1,0 +1,126 @@
+import { test, expect } from "@playwright/test";
+import { Vector3 } from "@babylonjs/core";
+import { body, entry, floorHit } from "../src/contacts";
+test("Balayage rapide, tête, jambes, raté, sol et mur avant cible", () => {
+  const v = (x: number, y: number, z: number) => new Vector3(x, y, z),
+    o = v(0, 0, 10);
+  for (const h of [0.1, 1, 1.8]) {
+    const a = v(0, h, 0),
+      b = v(0, h, 25);
+    const t = body(a, b, o, 0.1);
+    expect(t).toBeLessThan(1);
+    expect(
+      entry(a, b, { min: v(-1, 0, 4), max: v(1, 2, 4.01) }, 0.11),
+    ).toBeLessThan(t);
+  }
+  expect(body(v(0.9, 1, 0), v(0.9, 1, 25), o, 0.1)).toBe(Infinity);
+  expect(floorHit(v(0, 2, 0), v(0, -2, 8), 0, () => 0)).toBeCloseTo(0.5);
+});
+test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await expect(page.locator("#start")).toBeEnabled({ timeout: 90000 });
+  await expect(page.locator("#renderer")).toContainText("Havok");
+  await page.locator("#start").click();
+  await expect(page.locator(".locked")).toHaveCount(7);
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.enemyList[0].root.position.set(0, 0, -2);
+  });
+  await page.mouse.click(640, 360);
+  await expect(page.locator("#result")).toContainText("34");
+  await page.keyboard.press("6");
+  await expect(page.locator("#guide")).toContainText("Cochon");
+  await page.screenshot({ path: "/tmp/v3.jpg" });
+  const result = await page.evaluate(() => {
+    const g = (window as any).__game,
+      c = g.scene.activeCamera.position;
+    const v = (x: number, y: number, z: number) => c.clone().set(x, y, z);
+    const shoot = (a: any, b: any) => {
+      g.createProjectile(0, a, b.subtract(a).normalize());
+      g.advance(g.shots.at(-1), a.subtract(b).length() / 30);
+    };
+    g.enemyList.forEach((e: any, i: number) =>
+      e.root.position.set(20 + i, 0, 20),
+    );
+    const e = g.enemyList[0],
+      hp = e.hp;
+    e.root.position.set(3, 0, 8.5);
+    shoot(v(3, 1.68, 5), v(3, 1.68, 9));
+    const wall = hp - e.hp;
+    e.root.position.set(0, 0, 8.5);
+    shoot(v(0, 1.68, 5), v(0, 1.68, 9));
+    const door = hp - e.hp;
+    const pig = g.supplies.find((s: any) => s.hp),
+      p = pig.root.position;
+    for (let i = 0; i < 2; i++)
+      shoot(p.add(v(0, 0.5, -2)), p.add(v(0, 0.5, 1)));
+    c.copyFrom(p);
+    c.y = 1.68;
+    return [wall, door, pig.hp];
+  });
+  expect(result).toEqual([0, 34, 0]);
+  await expect(page.locator("#weaponName")).toHaveText("Lard appât");
+  for (const w of [4, 2, 3, 1]) {
+    await page.evaluate((w) => {
+      const g = (window as any).__game;
+      const p = g.supplies.find((s: any) => s.w === w).root.position;
+      g.scene.activeCamera.position.copyFrom(p);
+      g.scene.activeCamera.position.y = 1.68;
+    }, w);
+    await expect
+      .poll(() => page.evaluate(() => (window as any).__game.weapon))
+      .toBe(w);
+  }
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.scene.activeCamera.position.set(0, 1.68, -7);
+  });
+  await expect(page.locator("#landing")).toBeVisible();
+  await page.mouse.click(640, 360);
+  await expect(page.locator("#ammoCount")).toHaveText("7");
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__game.zones.length), {
+      timeout: 15000,
+    })
+    .toBeGreaterThan(0);
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    for (const e of [...g.enemyList]) g.damageEnemy(e, 10000);
+  });
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__game.wave), {
+      timeout: 30000,
+    })
+    .toBe(2);
+  expect(
+    await page.evaluate(() => {
+      const g = (window as any).__game;
+      return [g.enemies, g.enemyList[0].hp];
+    }),
+  ).toEqual([9, 72]);
+  await page.keyboard.press("g");
+  await expect(page.locator("#book button")).toHaveCount(8);
+  await page.locator("#restart").click();
+  await expect(page.locator(".locked")).toHaveCount(7);
+  expect(errors).toEqual([]);
+});
+test("Mobile tactile et inventaire portrait", async ({ browser }) => {
+  const page = await browser.newPage({
+    viewport: { width: 844, height: 390 },
+    isMobile: true,
+    hasTouch: true,
+    deviceScaleFactor: 1,
+  });
+  await page.goto("http://127.0.0.1:4173");
+  await page.locator("#start").tap({ timeout: 90000 });
+  await page.locator('button[aria-label="Bombe au munster"]').tap();
+  await expect(page.locator("#guide")).toContainText("Munster");
+  await page.locator("#fire").tap();
+  await page.screenshot({ path: "/tmp/mobile3.jpg" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const info = await page.locator("#inventory").boundingBox();
+  expect(info!.x + info!.width).toBeLessThanOrEqual(390);
+  await page.close();
+});

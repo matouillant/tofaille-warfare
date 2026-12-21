@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <meta name="theme-color" content="#17251e" />
+    <title>Tofaille Warfare — La bataille des Vosges</title>
+  </head>
+  <body>
+    <canvas id="world" aria-label="Monde 3D"></canvas>
+    <div id="vignette"></div>
+    <div id="hud" hidden>
+      <header>
+        <div class="brand">
+          TOFAILLE <b>WARFARE</b><small>FERME-AUBERGE · HAUTES-VOSGES</small>
+        </div>
+        <div class="mission">
+          <small>SURVIE · SOLO</small><strong id="wave">VAGUE 01</strong
+          ><span id="remaining">0 rivaux</span>
+          <div class="wavebar"><i id="progress"></i></div>
+        </div>
+        <button id="pause" class="icon" aria-label="Pause">Ⅱ</button>
+      </header>
+      <div hidden id="scope"></div>
+      <button hidden id="zoom">×4</button>
+      <div id="poison"></div>
+      <div id="heal"></div>
+      <div id="reticle"><i></i><i></i><i></i><i></i><b></b></div>
+      <div id="hitmarker">×</div>
+      <div id="landing" hidden></div>
+      <div id="result"></div>
+      <div id="bait"></div>
+      <div id="partner"></div>
+      <div id="tag" hidden></div>
+      <div id="alt"></div>
+      <div id="guide"></div>
+      <div id="toast"></div>
+      <div id="direction">N <span>·</span> 000°</div>
+      <aside id="objective">
+        <small>OBJECTIF</small><b>Défends la ferme-auberge</b>
+        <p>Arme grisée = suivre sa piste<br />G · Guide des armes</p>
+      </aside>
+      <div id="bottom">
+        <section class="health">
+          <small>ÉTAT DU JOUEUR</small>
+          <div class="stat"><strong id="hp">100</strong><span>PV</span></div>
+          <div class="track"><i id="hpbar"></i></div>
+          <div class="stamina">
+            <span>ENDURANCE</span>
+            <div class="track"><i id="stambar"></i></div>
+          </div>
+        </section>
+        <section id="inventory" aria-label="Armes"></section>
+        <section class="ammo">
+          <small id="weaponType">PROJECTILE</small
+          ><strong id="weaponName">Lance-patates</strong>
+          <div>
+            <b id="ammoCount">∞</b><span id="ammoInfo"> Réserve illimitée</span>
+          </div>
+          <div class="cool"><i id="cooldown"></i></div>
+        </section>
+      </div>
+      <div id="touch">
+        <div id="joystick"><div id="stick"></div></div>
+        <div id="lookzone"></div>
+        <div class="touchbuttons">
+          <button id="jump" aria-label="Sauter">↑</button
+          ><button id="run" aria-label="Courir">»</button
+          ><button id="fire" aria-label="Lancer">LANCER</button>
+        </div>
+      </div>
+    </div>
+    <div id="overlay">
+      <div class="panel">
+        <div class="eyebrow">
+          <span class="dot"></span> VOSGES · 48° N · FERME DES TOFAILLES
+        </div>
+        <h1>TOFAILLE<br /><em>WARFARE</em></h1>
+        <p class="lead">La bataille des Vosges.</p>
+        <p id="description">
+          Suis une arme grisée pour la trouver. Évite le munster, même le tien !
+          Les tartes rendent 35 PV. Gare aux haches et aux charges des chamois.
+        </p>
+        <nav id="maps" aria-label="Choisir la carte"></nav>
+        <div id="mapdesc"></div>
+        <div id="loadstatus">
+          <span class="dot"></span> Initialisation du monde 3D…
+        </div>
+        <div class="settings">
+          <label for="quality">Qualité graphique</label
+          ><select id="quality">
+            <option value="low">Faible</option>
+            <option value="medium" selected>Élevée</option>
+            <option value="high">Ultra PC</option>
+          </select>
+        </div>
+        <section id="modes" hidden>
+          <div class="duo">
+            <button id="coop">Coop · 2 vs PNJ</button
+            ><button id="duel" aria-controls="formats" aria-expanded="false">
+              Duel · 1 vs 1
+            </button>
+          </div>
+          <section hidden id="formats">
+            <small>FORMAT DU DUEL</small>
+            <div class="duo">
+              <button id="timed">3 minutes<span>Meilleur score</span></button
+              ><button id="race">
+                10 éliminations<span>Premier à 10</span>
+              </button>
+            </div>
+          </section>
+          <div class="duo">
+            <input
+              id="roomCode"
+              aria-label="Code ou lien du salon"
+              placeholder="Code ou lien du salon"
+              autocomplete="off"
+            /><button id="join">Rejoindre</button>
+          </div>
+        </section>
+        <section id="room" hidden>
+          <div id="roomStatus" role="status"></div>
+          <div class="duo" id="sharing" hidden>
+            <strong id="token"></strong
+            ><button id="copy">Copier le lien</button>
+          </div>
+          <button id="leave">Quitter le salon</button>
+        </section>
+        <button id="start" disabled>CHARGEMENT…</button
+        ><button id="restart" hidden>RECOMMENCER</button>
+        <details id="manual">
+          <summary>Guide des armes · G</summary>
+          <p>Choisis une arme pour jouer avec elle ou suivre sa piste.</p>
+          <div id="book"></div>
+        </details>
+        <div class="controls">
+          <div><b>Z Q S D / W A S D</b><small>Déplacement</small></div>
+          <div><b>Souris / tactile</b><small>Viser et lancer</small></div>
+          <div>
+            <b>1–8 · Maj · Espace</b><small>Armes · sprint · saut</small>
+          </div>
+        </div>
+        <footer>
+          <span id="renderer">Rendu 3D</span><span>V0.8 · Hautes-Vosges</span>
+        </footer>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou à deux. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.7.
+FPS 3D humoristique en solo ou à deux. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.8.
 
 ## Jouer
 
@@ -17,7 +17,7 @@ FPS 3D humoristique en solo ou à deux. Défends la ferme-auberge à coups de po
 
 En coop, les PNJ attaquent le joueur debout le plus proche. Les tirs directs entre alliés sont désactivés. Le munster reste toxique pour tous. Après un K.-O., tiens dix secondes pour que ton coéquipier revienne avec 70 PV. Deux K.-O. simultanés terminent la partie.
 
-En duel, chaque joueur commence avec 100 PV et les patates. Aucun ennemi contrôlé par le jeu. Le premier K.-O. termine la manche. Les deux peuvent voter pour la revanche. Les ressources et les tartes sont communes aux deux joueurs dans chaque mode.
+En duel, chaque joueur commence avec 100 PV et les patates. Aucun ennemi contrôlé par le jeu. Choisis **3 minutes** pour gagner au meilleur score, avec possibilité de match nul, ou **10 éliminations** pour jouer sans limite de temps jusqu’au dixième point. Chaque mort rapporte un point au rival. Après 3 secondes, tu reviens avec 100 PV et ton équipement. Le chrono s’arrête pendant les pauses communes. Les deux peuvent voter pour la revanche. Les ressources et les tartes sont communes aux deux joueurs dans chaque mode.
 
 L’hôte calcule les impacts, la vie, les ressources et les vagues. Garde son onglet ouvert. Les joueurs échangent leurs données de partie par WebRTC via PeerJS, sans utiliser le micro ni la caméra. Le service public de mise en relation et les relais peuvent être indisponibles ou bloqués. Partage le lien avec un joueur de confiance. La partie se termine en cas de déconnexion et il faut recréer un salon. Ce mode amical ne dispose pas de protection anti-triche.
 
@@ -54,13 +54,20 @@ Départ avec les patates uniquement. Une arme grisée sert de balise. Sélection
 
 La fumée empêche les nouveaux tirs à distance quand tu es dedans. Le cercle jaune estime le premier impact sur le décor sans prévoir les mouvements ennemis. Les ressources reviennent en 25 secondes de jeu, les cochons en 35 secondes. Chaque vague rend 20 PV.
 
-Sur PC, choisir **Ultra PC** pour les ombres 4096 × 4096, le ciel HDR et les effets de lumière. Le jeu reste un prototype semi-réaliste. Le visage est une reconstruction 3D avec une texture adaptée par IA à partir de la photo fournie. Les mains restent stylisées.
+Sur PC, choisir **Ultra PC** pour les ombres 4096 × 4096, le ciel HDR et les effets de lumière. Le jeu reste un prototype semi-réaliste. Les fermiers portent un chapeau vosgien et une moustache sculptée en 3D. Les mains restent stylisées.
 
 ## Sources et compilation
 
-[Télécharger le jeu, ses sources et les ressources](Tofaille-Warfare-V0.7.zip)
+Avec Node.js 24 et Git, lancer ces commandes depuis un terminal.
 
-Extraire l’archive, puis exécuter `npm ci` et `npm run dev` avec Node.js 24. Pour reconstruire le jeu, utiliser `npm run build`. GitHub Pages assemble le contenu de public et dist pour éviter de stocker les textures en double dans l’archive.
+```sh
+git clone https://github.com/matouillant/tofaille-warfare.git
+cd tofaille-warfare
+npm ci
+npm run dev
+```
+
+Les modèles et textures sont versionnés dans `public/assets`. La compilation avec `npm run build` produit le site dans `dist`. Chaque mise à jour de `main` lance la compilation et les tests Chromium. GitHub Pages publie le résultat si ces étapes réussissent.
 
 ## Technique et licences
 

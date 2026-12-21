@@ -1,0 +1,195 @@
+import { test, expect } from "@playwright/test";
+for (const mode of ["duel", "chrono", "coop"])
+  test("Réseau " + mode, async ({ browser }) => {
+    test.setTimeout(300000);
+    const errors: string[] = [];
+    const pages = await Promise.all(
+      [0, 1].map(async () => {
+        const p = await browser.newPage({
+          viewport: { width: 640, height: 400 },
+        });
+        p.on("pageerror", (e) => {
+          errors.push(e.message);
+          console.log(e.message);
+        });
+        p.on("console", (m) => {
+          if (m.type() === "error") console.log(m.text().slice(0, 200));
+        });
+        await p.goto("/?local=1&carte=ferme");
+        await p.locator("#quality").selectOption("low");
+        await expect(p.locator("#modes")).toBeVisible({ timeout: 60000 });
+        return p;
+      }),
+    );
+    const [a, b] = pages;
+    const versus = mode !== "coop";
+    await a.locator(versus ? "#duel" : "#coop").click();
+    if (versus) await a.locator(mode === "chrono" ? "#timed" : "#race").click();
+    await expect(a.locator("#token")).toBeVisible({ timeout: 15000 });
+    if (mode === "coop") {
+      await b.goto(
+        "/?local=1&carte=ferme#" + (await a.locator("#token").innerText()),
+      );
+    } else {
+      await b.locator("#roomCode").fill(await a.locator("#token").innerText());
+      await b.locator("#join").click();
+    }
+    for (const p of pages)
+      await expect(p.locator("#start")).toHaveText("JE SUIS PRÊT", {
+        timeout: 30000,
+      });
+    const ready = async () => {
+      for (const p of pages) await p.locator("#start").click();
+      for (const p of pages)
+        await expect(p.locator("#overlay")).toBeHidden({ timeout: 15000 });
+    };
+    await ready();
+    for (const p of pages)
+      await p.evaluate(() => (window as any).__game.engine.setHardwareScalingLevel(3));
+    const game = (p: typeof a) =>
+      p.evaluate(() => {
+        const g = (window as any).__game;
+        return [g.enemies, g.hp, g.net.otherHP, g.wave];
+      });
+    await expect
+      .poll(() => game(b), { timeout: 18000 })
+      .toEqual(versus ? [0, 100, 100, 0] : [7, 100, 100, 1]);
+    await a.screenshot({ path: "/tmp/" + mode + "7.jpg" });
+    if (versus) {
+      const skip = async (seconds: number) =>
+        a.evaluate((s) => {
+          const original = performance.now.bind(performance);
+          performance.now = () => original() + s * 1000;
+        }, seconds);
+      const score = async (p: typeof a) =>
+        p.evaluate(() => (window as any).__game.net.score);
+      expect(await b.evaluate(() => (window as any).__game.net.timed)).toBe(
+        mode === "chrono",
+      );
+      if (mode === "chrono") {
+        await b.keyboard.press("Escape");
+        await expect(a.locator("#overlay")).toBeVisible({ timeout: 10000 });
+        const left = await a.evaluate(
+          () => (window as any).__game.net.remaining,
+        );
+        await skip(190);
+        await ready();
+        await expect
+          .poll(() => a.evaluate(() => (window as any).__game.net.remaining))
+          .toBeGreaterThan(left - 10);
+        await skip(181);
+        for (const p of pages)
+          await expect(p.locator("#loadstatus")).toHaveText("ÉGALITÉ", {
+            timeout: 12000,
+          });
+        await ready();
+      }
+      for (let i = 1; i <= 3; i++) {
+        await b.evaluate(() => {
+          (window as any).__game.selectWeapon(0);
+          (window as any).__game.fire();
+        });
+        if (i < 3)
+          await expect
+            .poll(async () => (await game(a))[1], { timeout: 12000 })
+            .toBe(100 - 34 * i);
+        else
+          await expect.poll(() => score(b), { timeout: 12000 }).toEqual([0, 1]);
+      }
+      await expect
+        .poll(() => game(a), { timeout: 11000 })
+        .toEqual([0, 100, 100, 0]);
+      if (mode === "chrono") {
+        await skip(180);
+        await expect(a.locator("#loadstatus")).toHaveText("DÉFAITE", {
+          timeout: 12000,
+        });
+        await expect(b.locator("#loadstatus")).toHaveText("VICTOIRE", {
+          timeout: 12000,
+        });
+      } else {
+        for (let i = 1; i <= 10; i++) {
+          await a.evaluate(() => {
+            const g = (window as any).__game;
+            const p = g.net.remote.clone();
+            g.createProjectile(7, p, g.position.set(1, 0, 0));
+            g.advance(g.shots.at(-1), 0.01);
+          });
+          if (i === 10) break;
+          await expect.poll(() => score(b), { timeout: 8000 }).toEqual([i, 1]);
+          await skip(4);
+          await expect
+            .poll(() => game(b), { timeout: 8000 })
+            .toEqual([0, 100, 100, 0]);
+        }
+        await expect(a.locator("#loadstatus")).toHaveText("VICTOIRE", {
+          timeout: 12000,
+        });
+        await expect(b.locator("#loadstatus")).toHaveText("DÉFAITE", {
+          timeout: 12000,
+        });
+        expect(await score(b)).toEqual([10, 1]);
+      }
+      await ready();
+      await expect.poll(() => game(a)).toEqual([0, 100, 100, 0]);
+      await expect.poll(() => score(b)).toEqual([0, 0]);
+    } else {
+      await a.evaluate(() => {
+        const g = (window as any).__game;
+        g.enemyList.forEach((e: any, i: number) =>
+          e.root.position.set(30 + i, 0, 20),
+        );
+        g.enemyList[0].root.position.set(2, 0, -3);
+      });
+      await b.evaluate(() => {
+        (window as any).__game.selectWeapon(0);
+        (window as any).__game.fire();
+      });
+      for (const p of pages)
+        await expect
+          .poll(
+            () => p.evaluate(() => (window as any).__game.enemyList[0].hp),
+            { timeout: 12000 },
+          )
+          .toBe(33);
+      await a.evaluate(() => {
+        const g = (window as any).__game;
+        g.supplies.find((s: any) => s.w === 7).root.position.set(2, 0, -7);
+      });
+      await expect(b.locator("#weaponName")).toContainText("Mirabelle", {
+        timeout: 10000,
+      });
+      await a.evaluate(() => {
+        const g = (window as any).__game;
+        for (const e of [...g.enemyList]) g.damageEnemy(e, 1000);
+      });
+      await expect
+        .poll(() => game(b), { timeout: 24000 })
+        .toEqual([9, 100, 100, 2]);
+      await a.evaluate(() => {
+        const g = (window as any).__game;
+        g.enemyList.forEach((e: any, i: number) =>
+          e.root.position.set(65 + i, 0, 45),
+        );
+        g.scene.activeCamera.position.x = -11;
+        g.zone(g.net.remote.clone(), 3);
+      });
+      await expect
+        .poll(async () => (await game(b))[1], { timeout: 90000 })
+        .toBe(0);
+      await expect
+        .poll(async () => (await game(b))[1], { timeout: 110000 })
+        .toBe(70);
+    }
+    await b.keyboard.press("Escape");
+    await expect(a.locator("#overlay")).toBeVisible({ timeout: 12000 });
+    await ready();
+    await b
+      .locator("#world")
+      .evaluate(() => window.dispatchEvent(new Event("pagehide")));
+    await expect(a.locator("#loadstatus")).toHaveText("SALON FERMÉ", {
+      timeout: 12000,
+    });
+    expect(errors).toEqual([]);
+    for (const p of pages) await p.close();
+  });
