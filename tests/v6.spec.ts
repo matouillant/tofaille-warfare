@@ -50,6 +50,25 @@ test("Munster cumulatif, soin, chamois, hache, noyau et pastille à retardement"
   });
   expect(stats).toEqual([100, 43, 95, 38, 87, 30, 82, 92, 6, 7]);
   await page.screenshot({ path: "/tmp/v6.jpg" });
+  const offsets = await page.evaluate(() => {
+    const g = (window as any).__game;
+    const values: number[] = [];
+    for (const e of g.enemyList.filter((e: any) => e.kind === 2)) {
+      const wrist = e.root
+        .getDescendants()
+        .find((node: any) => node.name.endsWith("arm_joint_R__3_"));
+      const handle = e.parts.find((m: any) => m.name === "Manche de hache");
+      values.push(
+        handle
+          .getAbsolutePosition()
+          .subtract(wrist.getAbsolutePosition())
+          .length(),
+      );
+    }
+    return values;
+  });
+  expect(Math.min(...offsets)).toBeGreaterThan(0.04);
+  expect(Math.max(...offsets)).toBeLessThan(0.12);
   await page.keyboard.press("v");
   await expect(page.locator("#scope")).toBeVisible();
   await page.keyboard.press("v");

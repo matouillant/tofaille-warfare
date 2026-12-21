@@ -1945,12 +1945,12 @@ function portrait(parent: TransformNode, kind: number) {
     vd.applyToMesh(headSource);
     heads[kind] = headSource;
     headSource.material = m;
+    headSource.receiveShadows = true;
     headSource.isVisible = false;
   }
   const face = headSource.createInstance("Visage sculpté");
   face.parent = parent;
   face.isVisible = true;
-  face.receiveShadows = true;
 
   return face;
 }
@@ -2009,7 +2009,11 @@ function dress(part: Mesh, kind: number) {
         z = pos[j + 2];
       const fold =
         0.006 * Math.sin(91 * z + 19 * y) * Math.cos(22 * x - 12 * y);
-      if (z > 1.16) {
+      if (Math.abs(y) > 0.449) {
+        pos[j] = 0.067 + (x - 0.067) * 0.53;
+        pos[j + 1] = Math.sign(y) * (0.449 + (Math.abs(y) - 0.449) * 0.15);
+        pos[j + 2] = 0.875 + (z - 0.875) * 0.51;
+      } else if (z > 1.16) {
         pos[j] *= 0.23;
         pos[j + 1] *= 0.23;
         pos[j + 2] = 1.16 + (z - 1.16) * 0.42;
@@ -2025,10 +2029,10 @@ function dress(part: Mesh, kind: number) {
         if (z < 0.7) pos[j + 1] += Math.sign(y) * (0.011 + fold);
       }
       if (kind === 2 && !glove && side > 0.146 && h > 0.72) {
-        const edge = clamp(0.15 + 1.4 * x, 0.03, 0.35);
+        const edge = clamp(0.073 + 0.52 * x, 0.013, 0.135);
         uv.push(
           (2 + edge) / 3,
-          1 - 0.328 * clamp((Math.abs(y) - 0.08) * 2.24, 0.02, 0.97),
+          1 - 0.313 * clamp((Math.abs(y) - 0.14) * 3.1, 0.02, 0.87),
         );
         colors.push(0.98, 0.98, 0.98, 1);
       } else if (jacket) {
@@ -2071,6 +2075,103 @@ function dress(part: Mesh, kind: number) {
   part.setVerticesData("position", pos);
   part.setVerticesData("uv", uv);
   part.setVerticesData("color", colors);
+}
+
+// The original skinned model tapers to a point below each wrist. Fit a separate
+// leather glove here, then place the tool in the palm in character space.
+function workGlove(sign: number, grip: boolean) {
+  const hide = mats.leather ?? textured("leather", "brown_leather", 1.4);
+  const shapes = [
+    cyl("Revers", 0.073, 0.142, 0.115, V(0, 0.006, 0), hide, undefined, 20),
+    ball("Paume", 0.112, V(0, -0.055, 0), V(0.83, 1.18, 1.07), hide),
+    ball(
+      "Pouce",
+      0.047,
+      V(-sign * 0.038, -0.055, 0.046),
+      V(0.86, 1.45, 0.9),
+      hide,
+    ),
+  ];
+  for (let i = 0; i < 4; i++) {
+    const finger = ball(
+      "Doigt",
+      0.032,
+      V(
+        -sign * (grip ? 0.024 : 0.008),
+        -0.106 + (i === 3 ? 0.014 : 0),
+        0.044 - i * 0.029,
+      ),
+      V(1, grip ? 1.54 : 2.17 - i * 0.11, 1),
+      hide,
+    );
+    finger.rotation.z = -sign * (grip ? 0.78 : 0.27);
+    shapes.push(finger);
+  }
+  const glove = Mesh.MergeMeshes(shapes, true)!;
+  glove.name = "Gant de travail";
+  glove.receiveShadows = true;
+  return glove;
+}
+
+function woodAxe(glove: Mesh) {
+  const handle = cyl(
+    "Manche de hache",
+    0.84,
+    0.041,
+    0.048,
+    V(-0.037, -0.07, 0.028),
+    mats.wood,
+    glove,
+    20,
+  );
+  // Pivot at the closed hand, keeping the longer end towards the blade.
+  handle.bakeTransformIntoVertices(Matrix.Translation(0, 0.255, 0));
+  handle.rotation.set(0.37, 0.42, -0.34);
+  handle.scaling.z = 1.21;
+  const steel = material("Acier forgé", "#595d5f");
+  steel.specularColor.set(0.46, 0.45, 0.43);
+  const bevel = material("Biseau", "#b5b4aa");
+  bevel.specularColor.set(0.87, 0.86, 0.81);
+  // Cross sections across the poll, eye, cheek and curved cutting edge.
+  const sections = [
+    [-0.073, 0.028, 0.525, 0.628],
+    [-0.059, 0.032, 0.52, 0.634],
+    [0, 0.038, 0.516, 0.634],
+    [0.048, 0.025, 0.525, 0.63],
+    [0.09, 0.017, 0.508, 0.633],
+    [0.14, 0.011, 0.467, 0.642],
+    [0.166, 0.006, 0.452, 0.647],
+    [0.185, 0.001, 0.441, 0.651],
+  ].map(([z, w, b, t], index) =>
+    Array.from({ length: 24 }, (_, i) => {
+      const a = (2 * Math.PI * i) / 24;
+      const side = Math.sin(a),
+        h = Math.cos(a);
+      return V(
+        w * Math.sign(side) * Math.abs(side) ** 0.43,
+        (b + t) * 0.5 + (t - b) * 0.5 * Math.sign(h) * Math.abs(h) ** 0.57,
+        z + (index > 4 ? ((0.014 * (index - 4)) / 3) * (1 - h * h) : 0),
+      );
+    }),
+  );
+  for (const [rings, mat] of [
+    [sections.slice(0, 7), steel],
+    [sections.slice(6), bevel],
+  ] as const) {
+    const blade = MeshBuilder.CreateRibbon(
+      "Fer de hache",
+      {
+        pathArray: rings,
+        closePath: true,
+        sideOrientation: Mesh.DOUBLESIDE,
+      },
+      scene,
+    );
+    blade.material = mat;
+    blade.parent = handle;
+    blade.receiveShadows = true;
+  }
+  box("Talon", 0.055, 0.099, 0.009, 0, 0.576, -0.072, steel, handle);
 }
 
 function chamois(root: TransformNode) {
@@ -2144,15 +2245,36 @@ function spawnEnemy(forced?: number) {
   const neck = root
     .getDescendants()
     .find((n) => n.name.endsWith("neck_joint_2")) as TransformNode;
+  const hands = [-1, 1].map((sign) => {
+    const joint = sign === 1 ? "arm_joint_R__3_" : "arm_joint_L__2_";
+    const wrist = root
+      .getDescendants()
+      .find((n) => n.name.endsWith(joint)) as TransformNode;
+    const glove = workGlove(sign, kind === 2 && sign === 1);
+    glove.parent = root;
+    parts.push(glove);
+    if (kind === 2 && sign === 1) woodAxe(glove);
+    return { wrist, glove, sign };
+  });
+  const inverse = Matrix.Identity();
   const head = new TransformNode("Visage", scene);
   head.parent = root;
   head.rotation.y = Math.PI;
   const observer = scene.onBeforeRenderObservable.add(() => {
-    head.position.copyFrom(
-      Vector3.TransformCoordinates(
-        neck.getAbsolutePosition(),
-        root.computeWorldMatrix(true).clone().invert(),
-      ),
+    root.computeWorldMatrix(true).invertToRef(inverse);
+    for (const { wrist, glove, sign } of hands) {
+      Vector3.TransformCoordinatesToRef(
+        wrist.computeWorldMatrix(true).getTranslation(),
+        inverse,
+        glove.position,
+      );
+      glove.rotation.z = sign * 0.15;
+      glove.rotation.x = clamp(-glove.position.z * 1.1, -0.38, 0.36);
+    }
+    Vector3.TransformCoordinatesToRef(
+      neck.computeWorldMatrix(true).getTranslation(),
+      inverse,
+      head.position,
     );
     head.position.y += 0.144;
     head.position.z -= 0.024;
@@ -2204,39 +2326,6 @@ function spawnEnemy(forced?: number) {
         head,
       );
     }
-    const axe = cyl(
-      "Manche de hache",
-      1.01,
-      0.047,
-      0.058,
-      V(0.327, 1.025, 0.254),
-      mats.wood,
-      root,
-    );
-    axe.rotation.x = 0.37;
-    axe.rotation.z = -0.22;
-    box(
-      "Hache",
-      0.087,
-      0.214,
-      0.34,
-      0,
-      0.383,
-      0.082,
-      material("Fer", "#626762"),
-      axe,
-    );
-    box(
-      "Tranchant",
-      0.06,
-      0.265,
-      0.039,
-      0,
-      0.38,
-      0.26,
-      material("Fil", "#e2e8de"),
-      axe,
-    );
   }
   parts.push(
     ball(
@@ -2269,9 +2358,9 @@ function spawnEnemy(forced?: number) {
     const fold = cyl(
       "Col",
       0.049,
-      0.206 + i * 0.027,
-      0.225 + i * 0.027,
-      V(0, -0.217 - i * 0.024, 0.011),
+      0.227 + i * 0.027,
+      0.249 + i * 0.027,
+      V(0, -0.202 - i * 0.033, 0.011),
       scarf,
       head,
       24,
