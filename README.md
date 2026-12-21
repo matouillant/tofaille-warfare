@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou à deux. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.9.
+FPS 3D humoristique en solo ou à deux. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.10.
 
 ## Jouer
 
@@ -29,7 +29,7 @@ Trois tartes aux brimbelles par carte rendent chacune jusqu’à 35 PV par proxi
  
 Les adversaires arrivent de directions différentes à chaque partie. Les provisions changent de place dans leur secteur. Pour détourner un groupe, lance du lard derrière lui. À l’impact, les rivaux à moins de 18 m suivent l’odeur pendant 8 secondes. Le compteur affiche combien ont mordu à l’appât.
 
-La ferme, la scierie et les crêtes ont chacune un sol distinct. La végétation comprend des touffes d’herbe et des buissons en 3D. Le cochon a été modélisé dans Blender.
+La ferme, la scierie et les crêtes ont chacune un sol distinct. La végétation comprend des touffes d’herbe et des buissons en 3D.
 
 Choisis une carte depuis le menu ou la pause. Changer de carte commence une nouvelle partie. Les lieux et altitudes sont fictifs.
 
@@ -48,17 +48,21 @@ Départ avec les patates uniquement. Une arme grisée sert de balise. Sélection
 | Saucisson | 44 par passage | Traverse et revient. Clôture ouest |
 | Munster | 24 sur les rivaux à l’impact | Nuage de 6 m pendant 8 s. 5, 8, 11, 14 PV perdus puis 3 de plus chaque seconde, toi inclus. Sors pour remettre le compteur à zéro. |
 | Brimbelles | 12 par baie | Maintenir le tir. Buissons bleus |
-| Lard | 15 | Appât sur 18 m et fumée sur 7 m pendant 8 s. Abattre un cochon et ramasser le lard |
+| Lard | 15 | Appât sur 18 m et fumée sur 7 m pendant 8 s. Abattre un cochon et passer dessus pour prendre le lard |
 | Pastille explosive du sapin | 135 | Rayon de 5,5 m après 1,2 s au sol. Cherche les bonbons verts au sud-ouest. |
 | Mirabelle longue portée | 175 | 10 noyaux sur le râtelier à l’est. Clic droit, V ou bouton ×4 pour la lunette. |
 
 La fumée empêche les nouveaux tirs à distance quand tu es dedans. Le cercle jaune estime le premier impact sur le décor sans prévoir les mouvements ennemis. Les ressources reviennent en 25 secondes de jeu, les cochons en 35 secondes. Chaque vague rend 20 PV.
 
-## Rendu de la V0.9
+## Rendu de la V0.10
 
 Sur un PC équipé d’une carte graphique dédiée, sélectionner **Ultra PC**. Le jeu utilise des ombres de 4 096 pixels, des reflets calculés à partir d’un environnement HDR et une occlusion ambiante sur les appareils compatibles. Le ciel panoramique est indépendant de l’éclairage. Les modes allégés réduisent la résolution du rendu et les effets.
 
-Les personnages portent des vêtements texturés et des visages fictifs modelés en 3D. Le gant se déforme pendant le lancer. Les sapins proches ont un tronc et des branches en volume. Au loin, des silhouettes de sapins entrecroisées permettent de couvrir les versants en limitant le nombre de triangles.
+Les personnages et les animaux sont de vrais modèles 3D riggés, issus de la bibliothèque Microsoft Rocketbox : visages et vêtements en haute définition, relief et rugosité, trois nuances de tenue par rôle. La marche, la course et l’attente des humains viennent de captures de mouvement. L’allure suit la distance réellement parcourue, avec un fondu entre chaque animation. Les coups partent avant l’impact pour que la hache touche au moment des dégâts, le buste encaisse les tirs et les corps tombent en suivant la pente.
+
+Le chamois marche, trotte, galope en charge et donne un coup de tête. Le cochon fouille le sol, se promène et détale quand il est touché. Le bras du joueur, les vivres et la carabine ont aussi été refaits.
+
+Les sapins proches ont un tronc et des branches en volume. Au loin, des silhouettes de sapins entrecroisées permettent de couvrir les versants en limitant le nombre de triangles.
 
 ## Sources et compilation
 
@@ -75,7 +79,7 @@ Les modèles et textures sont versionnés dans `public/assets`. La compilation a
 
 ## Technique et licences
 
-Babylon.js, TypeScript, Vite, WebGPU, WebGL 2 et Havok. Modèles et textures de [Poly Haven](https://polyhaven.com/license) sous CC0. Corps et animation de marche adaptés de [CesiumMan](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan) © 2017 Cesium sous [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modifications de la géométrie, des couleurs et de la vitesse de marche, ajout du visage, du chapeau vosgien et du gilet. Voir public/CREDITS.txt.
+Babylon.js, TypeScript, Vite, WebGPU, WebGL 2 et Havok. Modèles et textures de [Poly Haven](https://polyhaven.com/license) sous CC0. Personnages, animaux et captures de mouvement adaptés de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) © 2020 Microsoft sous licence MIT. `scripts/vivants/construire.sh` les reconstruit avec Blender (module Python `bpy`). Voir public/CREDITS.txt.
 
 
 ## Tests

@@ -25,8 +25,8 @@ test("Nouveaux départs, végétation et lard jeté à l’opposé du joueur", a
       change,
       homes().filter((p: any, i: number) => p.subtract(old[i]).length() > 0.01)
         .length,
-      ...["Herbier", "Fourré", "Porc vosgien", "Visage sculpté"].map(
-        (n) => g.scene.meshes.filter((m: any) => m.name === n).length,
+      ...["Herbier", "Fourré", "MESH_pig", "m112_"].map(
+        (n) => g.scene.meshes.filter((m: any) => m.name.startsWith(n)).length,
       ),
     ];
   });

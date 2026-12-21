@@ -1,4 +1,4 @@
-import { buildChamois } from "./chamois";
+import { Vivant, chargerVivants, doigts, especes, tenir, vivre } from "./vivants";
 import { GroundCover, meadowGrass, distantForest, contact } from "./biome";
 import {
   online,
@@ -31,8 +31,6 @@ import {
   ImageProcessingConfiguration,
   SSAO2RenderingPipeline,
   PointLight,
-  AssetContainer,
-  InstantiatedEntries,
   Engine,
   WebGPUEngine,
   Scene,
@@ -233,12 +231,15 @@ const obstacles: Obstacle[] = [];
 type Enemy = {
   net?: number;
   root: TransformNode;
+  corps: Vivant;
   parts: AbstractMesh[];
   hp: number;
   attack: number;
-  phase: number;
   slow: number;
-  legs: Mesh[];
+  // Number of blows started, and the last one: 1 = strike, 2 = throw.
+  coups: number;
+  geste: number;
+  arme: boolean;
   kind: number;
   exposure: number;
   charge: number;
@@ -1423,138 +1424,19 @@ async function forest() {
   for (const m of potatoSource) m.setEnabled(false);
 }
 let food: TransformNode,
-  fingers: Array<(open: number) => void> = [],
+  poigne = 0,
   throwing = 0,
   duration = 0,
   pending = -1;
+// Size of what is carried, brought back to the scale of a real hand.
+const portions = [0.42, 0.5, 0.56, 0.5, 0.42, 0.5, 0.42, 0.8];
 function grip(w: number) {
-  fingers = [];
-  const leather = mats.leather ?? textured("leather", "brown_leather", 1.4),
-    seam = material("couture", "#ab8255"),
-    cloth = (mats.manche ??
-      textured("manche", "poly_wool_herringbone", 2)) as PBRMaterial;
-  cloth.albedoColor.set(0.155, 0.225, 0.19);
-  const arm = cyl(
-    "Manche",
-    0.54,
-    0.19,
-    0.24,
-    V(0.146, -0.205, -0.298),
-    cloth,
-    held,
-    24,
-  );
-  arm.rotation.set(1.74, -0.33, 0.07);
-  for (let i = 0; i < 5; i++) {
-    const cuff = cyl(
-      "Poignet",
-      0.022,
-      0.19,
-      0.19,
-      V(0.04 + i * 0.007, -0.151 - i * 0.004, -0.073 - i * 0.02),
-      i === 2 ? seam : leather,
-      held,
-      32,
-    );
-    cuff.rotation.copyFrom(arm.rotation);
-  }
-  ball(
-    "Gant",
-    0.22,
-    V(0.012, -0.119, 0.043),
-    V(1.05, 0.6, 1.37),
-    leather,
-    held,
-  );
-  // Continuous leather shells. Bend each digit along its own variable-radius arc.
-  for (let i = 0; i < 5; i++) {
-    const thumb = i === 4,
-      side = thumb ? -1 : 1;
-    const digit = new TransformNode("Articulation", scene);
-    digit.parent = held;
-    digit.position.set(
-      thumb ? -0.052 : 0.071,
-      -0.116,
-      thumb ? -0.035 : -0.012 + i * 0.048,
-    );
-    digit.rotation.x = thumb ? 0.15 : (1.5 - i) * 0.063;
-    const length = thumb ? 0.184 : 0.19 - 0.004 * i - 0.017 * (i === 3 ? 1 : 0);
-    const girth = thumb ? 0.033 : 0.0265 - i * 0.001;
-    const rings = 29,
-      segments = 22;
-    const idx: number[] = [],
-      uv: number[] = [],
-      colors: number[] = [];
-    const coords = new Float32Array((rings + 1) * (segments + 1) * 3),
-      norms = coords.slice();
-    const mesh = new Mesh("Gant cousu", scene);
-    mesh.parent = digit;
-    mesh.material = leather;
-    mesh.alwaysSelectAsActiveMesh = true;
-    for (let k = 0; k <= rings; k++)
-      for (let j = 0; j <= segments; j++) {
-        const n = k * (segments + 1) + j;
-        if (k < rings && j < segments)
-          idx.push(
-            n,
-            n + 1,
-            n + segments + 1,
-            n + 1,
-            n + segments + 2,
-            n + segments + 1,
-          );
-        const t = k / rings;
-        uv.push((j / segments) * 0.52, t * 0.62);
-        const stitch = (j === 5 || j === 16) && k % 3 !== 0,
-          fold = k === 10 || k === 18;
-        const v = stitch ? 1.67 : fold ? 0.55 : 0.76 + 0.25 * t;
-        colors.push(v, v, v, 1);
-      }
-    const sculpt = (open: number) => {
-      let x = 0,
-        y = -0.012;
-      for (let k = 0; k <= rings; k++) {
-        const t = k / rings;
-        const bend =
-          side *
-          (0.85 +
-            open * 0.52 -
-            (1 - open) *
-              ((w === 3 ? 1.97 : 1.75) * t + Math.sin(t * 6.28) * -0.082));
-        x += (Math.sin(bend) * length) / rings;
-        y += (Math.cos(bend) * length) / rings;
-        const r =
-          girth *
-          (1.07 - 0.22 * t + 0.053 * Math.cos(6 * Math.PI * t)) *
-          Math.sqrt(Math.max(0.0001, 1 - Math.max(0, (t - 0.82) / 0.18) ** 2));
-        for (let j = 0; j <= segments; j++) {
-          const a = (j * 2 * Math.PI) / segments,
-            ridge = j === 5 || j === 16 ? 1.052 : 1;
-          const n = (k * (segments + 1) + j) * 3;
-          coords[n] = x + r * Math.cos(a) * Math.cos(bend) * ridge;
-          coords[n + 1] = y - r * Math.cos(a) * Math.sin(bend) * ridge;
-          coords[n + 2] = r * Math.sin(a) * ridge;
-        }
-      }
-      VertexData.ComputeNormals(coords, idx, norms);
-    };
-    sculpt(0);
-    const vd = new VertexData();
-    vd.positions = coords;
-    vd.normals = norms;
-    vd.indices = idx;
-    vd.uvs = uv;
-    vd.colors = colors;
-    vd.applyToMesh(mesh, true);
-    let last = 0;
-    fingers.push((open) => {
-      if (open === last) return;
-      last = open;
-      sculpt(open);
-      mesh.updateVerticesData("position", coords);
-      mesh.updateVerticesData("normal", norms);
-    });
-  }
+  const bras = tenir(held);
+  // The rifle is held by the wrist of its stock, everything else in the palm.
+  if (w === 7) bras.position.set(0.012, -0.03, -0.2);
+  else if (w === 1 || w === 3) bras.position.set(0.045, -0.035, -0.01);
+  poigne = w === 7 ? 0.7 : w === 2 ? 0.55 : w === 1 || w === 3 ? 0 : 0.12;
+  doigts(w === 1 || w === 3 ? 0.35 : 0, poigne);
 }
 function gesture(dt: number, bob: number) {
   const progress = duration ? 1 - throwing / duration : 1;
@@ -1563,10 +1445,10 @@ function gesture(dt: number, bob: number) {
     recover = Math.sin(Math.PI * clamp((progress - 0.48) / 0.52, 0, 1));
   const side = weapon === 2 ? 1.7 : weapon === 4 ? 0.22 : 1;
   held.position.set(
-    (mobile && innerWidth < innerHeight ? 0.115 : 0.286) +
+    (mobile && innerWidth < innerHeight ? 0.09 : 0.225) +
       side * (wind * 0.084 - swing * 0.14),
-    -0.208 + bob + wind * 0.047 + swing * 0.106 - recover * 0.17,
-    0.62 - wind * 0.14 + swing * 0.24,
+    -0.186 + bob + wind * 0.047 + swing * 0.1 - recover * 0.17,
+    0.47 - wind * 0.1 + swing * 0.2,
   );
   held.rotation.set(
     0.09 - wind * 0.57 + swing * 0.74,
@@ -1575,20 +1457,22 @@ function gesture(dt: number, bob: number) {
   );
   const open =
     clamp((progress - 0.26) * 7, 0, 1) * clamp((0.94 - progress) * 6, 0, 1);
-  fingers.forEach((f) => f(open));
+  doigts(Math.max(open, weapon === 1 || weapon === 3 ? 0.35 : 0), poigne);
   if (pending >= 0 && progress >= 0.33) {
     const w = pending;
     pending = -1;
     const forward = cam.getForwardRay().direction;
     const from = cam.position.clone();
+    lancers++;
     if (guest) send({ t: "shoot", ...pose(), dir: forward.asArray(), w });
     else createProjectile(w, from, forward);
     if (w === 7) sound(79, 0.23, "sawtooth", 0.13);
     sound(w === 4 ? 470 : 180, 0.12, "triangle", 0.07);
   }
   food.setEnabled(progress < 0.33 || progress > 0.84);
+  const taille = portions[weapon];
   food.scaling.setAll(
-    progress > 0.84 ? clamp((progress - 0.84) / 0.16, 0.01, 1) : 1,
+    taille * (progress > 0.84 ? clamp((progress - 0.84) / 0.16, 0.01, 1) : 1),
   );
   if (weapon === 7) {
     held.position.set(
@@ -1597,12 +1481,14 @@ function gesture(dt: number, bob: number) {
       0.708 - 0.066 * swing,
     );
     held.rotation.set(0.078 - 0.06 * swing, -0.126, 0);
+    doigts(0, poigne);
     food.setEnabled(true);
-    food.scaling.setAll(1);
+    food.scaling.setAll(taille);
   }
   throwing = Math.max(0, throwing - dt);
 }
 function heldObject(w: number) {
+  tenir(null);
   held?.dispose();
   held = new TransformNode("Objet en main", scene);
   held.parent = cam;
@@ -1611,9 +1497,9 @@ function heldObject(w: number) {
   grip(w);
   food = new TransformNode("Aliment", scene);
   food.parent = held;
+  food.scaling.setAll(portions[w]);
   const m = material("food" + w, data[w].color);
-  if (w === 6) candy(food);
-  if (w === 7) rifle(food);
+  if (w) vivre(w, food).rotation.z = w === 2 ? 0.75 : 0;
   if (w === 0) {
     const originals = potatoSource.filter(
       (m) => m instanceof Mesh && m.getTotalVertices() > 0,
@@ -1648,82 +1534,6 @@ function heldObject(w: number) {
           food,
         );
   }
-  if (w === 1) {
-    const pot = cyl(
-      "Cocotte",
-      0.18,
-      0.36,
-      0.28,
-      V(0, 0, 0.03),
-      material("cast", "#242a26"),
-      food,
-    );
-    pot.rotation.z = 0.2;
-    for (let i = 0; i < 14; i++)
-      box(
-        "Tofaille",
-        0.07,
-        0.05,
-        0.08,
-        rng(-0.12, 0.12),
-        rng(0.075, 0.12),
-        rng(-0.11, 0.16),
-        m,
-        food,
-      );
-  }
-  if (w === 2) {
-    const sa = cyl("Saucisson", 0.44, 0.13, 0.14, V(0, 0.04, 0.05), m, food);
-    sa.rotation.z = 0.95;
-    for (const s of [-1, 1])
-      ball(
-        "Ficelle",
-        0.06,
-        V(s * 0.18, 0.04 - s * 0.12, 0.05),
-        V(0.6, 1, 0.8),
-        material("twine", "#dac2a0"),
-        food,
-      );
-  }
-  if (w === 3) {
-    cyl("Munster", 0.12, 0.32, 0.32, V(0, 0.04, 0.03), m, food);
-    for (let i = 0; i < 8; i++)
-      ball(
-        "Croûte",
-        0.028,
-        V(rng(-0.12, 0.12), 0.1, rng(-0.1, 0.15)),
-        V(1, 0.2, 1),
-        material("rind", "#db8436"),
-        food,
-      );
-  }
-  if (w === 4) {
-    for (let i = 0; i < 18; i++)
-      ball(
-        "Brimbelle",
-        0.083,
-        V(rng(-0.11, 0.11), rng(-0.015, 0.09), rng(-0.09, 0.16)),
-        V(1, 1, 1),
-        m,
-        food,
-      );
-  }
-  if (w === 5) {
-    for (let i = 0; i < 4; i++) {
-      const b = box(
-        "Lard",
-        0.28,
-        0.047,
-        0.18,
-        0,
-        i * 0.045 - 0.025,
-        0.05,
-        i % 2 ? m : material("fat", "#e5c4a4"),
-        food,
-      );
-      b.rotation.z = 0.08 * i;
-    }
-  }
 }
 
 let zoomed = false;
@@ -1734,69 +1544,6 @@ function scope(on: boolean) {
   $("zoom").hidden = weapon !== 7;
   $("zoom").textContent = zoomed ? "×1" : "×4";
   held.setEnabled(!zoomed);
-}
-function candy(parent: TransformNode) {
-  const sugar = material("Bourgeons", "#1d9866"),
-    foil = material("Papier", "#b6ffc9");
-  ball("Bonbon au sapin", 0.22, V(), V(1.35, 1, 1), sugar, parent);
-  for (const i of [-1, 1]) {
-    const twist = cyl(
-      "Papillote",
-      0.085,
-      0.15,
-      0.035,
-      V(i * 0.18, 0, 0),
-      foil,
-      parent,
-      7,
-    );
-    twist.rotation.z = (-i * Math.PI) / 2;
-  }
-  cyl(
-    "Bague dorée",
-    0.064,
-    0.23,
-    0.23,
-    V(),
-    material("Miel", "#ffd66d"),
-    parent,
-    24,
-  ).rotation.z = Math.PI / 2;
-}
-function rifle(parent: TransformNode) {
-  const steel = material("Acier bruni", "#263234"),
-    brass = material("Laiton", "#dc9c45"),
-    wood = material("Noyer", "#773d25");
-  box("Crosse en noyer", 0.097, 0.125, 0.68, 0, 0.033, 0.05, wood, parent);
-  box("Culasse", 0.09, 0.084, 0.36, 0, 0.12, 0.02, steel, parent);
-  for (const [z, y, length, d, m] of [
-    [0.5, 0.117, 0.75, 0.054, steel],
-    [0.87, 0.117, 0.068, 0.071, brass],
-    [0, 0.237, 0.34, 0.087, steel],
-    [-0.17, 0.237, 0.07, 0.111, brass],
-    [0.18, 0.237, 0.12, 0.135, steel],
-    [-0.21, 0.237, 0.012, 0.09, material("Verre", "#123533")],
-  ] as const)
-    cyl(
-      "Lunette et canon",
-      length,
-      d,
-      d,
-      V(0, y, z),
-      m,
-      parent,
-      24,
-    ).rotation.x = Math.PI / 2;
-  for (const i of [-1, 1])
-    box("Monture", 0.06, 0.08, 0.046, 0, 0.18, i * 0.1, steel, parent);
-  ball(
-    "Mirabelle",
-    0.093,
-    V(0.067, 0.147, -0.093),
-    V(1, 1.08, 1),
-    brass,
-    parent,
-  );
 }
 function updateInventory() {
   const el = $("inventory");
@@ -1842,355 +1589,61 @@ function selectWeapon(i: number) {
   updateInventory();
   sound(230, 0.06, "triangle", 0.025);
 }
-let cast: AssetContainer;
-const anim = new Map<TransformNode, InstantiatedEntries>();
-const heads: Mesh[] = [];
-function portrait(parent: TransformNode, kind: number) {
-  let headSource = heads[kind];
-  if (!headSource) {
-    const m = material("Carnation", "#fffbf5");
-    m.diffuseTexture ??= new Texture(assets + "visages-fictifs.webp", scene);
-    m.emissiveColor.set(0.2, 0.17, 0.15);
-    m.specularColor = new Color3(0.024, 0.018, 0.012);
-    m.backFaceCulling = false;
-    const p: number[] = [],
-      uv: number[] = [],
-      indices: number[] = [],
-      normals: number[] = [];
-    // Cross sections in portrait coordinates: height, half-width, depth and sagittal offset.
-    const profile = [
-      [4, 7, 5, 14],
-      [18, 62, 69, 13],
-      [48, 102, 107, 14],
-      [88, 132, 135, 13],
-      [135, 143, 147, 10],
-      [170, 139, 145, 7],
-      [222, 134, 144, 5],
-      [269, 126, 126, -6],
-      [300, 121, 112, -11],
-      [336, 104, 89, -22],
-      [364, 72, 61, -42],
-      [382, 39, 33, -65],
-      [388, 1, 1, -73],
-    ];
-    const count = 72,
-      steps = 64;
-    for (let j = 0; j <= steps; j++) {
-      const y = 4 + (j / steps) * 384;
-      const k = Math.max(
-        1,
-        profile.findIndex((row) => row[0] >= y),
-      );
-      const a = profile[k - 1],
-        b = profile[k],
-        f = (y - a[0]) / (b[0] - a[0]);
-      const at = (n: number) => a[n] + (b[n] - a[n]) * f;
-      for (let i = 0; i <= count; i++) {
-        const angle = Math.PI * 2 * (i / count - 0.5),
-          front = Math.cos(angle),
-          x = at(1) * Math.sin(angle);
-        const bump = (u: number, v: number, s: number, t: number) =>
-          Math.exp(-(((Math.abs(x) - u) / s) ** 2 + ((y - v) / t) ** 2));
-        const relief =
-          32 * bump(0, 222, 25, 22) +
-          21 * bump(0, 193, 18, 51) +
-          13 * bump(33, 231, 20, 14) +
-          15 * bump(70, 212, 37, 32) -
-          12 * bump(56, 167, 30, 18) +
-          8 * bump(58, 136, 35, 18) +
-          20 * bump(0, 277, 75, 35) +
-          23 * bump(0, 335, 54, 30);
-        const z = at(3) - at(2) * front - relief * Math.max(0, front);
-        p.push(
-          (kind === 1 ? 0.00093 : 0.00102) * x,
-          (188 - y) * 0.00099,
-          z * 0.00105,
-        );
-        const u =
-          front >= 0
-            ? x
-            : Math.sign(x) * at(1) * (0.98 + 0.014 * Math.sin(angle * 29));
-        const stretch = kind === 1 ? 0.766 : 0.846;
-        const atlasY = clamp(
-          0.356 + (y - 167) * (y < 167 ? 0.0024 : 0.00279),
-          0.023,
-          0.963,
-        );
-        const sampleX =
-          165 + u * stretch * (y > 327 ? 1 - (y - 327) * 0.003 : 1);
-        uv.push(
-          ((kind % 2) + sampleX / 330) * 0.5,
-          1 - (Math.floor(kind / 2) + atlasY) * 0.5,
-        );
-        if (i < count && j < steps) {
-          const n = j * (count + 1) + i;
-          indices.push(
-            n,
-            n + count + 1,
-            n + 1,
-            n + 1,
-            n + count + 1,
-            n + count + 2,
-          );
-        }
-      }
-    }
-    VertexData.ComputeNormals(p, indices, normals);
-    const vd = new VertexData();
-    vd.positions = p;
-    vd.normals = normals;
-    vd.uvs = uv;
-    vd.indices = indices;
-    headSource = new Mesh("Portrait", scene);
-    vd.applyToMesh(headSource);
-    heads[kind] = headSource;
-    headSource.material = m;
-    headSource.receiveShadows = true;
-    headSource.isVisible = false;
-  }
-  const face = headSource.createInstance("Visage sculpté");
-  face.parent = parent;
-  face.isVisible = true;
-
-  return face;
-}
-
-let outfits: DynamicTexture;
-async function clothTextures() {
-  const load = async (name: string) => {
-    const image = new Image();
-    image.src = assets + name;
-    await image.decode();
-    return image;
-  };
-  const [jackets, wool, leather] = await Promise.all(
-    [
-      "tenues.webp",
-      "poly_wool_herringbone_diff.jpg",
-      "brown_leather_diff.jpg",
-    ].map(load),
-  );
-  outfits = new DynamicTexture(
-    "Atelier",
-    { width: 2048, height: 2048 },
-    scene,
-    true,
-  );
-  const c = outfits.getContext();
-  c.drawImage(jackets, 0, 0, 2048, 1360);
-  c.drawImage(wool, 0, 1360, 1024, 688);
-  c.drawImage(leather, 1024, 1360, 1024, 688);
-  outfits.update();
-}
-function tailor(kind: number) {
-  const m = material("habit" + kind, "#ffffff");
-  m.diffuseTexture = outfits;
-  m.emissiveColor.set(0.14, 0.125, 0.11);
-  return m;
-}
-function dress(part: Mesh, kind: number) {
-  // Split the UVs along garment boundaries while preserving the skin weights.
-  part.convertToUnIndexedMesh();
-  const pos = part.getVerticesData("position", true, true)!;
-  const uv: number[] = [],
-    colors: number[] = [];
-  for (let i = 0; i < pos.length; i += 9) {
-    const center = (j: number) =>
-      (pos[i + j] + pos[i + j + 3] + pos[i + j + 6]) / 3;
-    const side = Math.abs(center(1)),
-      h = center(2),
-      front = center(0) > -0.01;
-    const jacket = h > 0.708 && h < 1.17 && side < 0.146;
-    const glove = side > 0.463,
-      boot = h < 0.14;
-    for (let j = i; j < i + 9; j += 3) {
-      const x = pos[j],
-        y = pos[j + 1],
-        z = pos[j + 2];
-      const fold =
-        0.006 * Math.sin(91 * z + 19 * y) * Math.cos(22 * x - 12 * y);
-      if (Math.abs(y) > 0.449) {
-        pos[j] = 0.067 + (x - 0.067) * 0.53;
-        pos[j + 1] = Math.sign(y) * (0.449 + (Math.abs(y) - 0.449) * 0.15);
-        pos[j + 2] = 0.875 + (z - 0.875) * 0.51;
-      } else if (z > 1.16) {
-        pos[j] *= 0.23;
-        pos[j + 1] *= 0.23;
-        pos[j + 2] = 1.16 + (z - 1.16) * 0.42;
-      } else {
-        pos[j] += (x > 0 ? 1 : -1) * (0.008 + fold);
-        if (z > 0.7 && Math.abs(y) < 0.26)
-          pos[j + 1] *=
-            1 + (0.19 + fold) * clamp((0.26 - Math.abs(y)) / 0.115, 0, 1);
-        if (z > 0.78 && Math.abs(y) > 0.13 && Math.abs(y) < 0.47) {
-          const bone = 1.112 - 0.43 * Math.abs(y);
-          pos[j + 2] += (z - bone) * 0.16 + fold * 0.36;
-        }
-        if (z < 0.7) pos[j + 1] += Math.sign(y) * (0.011 + fold);
-      }
-      if (kind === 2 && !glove && side > 0.146 && h > 0.72) {
-        const edge = clamp(0.073 + 0.52 * x, 0.013, 0.135);
-        uv.push(
-          (2 + edge) / 3,
-          1 - 0.313 * clamp((Math.abs(y) - 0.14) * 3.1, 0.02, 0.87),
-        );
-        colors.push(0.98, 0.98, 0.98, 1);
-      } else if (jacket) {
-        uv.push(
-          (kind + clamp(0.5 + y * 3.23, 0.022, 0.978)) / 3,
-          1 -
-            (((front ? 0 : 1) + clamp((1.13 - z) / 0.41, 0.016, 0.978)) * 680) /
-              2048,
-        );
-        const ao = clamp(
-          0.93 - 1.6 * Math.max(0, z - 1.03) + fold * 12,
-          0.54,
-          1,
-        );
-        colors.push(ao, ao, ao, 1);
-      } else {
-        const u = (boot || glove ? 0.5 : 0) + 0.25 + 0.36 * y + 0.2 * x;
-        uv.push(u, 0.017 + z * 0.246);
-        const tint =
-          boot || glove
-            ? [0.34, 0.27, 0.25]
-            : h < 0.71
-              ? [0.14, 0.18, 0.21]
-              : kind === 2
-                ? [0.55, 0.085, 0.047]
-                : kind === 1
-                  ? [0.14, 0.21, 0.17]
-                  : [1.13, 1.09, 1.01];
-        const stripe =
-          kind === 2 &&
-          !glove &&
-          h > 0.72 &&
-          (Math.floor(y * 36) + Math.floor(z * 36)) % 2 === 0
-            ? 0.45
-            : 1;
-        colors.push(...tint.map((t) => t * stripe), 1);
-      }
-    }
-  }
-  part.setVerticesData("position", pos);
-  part.setVerticesData("uv", uv);
-  part.setVerticesData("color", colors);
-}
-
-// The original skinned model tapers to a point below each wrist. Fit a separate
-// leather glove here, then place the tool in the palm in character space.
-function workGlove(sign: number, grip: boolean) {
-  const hide = mats.leather ?? textured("leather", "brown_leather", 1.4);
-  const shapes = [
-    cyl("Revers", 0.073, 0.142, 0.115, V(0, 0.006, 0), hide, undefined, 20),
-    ball("Paume", 0.112, V(0, -0.055, 0), V(0.83, 1.18, 1.07), hide),
-    ball(
-      "Pouce",
-      0.047,
-      V(-sign * 0.038, -0.055, 0.046),
-      V(0.86, 1.45, 0.9),
-      hide,
-    ),
-  ];
-  for (let i = 0; i < 4; i++) {
-    const finger = ball(
-      "Doigt",
-      0.032,
-      V(
-        -sign * (grip ? 0.024 : 0.008),
-        -0.106 + (i === 3 ? 0.014 : 0),
-        0.044 - i * 0.029,
-      ),
-      V(1, grip ? 1.54 : 2.17 - i * 0.11, 1),
-      hide,
-    );
-    finger.rotation.z = -sign * (grip ? 0.78 : 0.27);
-    shapes.push(finger);
-  }
-  const glove = Mesh.MergeMeshes(shapes, true)!;
-  glove.name = "Gant de travail";
-  glove.receiveShadows = true;
-  return glove;
-}
-
-function woodAxe(glove: Mesh) {
-  const handle = cyl(
-    "Manche de hache",
-    0.84,
-    0.041,
-    0.048,
-    V(-0.037, -0.07, 0.028),
-    mats.wood,
-    glove,
-    20,
-  );
-  // Pivot at the closed hand, keeping the longer end towards the blade.
-  handle.bakeTransformIntoVertices(Matrix.Translation(0, 0.255, 0));
-  handle.rotation.set(0.37, 0.42, -0.34);
-  handle.scaling.z = 1.21;
-  const steel = material("Acier forgé", "#595d5f");
-  steel.specularColor.set(0.46, 0.45, 0.43);
-  const bevel = material("Biseau", "#b5b4aa");
-  bevel.specularColor.set(0.87, 0.86, 0.81);
-  // Cross sections across the poll, eye, cheek and curved cutting edge.
-  const sections = [
-    [-0.073, 0.028, 0.525, 0.628],
-    [-0.059, 0.032, 0.52, 0.634],
-    [0, 0.038, 0.516, 0.634],
-    [0.048, 0.025, 0.525, 0.63],
-    [0.09, 0.017, 0.508, 0.633],
-    [0.14, 0.011, 0.467, 0.642],
-    [0.166, 0.006, 0.452, 0.647],
-    [0.185, 0.001, 0.441, 0.651],
-  ].map(([z, w, b, t], index) =>
-    Array.from({ length: 24 }, (_, i) => {
-      const a = (2 * Math.PI * i) / 24;
-      const side = Math.sin(a),
-        h = Math.cos(a);
-      return V(
-        w * Math.sign(side) * Math.abs(side) ** 0.43,
-        (b + t) * 0.5 + (t - b) * 0.5 * Math.sign(h) * Math.abs(h) ** 0.57,
-        z + (index > 4 ? ((0.014 * (index - 4)) / 3) * (1 - h * h) : 0),
-      );
-    }),
-  );
-  for (const [rings, mat] of [
-    [sections.slice(0, 7), steel],
-    [sections.slice(6), bevel],
-  ] as const) {
-    const blade = MeshBuilder.CreateRibbon(
-      "Fer de hache",
-      {
-        pathArray: rings,
-        closePath: true,
-        sideOrientation: Mesh.DOUBLESIDE,
-      },
-      scene,
-    );
-    blade.material = mat;
-    blade.parent = handle;
-    blade.receiveShadows = true;
-  }
-  box("Talon", 0.055, 0.099, 0.009, 0, 0.576, -0.072, steel, handle);
-}
-
-function chamois(root: TransformNode) {
-  root.name = "Chamois";
-  const legs = buildChamois(scene, root);
-  const parts = root.getChildMeshes();
-  parts.forEach((p) => shadow.addShadowCaster(p));
-  enemies.push({
+// Seconds between the start of a blow and its impact, for each kind of rival.
+const elan = [0.52, 0.52, 0.71, 0.5];
+function acteur(kind: number, root: TransformNode): Enemy {
+  const corps = new Vivant(especes[kind], root, scene);
+  for (const m of corps.meshes) shadow.addShadowCaster(m);
+  return {
     root,
-    parts,
-    hp: 44 + wave * 6,
-    attack: 1,
-    phase: 0,
-    slow: 0,
-    legs,
-    kind: 3,
-    charge: 0,
+    corps,
+    parts: corps.meshes,
+    hp:
+      kind === 3
+        ? 44 + wave * 6
+        : kind === 2
+          ? 128 + wave * 12
+          : kind
+            ? 86 + wave * 8
+            : 62 + wave * 5,
     exposure: 0,
-  });
+    charge: 0,
+    attack: kind === 3 ? 1 : rng(0.7, 2),
+    slow: 0,
+    coups: 0,
+    geste: 0,
+    arme: false,
+    kind,
+  };
+}
+function frapper(e: Enemy, geste: number) {
+  e.coups++;
+  e.geste = geste;
+  e.corps.agir(geste === 2 ? "lancer" : "attaque");
+}
+// The fallen stay on the ground for a while, then sink out of sight.
+const chutes: { e: Enemy; t: number }[] = [];
+function abattre(e: Enemy) {
+  e.corps.tomber(walk);
+  chutes.push({ e, t: 6.5 });
+  if (chutes.length > (software ? 3 : mobile ? 6 : 14)) enterrer(chutes.shift()!);
+}
+function enterrer({ e }: { e: Enemy }) {
+  e.parts.forEach((p) => shadow.removeShadowCaster(p));
+  retire(e);
+}
+function animerVivants(dt: number) {
+  for (const e of enemies) e.corps.animer(dt);
+  for (const s of supplies) s.corps?.animer(dt);
+  for (const c of [...chutes]) {
+    c.t -= dt;
+    c.e.corps.animer(dt);
+    if (c.t < 1.2) c.e.root.position.y -= dt * 0.36;
+    if (c.t <= 0) {
+      chutes.splice(chutes.indexOf(c), 1);
+      enterrer(c);
+    }
+  }
 }
 function spawnEnemy(forced?: number) {
   let x = 0,
@@ -2215,230 +1668,12 @@ function spawnEnemy(forced?: number) {
   const kind =
     forced ??
     (enemies.length === 23 ? total - reserve - 1 : enemies.length) % 4;
-  shade(root, 1.35, 1.03);
-  if (kind === 3) {
-    chamois(root);
-    return;
-  }
-  root.name = ["Marcaire", "Lanceur", "Bûcheron"][kind];
-  const model = cast.instantiateModelsToScene(undefined, false, {
-    doNotInstantiate: true,
-  });
-  anim.set(root, model);
-  for (const n of model.rootNodes) {
-    n.parent = root;
-    (n as TransformNode).scaling.scaleInPlace(1.24);
-  }
-  const parts = root
-    .getChildMeshes()
-    .filter((m) => m.name !== "Contact" && m.getTotalVertices() > 0);
-  for (const part of parts) {
-    part.receiveShadows = true;
-
-    const m = tailor(kind);
-    m.specularColor = new Color3(0.022, 0.022, 0.022);
-    part.material = m;
-    if (part instanceof Mesh) part.makeGeometryUnique();
-    if (part instanceof Mesh) dress(part, kind);
-  }
-  for (const a of model.animationGroups) a.start(true, kind ? 1.1 : 1.55);
-  const neck = root
-    .getDescendants()
-    .find((n) => n.name.endsWith("neck_joint_2")) as TransformNode;
-  const hands = [-1, 1].map((sign) => {
-    const joint = sign === 1 ? "arm_joint_R__3_" : "arm_joint_L__2_";
-    const wrist = root
-      .getDescendants()
-      .find((n) => n.name.endsWith(joint)) as TransformNode;
-    const glove = workGlove(sign, kind === 2 && sign === 1);
-    glove.parent = root;
-    parts.push(glove);
-    if (kind === 2 && sign === 1) woodAxe(glove);
-    return { wrist, glove, sign };
-  });
-  const inverse = Matrix.Identity();
-  const head = new TransformNode("Visage", scene);
-  head.parent = root;
-  head.rotation.y = Math.PI;
-  const observer = scene.onBeforeRenderObservable.add(() => {
-    root.computeWorldMatrix(true).invertToRef(inverse);
-    for (const { wrist, glove, sign } of hands) {
-      Vector3.TransformCoordinatesToRef(
-        wrist.computeWorldMatrix(true).getTranslation(),
-        inverse,
-        glove.position,
-      );
-      glove.rotation.z = sign * 0.15;
-      glove.rotation.x = clamp(-glove.position.z * 1.1, -0.38, 0.36);
-    }
-    Vector3.TransformCoordinatesToRef(
-      neck.computeWorldMatrix(true).getTranslation(),
-      inverse,
-      head.position,
-    );
-    head.position.y += 0.144;
-    head.position.z -= 0.024;
-  });
-  root.onDisposeObservable.addOnce(() =>
-    scene.onBeforeRenderObservable.remove(observer),
-  );
-  head.scaling.setAll(kind === 2 ? 0.75 : 0.727);
-  const hat = mats.feutre ?? textured("feutre", "poly_wool_herringbone", 2);
-  (hat as PBRMaterial).albedoColor.set(0.055, 0.05, 0.044);
-  parts.push(portrait(head, kind));
-  if (kind === 2) {
-    const orange = material("Casque", "#ba571e");
-    ball(
-      "Casque forestier",
-      0.364,
-      V(0, 0.115, 0),
-      V(1, 0.69, 1),
-      orange,
-      head,
-    );
-    box("Visière", 0.345, 0.026, 0.23, 0, 0.088, -0.106, orange, head);
-    for (const side of [-1, 1]) {
-      ball(
-        "Casque antibruit",
-        0.121,
-        V(0.155 * side, -0.012, 0.025),
-        V(0.63, 1.33, 0.95),
-        material("Caoutchouc", "#242221"),
-        head,
-      );
-      ball(
-        "Coque",
-        0.109,
-        V(0.175 * side, -0.01, 0.021),
-        V(0.61, 1.21, 0.86),
-        orange,
-        head,
-      );
-      box(
-        "Fixation",
-        0.023,
-        0.095,
-        0.044,
-        0.154 * side,
-        0.089,
-        0.036,
-        material("Fer mat", "#393635"),
-        head,
-      );
-    }
-  }
-  parts.push(
-    ball(
-      "Cou",
-      0.165,
-      V(0, -0.203, 0.022),
-      V(0.91, 1.85, 0.9),
-      material("peau", "#c78160"),
-      head,
-    ),
-  );
-  for (const sign of [-1, 1]) {
-    parts.push(
-      ball(
-        "Oreille",
-        0.065,
-        V(sign * (kind === 1 ? 0.121 : 0.131), -0.007, -0.008),
-        V(0.63, 1.56, 0.54),
-        material("peau", "#c78160"),
-        head,
-      ),
-    );
-  }
-  const scarf = material("Foulard" + kind, kind === 1 ? "#852e21" : "#533524");
-  scarf.diffuseTexture ??= new Texture(
-    assets + "poly_wool_herringbone_diff.jpg",
-    scene,
-  );
-  for (let i = 0; i < 3; i++) {
-    const fold = cyl(
-      "Col",
-      0.049,
-      0.227 + i * 0.027,
-      0.249 + i * 0.027,
-      V(0, -0.202 - i * 0.033, 0.011),
-      scarf,
-      head,
-      24,
-    );
-    fold.rotation.z = 0.14 * Math.sin(i * 3.5 + 1);
-    parts.push(fold);
-  }
-  const felt = new TransformNode("Chapeau vosgien", scene);
-  felt.parent = head;
-  felt.rotation.z = kind ? 0.095 : -0.055;
-  felt.position.y = 0.117;
-  const brim = MeshBuilder.CreateRibbon(
-    "Bord relevé",
-    {
-      pathArray: [0.15, 0.202, 0.274, 0.32, 0.322, 0.277, 0.2, 0.15].map(
-        (r, k) =>
-          Array.from({ length: 48 }, (_, i) => {
-            const a = (i * Math.PI) / 24,
-              f = (r - 0.15) / 0.17;
-            return V(
-              r * Math.cos(a),
-              f * f * (0.085 * Math.cos(a) ** 2 - 0.032) +
-                0.017 * f * Math.sin(2 * a) -
-                (k > 3 ? 0.014 : 0),
-              r * 0.93 * Math.sin(a),
-            );
-          }),
-      ),
-      closePath: true,
-      closeArray: true,
-      sideOrientation: Mesh.DOUBLESIDE,
-    },
-    scene,
-  );
-  brim.parent = felt;
-  brim.material = hat;
-  const crown = cyl(
-    "Feutre noir",
-    0.163,
-    0.28,
-    0.35,
-    V(0, 0.078, 0),
-    hat,
-    felt,
-    40,
-  );
-  const ribbon = cyl(
-    "Ruban",
-    0.048,
-    0.334,
-    0.354,
-    V(0, 0.028, 0),
-    material("Gros grain", "#333237"),
-    felt,
-    40,
-  );
-  if (kind === 2) felt.dispose();
-  else parts.push(brim, crown, ribbon);
-  if (kind === 2) {
-    parts.splice(0, parts.length, ...root.getChildMeshes());
-  }
-  for (const b of parts) if (b.name !== "Contact") shadow.addShadowCaster(b);
-  enemies.push({
-    root,
-    parts,
-    hp: kind === 2 ? 128 + wave * 12 : kind ? 86 + wave * 8 : 62 + wave * 5,
-    exposure: 0,
-    charge: 0,
-    attack: rng(0.7, 2),
-    phase: rng(0, 6),
-    slow: 0,
-    legs: [],
-    kind,
-  });
+  shade(root, kind === 3 ? 1.35 : 0.95, kind === 3 ? 1.03 : 0.85);
+  root.name = ["Marcaire", "Lanceur", "Bûcheron", "Chamois"][kind];
+  enemies.push(acteur(kind, root));
 }
 function retire(e: Enemy) {
-  anim.get(e.root)?.dispose();
-  anim.delete(e.root);
+  e.corps.dispose();
   e.root.dispose();
 }
 function notify(text: string) {
@@ -2463,10 +1698,10 @@ function damageEnemy(e: Enemy, amount: number) {
   if (e.hp <= 0) return;
   e.hp -= amount;
   feedback(e.root, e.hp, amount);
+  e.corps.toucher(amount, Math.random() < 0.5 ? -1 : 1);
   if (e.hp <= 0) {
     kills++;
-    e.parts.forEach((p) => shadow.removeShadowCaster(p));
-    retire(e);
+    abattre(e);
     enemies.splice(enemies.indexOf(e), 1);
     if (reserve > 0) {
       reserve--;
@@ -2648,7 +1883,7 @@ function zone(p: Vector3, w: number, byGuest = false) {
     sweet.parent = root;
     sweet.position.y = 0.24;
     sweet.scaling.setAll(2);
-    candy(sweet);
+    vivre(6, sweet);
     zones.push({
       root,
       mesh,
@@ -2746,6 +1981,10 @@ function damagePlayer(n: number) {
 }
 type Supply = {
   w: number;
+  corps?: Vivant;
+  pas: number;
+  vu: number;
+  peur: number;
   root: TransformNode;
   hp: number;
   ready: number;
@@ -2773,7 +2012,6 @@ const specs = [
   "135 dégâts sur 5,5 m · Éclate 1,2 s après impact",
   "175 dégâts · Noyau de précision · Zoom ×4",
 ];
-let pigs: Mesh[] = [];
 let bilberry: Mesh[];
 function berryPlant() {
   const rand = seeded(71);
@@ -2898,42 +2136,16 @@ async function vegetation() {
         m.position.setAll(0);
         m.isVisible = false;
         m.receiveShadows = true;
-        const box = m.getBoundingInfo().boundingBox;
-        if (
-          name === "porc" &&
-          m.material instanceof PBRMaterial &&
-          m.material.name.includes("Soies")
-        ) {
-          const v = m.getVerticesData("position")!,
-            colors: number[] = [];
-          for (let i = 0; i < v.length; i += 3) {
-            const x = v[i],
-              y = v[i + 1],
-              z = v[i + 2];
-            const stains =
-              Math.sin(9 * z + 4 * Math.cos(x * 7)) +
-              Math.sin(17 * y + 8 * x + 7 * z) +
-              Math.sin(z * 12 - 8 * y);
-            const dark =
-              clamp(0.65 - (stains - 1.6) * 2, 0.1, 1) *
-              clamp(y * 2 + 0.32, 0.37, 1);
-            colors.push(dark * 0.88, dark * 0.93, dark, 1);
-          }
-          m.setVerticesData("color", colors);
-        }
-        if (name !== "porc") {
-          const c = box.center.clone();
-          c.y = box.minimum.y;
-          m.bakeTransformIntoVertices(Matrix.Translation(-c.x, -c.y, -c.z));
-        }
+        const c = m.getBoundingInfo().boundingBox.center.clone();
+        c.y = m.getBoundingInfo().boundingBox.minimum.y;
+        m.bakeTransformIntoVertices(Matrix.Translation(-c.x, -c.y, -c.z));
         m.computeWorldMatrix(true);
         return m;
       });
   }
-  const [pig, bush, grass] = await Promise.all(
-    ["porc", "wild_rooibos_bush", "grass_medium_01"].map(read),
+  const [bush, grass] = await Promise.all(
+    ["wild_rooibos_bush", "grass_medium_01"].map(read),
   );
-  pigs = pig;
   bilberry = berryPlant();
   for (const [list, n] of [
     [grass, software ? 180 : mobile ? 420 : 1400],
@@ -3072,10 +2284,22 @@ function scentField(pos: Vector3) {
   };
 }
 let shade: ReturnType<typeof contact>;
+function libererPorc(s: Supply) {
+  if (!s.corps) return;
+  for (const m of s.corps.meshes) shadow.removeShadowCaster(m);
+  s.corps.dispose();
+  s.corps = undefined;
+}
 function model(s: Supply) {
   const { root: t, w } = s;
   for (const node of t.getChildren())
     if (node.name === "Support") node.dispose();
+  // A felled pig stays where it dropped until its bacon is collected.
+  if (s.corps && !s.hp && w === 5) {
+    s.corps.tomber(walk);
+    return;
+  }
+  libererPorc(s);
   for (const m of t.getChildMeshes()) {
     shadow.removeShadowCaster(m);
     m.dispose();
@@ -3130,11 +2354,11 @@ function model(s: Supply) {
     mount.parent = t;
     mount.position.y = 0.73;
     if (w === 6) {
-      candy(mount);
+      vivre(6, mount);
       mount.scaling.setAll(1.65);
     }
     if (w === 7) {
-      rifle(mount);
+      vivre(7, mount);
       mount.rotation.y = Math.PI / 2;
       mount.position.x = -0.29;
     }
@@ -3176,13 +2400,11 @@ function model(s: Supply) {
   }
   const mat = material("food" + w, data[w].color),
     wood = mats.wood;
-  if (w === 5 && s.hp) {
-    for (const src of pigs) {
-      const body = src.createInstance("Porc vosgien");
-      body.parent = t;
-      body.isVisible = true;
-      shadow.addShadowCaster(body);
-    }
+  if (w === 5) {
+    t.rotation.x = t.rotation.z = 0;
+    s.corps = new Vivant("porc", t, scene);
+    for (const m of s.corps.meshes) shadow.addShadowCaster(m);
+    if (!s.hp) s.corps.tomber(walk, true);
   } else if (w === 4) {
     for (const src of bilberry) {
       const plant = src.createInstance("Myrtillier");
@@ -3191,45 +2413,16 @@ function model(s: Supply) {
       plant.rotation.y = s.home.x;
       shadow.addShadowCaster(plant);
     }
-  } else if (w === 5) {
-    for (let i = 0; i < 5; i++)
-      box(
-        "Lard",
-        0.65,
-        0.065,
-        0.37,
-        0,
-        0.09 + i * 0.065,
-        0,
-        i % 2 ? material("gras", "#ffe2bd") : darkMeat(),
-        t,
-      );
   } else {
     box("Caisse", 1, 0.67, 0.84, 0, 0.34, 0, wood, t);
-    if (w === 1) {
-      cyl(
-        "Marmite",
-        0.36,
-        0.71,
-        0.55,
-        V(0, 0.84, 0),
-        material("Fonte", "#393636"),
-        t,
-      );
-      cyl("Tofailles", 0.04, 0.64, 0.64, V(0, 1.02, 0), mat, t);
+    // Set the provisions down on the lid.
+    for (const x of w === 2 ? [-0.27, 0, 0.27] : [0]) {
+      const pose = vivre(w, t);
+      pose.position.set(x, [0, 0.81, 0.735, 0.765][w], 0);
+      pose.rotation.set(w === 2 ? Math.PI / 2 : 0, 0.3, 0);
+      pose.scaling.setAll(w === 2 ? 0.95 : 1.35);
+      for (const m of pose.getChildMeshes()) shadow.addShadowCaster(m);
     }
-    if (w === 2)
-      for (let i = -1; i <= 1; i++)
-        cyl(
-          "Saucisson",
-          0.77,
-          0.18,
-          0.18,
-          V(0, 0.78, i * 0.2),
-          mat,
-          t,
-        ).rotation.z = 1.57;
-    if (w === 3) cyl("Munster", 0.25, 0.78, 0.78, V(0, 0.8, 0), mat, t);
   }
 }
 function darkMeat() {
@@ -3237,6 +2430,7 @@ function darkMeat() {
 }
 function resetSupplies() {
   for (const s of supplies) {
+    libererPorc(s);
     s.root.dispose();
     s.label.remove();
   }
@@ -3260,7 +2454,18 @@ function resetSupplies() {
     const anchor = V(x, walk(x, z), z),
       home = chooseHome(w, anchor);
     root.position.copyFrom(home);
-    const s = { root, anchor, label, w, hp: w === 5 ? 60 : 0, ready: 0, home };
+    const s: Supply = {
+      root,
+      anchor,
+      label,
+      w,
+      hp: w === 5 ? 60 : 0,
+      ready: 0,
+      home,
+      pas: rng(0, 6),
+      vu: 0,
+      peur: 0,
+    };
     supplies.push(s);
     model(s);
   }
@@ -3274,11 +2479,11 @@ function goatHit(a: Vector3, b: Vector3, e: Enemy, r: number) {
   const start = local(a),
     end = local(b);
   return Math.min(
-    entry(start, end, { min: V(-0.23, 0.04, -0.55), max: V(0.23, 1, 0.54) }, r),
+    entry(start, end, { min: V(-0.22, 0.04, -0.6), max: V(0.22, 0.98, 0.45) }, r),
     entry(
       start,
       end,
-      { min: V(-0.16, 0.93, 0.32), max: V(0.16, 1.42, 0.82) },
+      { min: V(-0.15, 0.75, 0.34), max: V(0.15, 1.5, 0.98) },
       r,
     ),
   );
@@ -3289,15 +2494,16 @@ function pigHit(a: Vector3, b: Vector3, p: Supply, r: number) {
   return entry(
     Vector3.TransformCoordinates(a.subtract(o), rot),
     Vector3.TransformCoordinates(b.subtract(o), rot),
-    { min: V(-0.3, 0, -0.9), max: V(0.3, 0.835, 0.7) },
+    { min: V(-0.28, 0, -0.68), max: V(0.28, 0.87, 0.9) },
     r,
   );
 }
 function hurtPig(s: Supply, n: number) {
   s.hp = Math.max(0, s.hp - n);
   feedback(s.root, s.hp, n, true);
+  s.corps?.toucher(n);
+  s.peur = elapsed + 3.2;
   if (!s.hp) {
-    s.root.rotation.setAll(0);
     model(s);
     tracked = 5;
   }
@@ -3325,14 +2531,16 @@ function gather() {
       model(s);
     }
     if (s.hp && !guest) {
-      const phase = elapsed * 0.58 + s.home.x;
-      root.position.x = s.home.x + 0.9 * Math.sin(phase);
-      root.rotation.y = Math.atan2(
-        -0.9 * Math.cos(phase),
-        0.69 * Math.sin(phase),
-      );
-      root.rotation.x = 0.038 * Math.sin(phase * 9);
-      root.position.z = s.home.z + 0.69 * Math.cos(phase);
+      // Root about, amble a few steps, and bolt when hit.
+      const dt = clamp(elapsed - s.vu, 0, 0.1);
+      s.vu = elapsed;
+      const flane = clamp(0.62 + 1.5 * Math.sin(elapsed * 0.37 + s.home.x), 0, 1);
+      s.pas += dt * (s.peur > elapsed ? 3.1 : 0.72 * flane);
+      const dx = 0.9 * Math.cos(s.pas),
+        dz = -0.69 * Math.sin(s.pas);
+      root.position.x = s.home.x + 0.9 * Math.sin(s.pas);
+      root.position.z = s.home.z + 0.69 * Math.cos(s.pas);
+      root.rotation.y = Math.atan2(dx, dz);
       root.position.y = walk(root.position.x, root.position.z);
     }
     const p = root.position,
@@ -3794,6 +3002,8 @@ const remote = V();
 let avatar: Enemy | undefined,
   otherHP = 100,
   otherLow = false,
+  otherShots = 0,
+  lancers = 0,
   otherYaw = 0,
   respawn = 0,
   otherTimer = 0,
@@ -3832,19 +3042,23 @@ function setupPair() {
   if (avatar) clearActor(avatar);
   ghosts.forEach((m) => m.dispose());
   ghosts.clear();
-  spawnEnemy(0);
-  avatar = enemies.pop()!;
-  avatar.root.name = duel ? "Rival" : "Allié";
-  const band = cyl(
-    "Équipe",
-    0.055,
-    0.405,
-    0.405,
-    V(0, 1.86, 0),
-    material("team" + duel, duel ? "#ed6244" : "#58e099"),
-    avatar.root,
-  );
-  band.material!.backFaceCulling = false;
+  const root = new TransformNode(duel ? "Rival" : "Allié", scene);
+  shade(root, 0.95, 0.85);
+  avatar = acteur(4, root);
+  // Team colour: a cloth band around each upper arm.
+  for (const cote of ["L", "R"]) {
+    const band = cyl(
+      "Brassard",
+      0.075,
+      0.125,
+      0.118,
+      V(0, 0.155, 0),
+      material("team" + duel, duel ? "#a8321c" : "#1f8a4f"),
+      avatar.corps.os("Bip01 " + cote + " UpperArm"),
+      20,
+    );
+    band.receiveShadows = true;
+  }
   remote.copyFrom(spawnPoint(!guest));
   cam.position.copyFrom(spawnPoint(guest));
   yaw = duel ? ((guest ? -1 : 1) * Math.PI) / 2 : 0;
@@ -3853,6 +3067,7 @@ function setupPair() {
   cam.rotation.set(0, yaw, 0);
   otherHP = 100;
   otherLow = false;
+  otherShots = lancers = 0;
   respawn = otherTimer = otherExposure = otherCooldown = 0;
   lastSent = -1;
   stock = data.map((_, i) => (i ? 0 : Infinity));
@@ -3996,17 +3211,23 @@ function tickPair(dt: number) {
     send({ t: "revive", p: remote.asArray(), lifeId });
   }
 }
-function displayPair() {
+function displayPair(dt: number) {
   if (!avatar) return;
   const a = avatar.root,
     feet = remote.subtract(V(0, otherLow ? 1.05 : 1.68, 0));
-  const moving = Vector3.DistanceSquared(a.position, feet) > 0.0001;
-  a.position.copyFrom(feet);
-  a.rotation.y = otherYaw;
-  a.scaling.y = otherLow ? 0.67 : 1;
-  for (const g of anim.get(a)?.animationGroups ?? [])
-    g.speedRatio = moving ? 1.5 : 0;
-  a.setEnabled(otherHP > 0);
+  const corps = avatar.corps;
+  if (otherHP && corps.mort) corps.relever();
+  if (!corps.mort) {
+    a.position.copyFrom(feet);
+    a.rotation.y = otherYaw;
+    corps.accroupi = otherLow;
+    if (!otherHP) corps.tomber(walk);
+    else if (otherShots !== avatar.coups) {
+      avatar.coups = otherShots;
+      corps.agir("lancer", 1.5, 0.3);
+    }
+  }
+  corps.animer(dt);
   $("tag").hidden = true;
   if (otherHP && wallHit(cam.position, remote) === Infinity)
     project($("tag"), remote.add(V(0, 0.52, 0)));
@@ -4033,7 +3254,13 @@ function displayPair() {
   }
 }
 function pose() {
-  return { lifeId, p: cam.position.asArray(), y: yaw, c: keys.has("control") };
+  return {
+    lifeId,
+    p: cam.position.asArray(),
+    y: yaw,
+    c: keys.has("control"),
+    n: lancers,
+  };
 }
 function sync() {
   if (elapsed - lastSent < 0.048) return;
@@ -4064,8 +3291,8 @@ function sync() {
       ...e.root.position.asArray(),
       e.root.rotation.y,
       e.hp,
-      e.phase,
-      e.attack,
+      e.coups,
+      e.geste,
     ]),
     loot: supplies.map((s) => [
       ...s.root.position.asArray(),
@@ -4106,32 +3333,26 @@ function readFrame(m: any) {
     : "";
   $("bait").textContent = String(m.bait);
   const seen = new Set<Enemy>();
-  for (const [id, k, x, y, z, rot, life, phase, attack] of m.foes) {
+  for (const [id, k, x, y, z, rot, life, coups, geste] of m.foes) {
     let e = enemies.find((q) => q.net === id);
     if (!e) {
       spawnEnemy(k);
       e = enemies.at(-1)!;
       e.net = id;
+      e.coups = coups;
+      e.hp = life;
     }
     seen.add(e);
     e.root.position.set(x, y, z);
     e.root.rotation.y = rot;
+    if (life < e.hp) e.corps.toucher(e.hp - life);
     e.hp = life;
-    for (const a of anim.get(e.root)?.animationGroups ?? [])
-      a.speedRatio = phase === e.phase ? 0 : 1.4;
-    e.phase = phase;
-    e.legs.forEach(
-      (leg, i) =>
-        (leg.rotation.x =
-          Math.sin(phase * 1.65) * (i === 0 || i === 3 ? 1 : -1) * 0.53),
-    );
-    if (k === 2)
-      e.parts.find((p) => p.name === "Manche de hache")!.rotation.x =
-        0.37 + Math.max(0, attack - 1.05) * 1.12;
+    if (coups !== e.coups) frapper(e, geste);
+    e.coups = coups;
   }
   for (const e of [...enemies])
     if (!seen.has(e)) {
-      clearActor(e);
+      abattre(e);
       enemies.splice(enemies.indexOf(e), 1);
     }
   supplies.forEach((s, i) => {
@@ -4198,6 +3419,7 @@ function receive(m: any) {
       remote.set(x, y, z);
       otherLow = !!m.c;
       otherYaw = m.y;
+      otherShots = Number(m.n) || 0;
     }
     if (guest) {
       readFrame(m);
@@ -4372,28 +3594,11 @@ function update(dt: number, realDt = dt) {
           sound(325, 0.19);
         }
         e.charge = Math.max(0, e.charge - dt);
-        e.legs.forEach(
-          (leg, i) =>
-            (leg.rotation.x =
-              dist > stop
-                ? Math.sin(e.phase * 1.65) *
-                  (i === 0 || i === 3 ? 1 : -1) *
-                  0.53
-                : 0),
-        );
-      }
-      if (e.kind === 2) {
-        const axe = e.parts.find((x) => x.name === "Manche de hache")!;
-        axe.rotation.x =
-          0.37 + (e.attack > 1.05 ? 1.12 * (e.attack - 1.05) : 0);
       }
       const speed =
         [2.55, 1.65, 2.1, e.charge > 2.65 ? 8 : 3.26][e.kind] +
         Math.min(2.4, wave * 0.12);
       const step = speed * dt * (e.slow > 0 || inZone ? 0.38 : 1);
-      if (dist <= stop)
-        for (const a of anim.get(e.root)?.animationGroups ?? [])
-          a.speedRatio = 0;
       if (dist > stop) {
         let mx = (dx / dist) * step,
           mz = (dz / dist) * step;
@@ -4423,15 +3628,21 @@ function update(dt: number, realDt = dt) {
         if (!blocked(p.x + mx, p.z, 0.25)) p.x += mx;
         if (!blocked(p.x, p.z + mz, 0.25)) p.z += mz;
         p.y = walk(p.x, p.z);
-        e.phase += dt * 8;
-        for (const a of anim.get(e.root)?.animationGroups ?? [])
-          a.speedRatio = (step / Math.max(0.001, dt)) * 0.56;
       }
       if (bait) {
-        e.attack = Math.max(0.48, e.attack);
+        e.attack = Math.max(elan[e.kind] + 0.05, e.attack);
+        e.arme = false;
         continue;
       }
+      const avant = e.attack;
       e.attack -= dt;
+      // Start the wind-up early, so that the blow lands with its damage.
+      if (avant > elan[e.kind] && e.attack <= elan[e.kind]) {
+        e.arme =
+          e.kind === 1 && dist >= 2.8 && dist < 14 && !conceal && Math.random() < 0.65;
+        if (e.arme) frapper(e, 2);
+        else if (dist < 3.4) frapper(e, 1);
+      }
       if (e.attack <= 0) {
         if (dist < 2.8 && wallHit(p.add(V(0, 1, 0)), pos) === Infinity) {
           hurt(
@@ -4439,13 +3650,8 @@ function update(dt: number, realDt = dt) {
             [8, 10, 19, e.charge > 2.55 ? 18 : 9][e.kind] + wave - 1,
           );
           e.attack = e.kind === 2 ? 1.85 : 1.2;
-        } else if (
-          e.kind === 1 &&
-          dist < 14 &&
-          !conceal &&
-          Math.random() < 0.65
-        ) {
-          const from = p.add(V(0, 1.4, 0));
+        } else if (e.arme && dist < 14 && !conceal) {
+          const from = p.add(V(0, 1.62, 0));
           createProjectile(0, from, pos.subtract(from).normalize(), true);
           e.attack = 2.6;
         } else e.attack = 0.8;
@@ -4498,9 +3704,10 @@ function update(dt: number, realDt = dt) {
   $("remaining").textContent = enemies.length + reserve + " rivaux restants";
   $("progress").style.width = ((enemies.length + reserve) / total) * 100 + "%";
   if (online && active) {
-    displayPair();
+    displayPair(dt);
     sync();
   }
+  animerVivants(dt);
   $("cooldown").style.width = (1 - cool / data[weapon].delay) * 100 + "%";
   const deg = ((Math.round((yaw * 180) / Math.PI) % 360) + 360) % 360;
   $("direction").textContent =
@@ -4548,10 +3755,9 @@ function pause(fromPeer = false) {
   );
 }
 function reset() {
-  for (const e of enemies) {
-    e.parts.forEach((p) => shadow.removeShadowCaster(p));
-    retire(e);
-  }
+  for (const e of enemies) enterrer({ e });
+  for (const c of chutes) enterrer(c);
+  chutes.length = 0;
   enemies.length = 0;
   for (const p of [...projectiles]) removeProjectile(p);
   for (const z of zones) {
@@ -4843,9 +4049,12 @@ async function init() {
     console.warn("Havok indisponible : balistique de secours", e);
   }
   $("loadstatus").textContent = "Chargement de la forêt et des textures…";
-  await clothTextures();
-  cast = await SceneLoader.LoadAssetContainerAsync(assets, "runner.glb", scene);
-  await Promise.all([details(), forest(), vegetation()]);
+  await Promise.all([
+    chargerVivants(scene, assets + "vivants/"),
+    details(),
+    forest(),
+    vegetation(),
+  ]);
   environment();
   guide();
   heldObject(0);
@@ -4918,6 +4127,7 @@ async function init() {
       return cam.position.clone();
     },
     fire,
+    pas: (dt: number) => update(dt),
     poison,
     damagePlayer,
     gather,

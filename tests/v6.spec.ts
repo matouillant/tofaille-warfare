@@ -56,19 +56,21 @@ test("Munster cumulatif, soin, chamois, hache, noyau et pastille à retardement"
     for (const e of g.enemyList.filter((e: any) => e.kind === 2)) {
       const wrist = e.root
         .getDescendants()
-        .find((node: any) => node.name.endsWith("arm_joint_R__3_"));
-      const handle = e.parts.find((m: any) => m.name === "Manche de hache");
+        .find((node: any) => node.name === "Bip01 R Hand");
+      const handle = e.parts.find((m: any) => m.name.startsWith("Hache"));
       values.push(
         handle
-          .getAbsolutePosition()
+          .getBoundingInfo()
+          .boundingBox.centerWorld
           .subtract(wrist.getAbsolutePosition())
           .length(),
       );
     }
     return values;
   });
-  expect(Math.min(...offsets)).toBeGreaterThan(0.04);
-  expect(Math.max(...offsets)).toBeLessThan(0.12);
+  // The haft is 80 cm long and gripped a third of the way up.
+  expect(Math.min(...offsets)).toBeGreaterThan(0.08);
+  expect(Math.max(...offsets)).toBeLessThan(0.36);
   await page.keyboard.press("v");
   await expect(page.locator("#scope")).toBeVisible();
   await page.keyboard.press("v");

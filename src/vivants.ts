@@ -1,0 +1,425 @@
+import {
+  AbstractMesh,
+  AnimationGroup,
+  AssetContainer,
+  Color3,
+  Mesh,
+  PBRMaterial,
+  Quaternion,
+  Scene,
+  SceneLoader,
+  TransformNode,
+  Vector3,
+} from "@babylonjs/core";
+
+export type Espece =
+  | "marcaire"
+  | "lanceur"
+  | "bucheron"
+  | "chamois"
+  | "allie"
+  | "porc";
+// Index = the game's enemy kind. The last one is the other player.
+export const especes: Espece[] = [
+  "marcaire",
+  "lanceur",
+  "bucheron",
+  "chamois",
+  "allie",
+];
+type Allure = { clip: string; vitesse: number; jusque: number };
+// Ground speed of each recorded gait, in metres per second at scale 1.
+const fiches: Record<
+  Espece,
+  { taille: number; repos: string; allures: Allure[]; buste: string }
+> = {
+  marcaire: {
+    taille: 1.08,
+    repos: "attente",
+    buste: "Bip01 Spine1",
+    allures: [
+      { clip: "marche", vitesse: 1.012, jusque: 1.9 },
+      { clip: "course", vitesse: 2.88, jusque: Infinity },
+    ],
+  },
+  lanceur: {
+    taille: 1.07,
+    repos: "attente",
+    buste: "Bip01 Spine1",
+    allures: [
+      { clip: "marche", vitesse: 1.348, jusque: 2.15 },
+      { clip: "course", vitesse: 2.411, jusque: Infinity },
+    ],
+  },
+  bucheron: {
+    taille: 1.1,
+    repos: "attente",
+    buste: "Bip01 Spine1",
+    allures: [
+      { clip: "marche", vitesse: 1.012, jusque: 1.9 },
+      { clip: "course", vitesse: 2.411, jusque: Infinity },
+    ],
+  },
+  allie: {
+    taille: 1.06,
+    repos: "attente",
+    buste: "Bip01 Spine1",
+    allures: [
+      { clip: "marche", vitesse: 1.012, jusque: 1.9 },
+      { clip: "course", vitesse: 2.88, jusque: Infinity },
+    ],
+  },
+  chamois: {
+    taille: 1.25,
+    repos: "attente",
+    buste: "goat Spine2",
+    allures: [
+      { clip: "marche", vitesse: 0.73, jusque: 1.5 },
+      { clip: "trot", vitesse: 2.32, jusque: 4.9 },
+      { clip: "charge", vitesse: 5.13, jusque: Infinity },
+    ],
+  },
+  porc: {
+    taille: 1.2,
+    repos: "fouille",
+    buste: "pig Spine2",
+    allures: [
+      { clip: "marche", vitesse: 0.53, jusque: 1.25 },
+      { clip: "course", vitesse: 2.31, jusque: Infinity },
+    ],
+  },
+};
+// Cloth and coat shades, so that no two neighbours look alike.
+const nuances = [
+  [1, 1, 1],
+  [0.74, 0.77, 0.84],
+  [0.93, 0.8, 0.66],
+];
+const sources = new Map<Espece, AssetContainer>();
+let teintes: Map<string, PBRMaterial>;
+let bras: Mesh, poignet: TransformNode;
+const vivres = new Map<number, Mesh[]>();
+
+function regler(m: PBRMaterial) {
+  m.environmentIntensity = 0.82;
+  m.directIntensity = 1.12;
+  m.specularIntensity = 0.72;
+  m.useRadianceOverAlpha = m.useSpecularOverAlpha = false;
+  for (const t of [m.albedoTexture, m.bumpTexture])
+    if (t) t.anisotropicFilteringLevel = 8;
+  if (/opacity/.test(m.name)) {
+    // Hair cards, eyelashes and the steel mesh of the visor.
+    m.transparencyMode = /bucheron/.test(m.name)
+      ? PBRMaterial.PBRMATERIAL_ALPHABLEND
+      : PBRMaterial.PBRMATERIAL_ALPHATEST;
+    m.alphaCutOff = 0.38;
+    m.backFaceCulling = false;
+    m.twoSidedLighting = true;
+  } else {
+    m.transparencyMode = PBRMaterial.PBRMATERIAL_OPAQUE;
+    m.backFaceCulling = true;
+  }
+}
+export async function chargerVivants(scene: Scene, dossier: string) {
+  teintes = new Map();
+  await Promise.all([
+    ...([...especes, "porc"] as Espece[]).map(async (nom) => {
+      const c = await SceneLoader.LoadAssetContainerAsync(
+        dossier,
+        nom + ".glb",
+        scene,
+      );
+      for (const m of c.materials) if (m instanceof PBRMaterial) regler(m);
+      sources.set(nom, c);
+    }),
+    SceneLoader.ImportMeshAsync("", dossier, "bras.glb", scene).then((r) => {
+      bras = r.meshes.find((m): m is Mesh => m.getTotalVertices() > 0) as Mesh;
+      const m = bras.material as PBRMaterial;
+      regler(m);
+      m.environmentIntensity = 0.95;
+      // Convert the glTF hand to the game's left-handed axes once and for all.
+      poignet = new TransformNode("Poignet du joueur", scene);
+      bras.setParent(null);
+      bras.setParent(poignet);
+      r.meshes[0].dispose();
+      bras.name = "Bras du joueur";
+      bras.alwaysSelectAsActiveMesh = true;
+      bras.isPickable = false;
+      bras.setEnabled(false);
+    }),
+    SceneLoader.ImportMeshAsync("", dossier, "vivres.glb", scene).then((r) => {
+      for (const m of r.meshes) {
+        const w = Number(/^vivre(\d)/.exec(m.name)?.[1]);
+        if (!w || !(m instanceof Mesh) || !m.getTotalVertices()) continue;
+        regler(m.material as PBRMaterial);
+        m.setParent(null);
+        m.isVisible = false;
+        m.isPickable = false;
+        vivres.set(w, [...(vivres.get(w) ?? []), m]);
+      }
+      r.meshes[0].dispose();
+    }),
+  ]);
+}
+/** A provision or the rifle, in game units, ready to be held or set down. */
+export function vivre(w: number, parent: TransformNode) {
+  const lot = new TransformNode("Vivre", parent.getScene());
+  lot.parent = parent;
+  for (const source of vivres.get(w)!) {
+    const m = source.clone(source.name, lot)!;
+    m.isVisible = true;
+    m.receiveShadows = true;
+  }
+  return lot;
+}
+/** Hold the arm under the camera; it survives weapon changes. */
+export function tenir(parent: TransformNode | null) {
+  poignet.parent = parent;
+  poignet.position.setAll(0);
+  bras.setEnabled(!!parent);
+  return poignet;
+}
+/** 0 = resting grip. `ouvert` spreads the fingers, `serre` makes a fist. */
+export function doigts(ouvert: number, serre: number) {
+  const mt = bras.morphTargetManager;
+  if (!mt) return;
+  mt.getTarget(0).influence = ouvert;
+  mt.getTarget(1).influence = serre * (1 - ouvert);
+}
+
+type Lecture = { groupe: AnimationGroup; poids: number; boucle: boolean };
+
+/** One skinned creature: gaits chosen from its real speed, blended actions, hit reactions. */
+export class Vivant {
+  readonly meshes: AbstractMesh[];
+  private groupes = new Map<string, AnimationGroup>();
+  private pile: Lecture[] = [];
+  private liberer: () => void;
+  private buste?: TransformNode;
+  private tete?: TransformNode;
+  private avant = new Vector3();
+  private vu = false;
+  private allure = 0;
+  private action = "";
+  private reste = 0;
+  private choc = 0;
+  private sens = 1;
+  mort = false;
+  accroupi = false;
+
+  constructor(
+    readonly espece: Espece,
+    readonly root: TransformNode,
+    scene: Scene,
+  ) {
+    const fiche = fiches[espece];
+    const copie = sources
+      .get(espece)!
+      .instantiateModelsToScene((n) => n, false, { doNotInstantiate: true });
+    const corps = new TransformNode("Corps", scene);
+    corps.parent = root;
+    corps.scaling.setAll(fiche.taille * (0.97 + Math.random() * 0.055));
+    for (const n of copie.rootNodes) n.parent = corps;
+    this.meshes = root
+      .getChildMeshes()
+      .filter((m) => m.name !== "Contact" && m.getTotalVertices() > 0);
+    const nuance = Math.floor(Math.random() * nuances.length);
+    for (const m of this.meshes) {
+      m.receiveShadows = true;
+      m.isPickable = false;
+      const mat = m.material as PBRMaterial;
+      if (nuance && espece !== "allie" && /body|pelage|peau/.test(mat.name)) {
+        const cle = mat.name + nuance;
+        let t = teintes.get(cle);
+        if (!t) {
+          t = mat.clone(cle)!;
+          t.albedoColor = Color3.FromArray(nuances[nuance]);
+          teintes.set(cle, t);
+        }
+        m.material = t;
+      }
+    }
+    for (const g of copie.animationGroups) {
+      g.stop();
+      this.groupes.set(g.name, g);
+    }
+    const noeuds = root.getDescendants() as TransformNode[];
+    this.buste = noeuds.find((n) => n.name === fiche.buste);
+    this.tete = noeuds.find((n) => / Head$/.test(n.name));
+    this.jouer(fiche.repos, true, 0.9 + Math.random() * 0.2, 0, Math.random());
+    const observateur = scene.onAfterAnimationsObservable.add(() =>
+      this.encaisser(),
+    );
+    this.liberer = () => {
+      scene.onAfterAnimationsObservable.remove(observateur);
+      copie.dispose();
+      corps.dispose();
+    };
+  }
+  /** Joint by its Rocketbox name, for anything carried or worn. */
+  os(nom: string) {
+    return this.root
+      .getDescendants()
+      .find((n) => n.name === nom) as TransformNode;
+  }
+  /** Clip currently leading the blend. */
+  get clip() {
+    return this.pile.at(-1)?.groupe.name ?? "";
+  }
+  duree(clip: string) {
+    const g = this.groupes.get(clip);
+    return g ? (g.to - g.from) / 60 : 0;
+  }
+  private jouer(
+    clip: string,
+    boucle: boolean,
+    rythme: number,
+    fondu = 0.18,
+    depart = 0,
+  ) {
+    const groupe = this.groupes.get(clip);
+    if (!groupe) return;
+    const tete = this.pile.at(-1);
+    if (tete?.groupe === groupe && boucle) {
+      groupe.speedRatio = rythme;
+      return;
+    }
+    const ancien = this.pile.findIndex((l) => l.groupe === groupe);
+    if (ancien >= 0) this.pile.splice(ancien, 1)[0].groupe.stop();
+    groupe.start(boucle, rythme, groupe.from, groupe.to);
+    if (depart) groupe.goToFrame(groupe.from + depart * (groupe.to - groupe.from));
+    this.pile.push({ groupe, boucle, poids: fondu ? 0 : 1 });
+    this.fondu = fondu;
+    if (!fondu) this.purger();
+    else this.peser();
+  }
+  private fondu = 0.18;
+  private purger() {
+    while (this.pile.length > 1) this.pile.shift()!.groupe.stop();
+    this.pile[0].poids = 1;
+    this.pile[0].groupe.setWeightForAllAnimatables(-1);
+  }
+  private peser() {
+    // The newest clip takes its weight; the others share what is left.
+    let libre = 1;
+    for (let i = this.pile.length - 1; i >= 0; i--) {
+      const l = this.pile[i],
+        p = i ? l.poids * libre : libre;
+      l.groupe.setWeightForAllAnimatables(p);
+      libre -= p;
+    }
+  }
+  /** Attack, throw or collapse. `depart` (0–1) skips a wind-up already in progress. */
+  agir(clip: string, rythme = 1, depart = 0) {
+    if (this.mort) return;
+    const g = this.groupes.get(clip);
+    if (!g) return;
+    this.jouer(clip, false, rythme, 0.12, depart);
+    this.action = clip;
+    this.reste = (this.duree(clip) * (1 - depart)) / rythme - 0.16;
+  }
+  toucher(force: number, sens = 1) {
+    this.choc = Math.min(1.3, this.choc + 0.35 + force / 90);
+    this.sens = sens;
+  }
+  /** Fall, following the slope of the ground under the body. */
+  tomber(pente: (x: number, z: number) => number, deja = false) {
+    if (this.mort) return;
+    const clip =
+      this.groupes.has("effondrement") && Math.random() < 0.5
+        ? "effondrement"
+        : "chute";
+    this.agir(clip, 1.12, deja ? 0.985 : 0.04);
+    this.mort = true;
+    const p = this.root.position,
+      r = this.root.rotation;
+    const ax = Math.sin(r.y),
+      az = Math.cos(r.y),
+      d = 0.7;
+    const long =
+      (pente(p.x + ax * d, p.z + az * d) - pente(p.x - ax * d, p.z - az * d)) /
+      (2 * d);
+    const large =
+      (pente(p.x + az * d, p.z - ax * d) - pente(p.x - az * d, p.z + ax * d)) /
+      (2 * d);
+    this.incline = [-Math.atan(long), Math.atan(large)];
+  }
+  relever() {
+    this.mort = false;
+    this.incline = [0, 0];
+    this.root.rotation.x = this.root.rotation.z = 0;
+    this.action = "";
+    this.jouer(fiches[this.espece].repos, true, 1, 0);
+  }
+  private incline = [0, 0];
+  /** Pick the gait from the ground actually covered, on the host as on the guest. */
+  animer(dt: number) {
+    if (dt <= 0) return;
+    if (this.pile.length > 1) {
+      const l = this.pile.at(-1)!;
+      l.poids = Math.min(1, l.poids + dt / this.fondu);
+      if (l.poids === 1) this.purger();
+      else this.peser();
+    }
+    this.choc = Math.max(0, this.choc - dt * 3.1);
+    const p = this.root.position;
+    const v = this.vu
+      ? Math.hypot(p.x - this.avant.x, p.z - this.avant.z) / dt
+      : 0;
+    this.avant.copyFrom(p);
+    this.vu = true;
+    // Teleports are not sprints.
+    if (v < 14) this.allure += (v - this.allure) * Math.min(1, dt * 9);
+    if (this.mort) {
+      const r = this.root.rotation,
+        k = Math.min(1, dt * 5);
+      r.x += (this.incline[0] - r.x) * k;
+      r.z += (this.incline[1] - r.z) * k;
+      return;
+    }
+    if (this.action) {
+      this.reste -= dt;
+      if (this.reste > 0) return;
+      this.action = "";
+    }
+    const fiche = fiches[this.espece],
+      echelle = fiche.taille;
+    if (this.accroupi) {
+      if (this.allure > 0.25)
+        this.jouer("approche", true, clampRythme(this.allure / (1.012 * echelle)));
+      else this.jouer("accroupi", true, 1);
+      return;
+    }
+    if (this.allure < 0.17) {
+      this.jouer(fiche.repos, true, 1, 0.26);
+      return;
+    }
+    const enCours = this.pile.at(-1)?.groupe.name;
+    const a = fiche.allures.find(
+      // A little hysteresis avoids flickering between two gaits.
+      (g) => this.allure < g.jusque * (g.clip === enCours ? 1.1 : 1),
+    )!;
+    this.jouer(a.clip, true, clampRythme(this.allure / (a.vitesse * echelle)), 0.22);
+  }
+  /** Additive recoil of the trunk, so that a hit reads in mid-stride. */
+  private encaisser() {
+    if (this.choc <= 0 || this.mort || !this.buste?.rotationQuaternion) return;
+    const u = Math.min(1, this.choc),
+      onde = Math.sin(u * Math.PI * 0.9) * u;
+    const recul = Quaternion.RotationAxis(LATERAL, -0.42 * onde);
+    const vrille = Quaternion.RotationAxis(LONG, 0.3 * onde * this.sens);
+    this.buste.rotationQuaternion.multiplyInPlace(recul).multiplyInPlace(vrille);
+    this.tete?.rotationQuaternion?.multiplyInPlace(
+      Quaternion.RotationAxis(LATERAL, 0.36 * onde),
+    );
+  }
+  dispose() {
+    for (const l of this.pile) l.groupe.stop();
+    this.pile.length = 0;
+    this.liberer();
+  }
+}
+// 3ds Max Biped bones: Y runs along the bone, Z is the bending axis.
+const LATERAL = new Vector3(0, 0, 1),
+  LONG = new Vector3(0, 1, 0);
+const clampRythme = (r: number) => Math.max(0.55, Math.min(2.1, r));

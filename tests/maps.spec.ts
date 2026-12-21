@@ -17,7 +17,7 @@ for (const id of ["cretes", "scierie", "ferme"])
       const g = (window as any).__game;
       return [
         g.level.id,
-        g.scene.meshes.filter((m: any) => m.name === "Bord relevé").length,
+        g.scene.meshes.filter((m: any) => m.name === "Chapeau vosgien_primitive0").length,
         g.supplies.every(
           (s: any) =>
             Math.abs(
@@ -28,7 +28,7 @@ for (const id of ["cretes", "scierie", "ferme"])
         g.walk(0, 4) - g.walk(4, 4),
       ];
     });
-    expect(result.slice(0, 3)).toEqual([id, 4, true]);
+    expect(result.slice(0, 3)).toEqual([id, 2, true]);
     expect(
       await page.evaluate(() => {
         const g = (window as any).__game;
