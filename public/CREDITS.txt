@@ -1,4 +1,4 @@
-Tofaille Warfare 0.8
+Tofaille Warfare 0.9
 Character base and walk cycle adapted from CesiumMan © 2017 Cesium, CC BY 4.0
 https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan
 https://creativecommons.org/licenses/by/4.0/
@@ -31,3 +31,11 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+V0.9
+Additional Poly Haven CC0 materials and maps (resized, JPEG compressed):
+grass_ground, mossy_rock, poly_wool_herringbone and roughness maps for
+rustic_stone_wall, weathered_planks, brown_leather and roof_tiles_14.
+Panoramic sky from kloofendal_48d_partly_cloudy_puresky (tonemapped, 4K).
+Fictional character, wardrobe and distant spruce atlases created for this game
+with OpenAI image generation. Custom geometry, UV mapping and glove animation.

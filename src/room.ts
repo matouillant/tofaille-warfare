@@ -129,7 +129,7 @@ async function connect(code: string, joining: boolean) {
     const local =
       location.hostname === "127.0.0.1" &&
       new URLSearchParams(location.search).has("local");
-    const id = "tofaille8-" + room;
+    const id = "tofaille9-" + room;
     peer = new Peer(
       joining ? "tw-" + crypto.randomUUID() : id,
       local

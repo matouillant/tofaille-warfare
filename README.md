@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou à deux. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.8.
+FPS 3D humoristique en solo ou à deux. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.9.
 
 ## Jouer
 
@@ -54,7 +54,11 @@ Départ avec les patates uniquement. Une arme grisée sert de balise. Sélection
 
 La fumée empêche les nouveaux tirs à distance quand tu es dedans. Le cercle jaune estime le premier impact sur le décor sans prévoir les mouvements ennemis. Les ressources reviennent en 25 secondes de jeu, les cochons en 35 secondes. Chaque vague rend 20 PV.
 
-Sur PC, choisir **Ultra PC** pour les ombres 4096 × 4096, le ciel HDR et les effets de lumière. Le jeu reste un prototype semi-réaliste. Les fermiers portent un chapeau vosgien et une moustache sculptée en 3D. Les mains restent stylisées.
+## Rendu de la V0.9
+
+Sur un PC équipé d’une carte graphique dédiée, sélectionner **Ultra PC**. Le jeu utilise des ombres de 4 096 pixels, des reflets calculés à partir d’un environnement HDR et une occlusion ambiante sur les appareils compatibles. Le ciel panoramique est indépendant de l’éclairage. Les modes allégés réduisent la résolution du rendu et les effets.
+
+Les personnages portent des vêtements texturés et des visages fictifs modelés en 3D. Le gant se déforme pendant le lancer. Les sapins proches ont un tronc et des branches en volume. Au loin, des silhouettes de sapins entrecroisées permettent de couvrir les versants en limitant le nombre de triangles.
 
 ## Sources et compilation
 

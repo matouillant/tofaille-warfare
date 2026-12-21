@@ -1,3 +1,4 @@
+import { GroundCover, meadowGrass, distantForest, contact } from "./biome";
 import {
   online,
   guest,
@@ -24,6 +25,10 @@ import { entry, body, floorHit, type Bounds } from "./contacts";
 import "./style.css";
 import {
   HDRCubeTexture,
+  PhotoDome,
+  DynamicTexture,
+  ImageProcessingConfiguration,
+  SSAO2RenderingPipeline,
   PointLight,
   AssetContainer,
   InstantiatedEntries,
@@ -295,7 +300,7 @@ function material(name: string, hex: string) {
   if (mats[name]) return mats[name] as StandardMaterial;
   const m = new StandardMaterial(name, scene);
   m.diffuseColor = Color3.FromHexString(hex);
-  m.specularColor = new Color3(0.12, 0.12, 0.12);
+  m.specularColor = new Color3(0.055, 0.055, 0.055);
   return (mats[name] = m);
 }
 function textured(name: string, asset: string, repeat = 1) {
@@ -307,7 +312,25 @@ function textured(name: string, asset: string, repeat = 1) {
   (m.bumpTexture as Texture).uScale = repeat;
   (m.bumpTexture as Texture).vScale = repeat;
   (m.bumpTexture as Texture).level = 0.6;
-  m.roughness = 0.92;
+  m.roughness = 1;
+  if (
+    ![
+      "pine_bark",
+      "grass_path_2",
+      "rocky_trail",
+      "brown_mud_rocks_01",
+    ].includes(asset)
+  ) {
+    const rough = new Texture(assets + asset + "_rough.jpg", scene);
+    rough.uScale = rough.vScale = repeat;
+    rough.gammaSpace = false;
+    m.metallicTexture = rough;
+    m.useRoughnessFromMetallicTextureAlpha = false;
+    m.useRoughnessFromMetallicTextureGreen = true;
+    m.useMetallnessFromMetallicTextureBlue = false;
+  }
+  m.albedoTexture.anisotropicFilteringLevel = 8;
+  m.bumpTexture.anisotropicFilteringLevel = 8;
   m.metallic = 0;
   return (mats[name] = m);
 }
@@ -463,18 +486,18 @@ function landmarks() {
     scene,
   );
   water.position.set(0, -0.24, 4);
-  const glass = material("Eau", "#173938");
-  glass.alpha = 0.83;
+  const glass = material("Eau", "#152923");
+  glass.alpha = 0.84;
   glass.emissiveColor = new Color3(0.022, 0.038, 0.049);
   glass.specularColor = new Color3(0.21, 0.26, 0.26);
   const tex = new Texture(assets + "forest_ground_04_normal.jpg", scene);
-  tex.uScale = 63;
-  tex.vScale = 3;
-  tex.level = 0.65;
+  tex.uScale = 92;
+  tex.vScale = 4;
+  tex.level = 0.57;
   glass.bumpTexture = tex;
   water.material = glass;
   const foam = material("Écume", "#d2eef0");
-  foam.alpha = 0.29;
+  foam.alpha = 0.13;
   const waves = Array.from({ length: 105 }, () => {
     const f = box(
       "Reflet",
@@ -509,7 +532,7 @@ function landmarks() {
       5.18,
       0.27,
       10.5,
-      material("toiture", "#883f2c"),
+      mats.roof ?? textured("roof", "roof_tiles_14", 2),
     );
     roof.rotation.z = -s * 0.37;
   }
@@ -623,6 +646,7 @@ function groundMesh() {
     "ground",
     meadow ? "grass_path_2" : mill ? "brown_mud_rocks_01" : "rocky_trail",
   );
+  new GroundCover(mesh.material as PBRMaterial);
   mesh.material.backFaceCulling = false;
   mesh.receiveShadows = true;
   return mesh;
@@ -639,7 +663,7 @@ function farm() {
     wood = textured("wood", "weathered_planks", 2),
     trim = material("trim", "#38291f"),
     roof = textured("roof", "roof_tiles_14", 3),
-    window = material("window", "#78907d"),
+    window = material("window", "#17212a"),
     light = material("light", "#fdc770");
   light.emissiveColor = new Color3(0.35, 0.19, 0.04);
   const x = 0,
@@ -690,18 +714,6 @@ function farm() {
       a.rotation.z = -s * 0.43;
     }
   }
-  for (const zz of [z - d / 2 - 0.24, z + d / 2 + 0.24]) {
-    const g = MeshBuilder.CreateCylinder(
-      "Pignon",
-      { diameter: 6.4, height: 0.3, tessellation: 3 },
-      scene,
-    );
-    g.scaling.set(1.7, 1, 0.48);
-    g.rotation.x = Math.PI / 2;
-    g.rotation.z = Math.PI;
-    g.position.set(x, 4.35, zz);
-    g.material = wood;
-  }
   wall("Cheminée", 0.8, 2, 0.8, 3, 6, z + 1, stone);
   for (const s of [-1, 1]) {
     for (const px of [2.4, 4.3]) {
@@ -738,7 +750,7 @@ function farm() {
       );
     }
   }
-  const sign = box("Enseigne", 4.4, 0.75, 0.16, 0, 3.3, 6.65, wood);
+  const sign = box("Enseigne", 4.4, 0.75, 0.16, 0, 3.15, 6.25, wood);
   const dt = document.createElement("canvas");
   dt.width = 1024;
   dt.height = 192;
@@ -813,6 +825,267 @@ function farm() {
       if (i < 8) wall("Clôture", 1.4, 0.13, 0.11, xx + s * 0.7, 0.86, 6, wood);
     }
 }
+// Merge small static details by material to avoid a draw per nail or board.
+function architecture() {
+  const start = scene.meshes.length,
+    rand = seeded(6104);
+  const oak = textured("chêne", "weathered_planks", 1);
+  oak.albedoColor.set(0.51, 0.39, 0.29);
+  const iron = material("Fonte vieillie", "#302e2a");
+  const granite = textured("granit", "mossy_rock", 1);
+  const beam = (
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    angle = 0,
+    m: StandardMaterial | PBRMaterial = oak,
+  ) => {
+    const b = box("Menuiserie", w, h, d, x, y, z, m);
+    b.rotation.z = angle;
+    return b;
+  };
+  if (meadow) {
+    const glass = material("verre du grenier", "#1d2626");
+    const frame = material("cadre en mélèze", "#996a41");
+    for (const z of [6.45, 15.46]) {
+      for (let i = -25; i <= 25; i++) {
+        const x = i * 0.213,
+          h = 2.49 - 0.452 * Math.abs(x);
+        beam(
+          x,
+          3.675 + h / 2,
+          z,
+          0.206,
+          h,
+          0.115,
+          0,
+          i % 5 === 0 ? oak : mats.wood,
+        );
+      }
+      for (const side of [-1, 1]) {
+        beam(2.93 * side, 4.87, z - 0.18, 6.52, 0.23, 0.22, -side * 0.43);
+        beam(2.42 * side, 4.31, z - 0.11, 0.19, 1.35, 0.2);
+        beam(1.69 * side, 4.34, z - 0.125, 1.83, 0.13, 0.14, side * 0.73);
+        for (let j = 0; j < 7; j++) {
+          const x = side * (0.56 + 0.795 * j);
+          beam(x, 6.01 - 0.457 * Math.abs(x), z - 0.1, 0.146, 0.22, 0.52);
+        }
+        for (const y of [4.12, 4.58])
+          for (const dir of [-1, 1])
+            beam(dir * 0.204, y, z - 0.19, 0.357, 0.413, 0.085, 0, glass);
+        beam(side * 0.437, 4.36, z - 0.23, 0.074, 1.06, 0.12, 0, frame);
+        beam(0, 4.36 + side * 0.517, z - 0.23, 1.15, 0.095, 0.15, 0, frame);
+        beam(
+          0.74 * side,
+          4.35,
+          z - 0.13,
+          0.45,
+          1.08,
+          0.12,
+          0,
+          mats["Vert sapin"],
+        );
+      }
+      beam(0, 4.34, z - 0.12, 0.94, 1.08, 0.104);
+      beam(0, 5.48, z - 0.12, 0.19, 1.1, 0.19);
+      beam(0, 3.7, z - 0.13, 11.86, 0.19, 0.23);
+    }
+    for (const sign of [-1, 1]) {
+      for (const k of [1.32, 3.35, 5.4]) {
+        beam(sign * k, 1.79, 6.48, 0.15, 3.62, 0.17);
+        for (const y of [0.31, 1.08, 2.77, 3.48])
+          beam(sign * k, y, 6.38, 0.054, 0.054, 0.035, 0, iron);
+      }
+      for (let j = 0; j < 13; j++) {
+        const x = sign * (1.495 + j * 0.335);
+        beam(x, 0.24, 6.615, 0.324, 0.46, 0.32, 0, granite);
+      }
+      for (const x of [2.4, 4.3]) {
+        const u = sign * x;
+        beam(u, 0.978, 6.32, 1.17, 0.264, 0.378, 0, oak);
+        for (let j = 0; j < 3; j++)
+          beam(u, 0.889 + j * 0.089, 6.117, 1.24, 0.019, 0.024, 0, frame);
+        for (let j = 0; j < 32; j++) {
+          const xx = u + rand(-0.54, 0.54),
+            y = rand(1.095, 1.22),
+            z = rand(6.09, 6.35);
+          ball(
+            "Feuille",
+            0.125,
+            V(xx, y, z),
+            V(1, 0.75, 1.3),
+            material("Géraniums", "#324522"),
+          ).rotation.z = rand(-1, 1);
+          if (j % 2)
+            ball(
+              "Fleur",
+              0.078,
+              V(xx, y + 0.074, z),
+              V(1, 0.92, 1),
+              material("Pétales", "#a51f18"),
+            );
+        }
+      }
+      for (const side of [-1, 1]) {
+        beam(sign * 1.65 + 0.137 * side, 2.6, 6.39, 0.025, 0.5, 0.036, 0, iron);
+        beam(sign * 1.65, 2.6 + side * 0.23, 6.55, 0.37, 0.056, 0.39, 0, iron);
+      }
+      beam(sign * 6.02, 3.48, 11, 0.16, 0.15, 9.45, 0, iron);
+      beam(sign * 5.79, 1.74, 7, 0.13, 3.48, 0.14, 0, iron);
+      for (let j = 0; j < 9; j++)
+        beam(
+          sign * (8.66 + j * 1.4),
+          0.46,
+          6,
+          1.42,
+          0.09,
+          0.08,
+          rand(-0.065, 0.065),
+        );
+    }
+    beam(3, 7, 12, 1.05, 0.17, 1.05, 0, granite);
+    beam(3, 7.23, 12, 0.44, 0.33, 0.41, 0, iron);
+    beam(0, 6.4, 11, 0.29, 0.12, 9.47, 0, oak);
+    beam(0, 0.098, 6.62, 2.58, 0.13, 0.8, 0, granite);
+    for (const side of [-1, 1]) {
+      beam(side * 1.23, 1.22, 6.59, 0.144, 2.48, 0.33);
+      beam(side * 1.22, 2.489, 6.51, 0.29, 0.14, 0.41);
+      for (let j = 0; j < 10; j++)
+        beam(side * 5.3, 1.06, 7.51 + j * 0.78, 0.15, 2.1, 0.76, 0, oak);
+    }
+    beam(0, 2.48, 6.53, 2.38, 0.18, 0.27);
+    for (let j = 0; j < 9; j++) beam(0, 3.58, 7.3 + j * 0.9, 10.94, 0.34, 0.19);
+    for (let j = 0; j < 35; j++)
+      beam(-5.17 + 0.304 * j, 1.45, 14.67, 0.297, 2.94, 0.11, 0, oak);
+  } else if (mill) {
+    for (const x of [-14, 0]) {
+      for (let i = 0; i < 26; i++) {
+        const z = 4 + (i - 12.5) * 0.41;
+        for (const side of [-1, 1])
+          beam(
+            x + side * 1.36,
+            0.129,
+            z,
+            0.062,
+            0.015,
+            0.062,
+            rand(-1, 1),
+            iron,
+          );
+      }
+      for (const side of [-1, 1]) {
+        beam(x + 1.76 * side, 0.5, 4, 0.09, 0.095, 10.42);
+        for (let i = 0; i < 5; i++) {
+          beam(
+            x + 1.76 * side,
+            1.113,
+            -1 + i * 2.5,
+            0.202,
+            0.084,
+            0.2,
+            0,
+            iron,
+          );
+          beam(
+            x + 1.76 * side,
+            0.87,
+            -1 + i * 2.5,
+            0.187,
+            0.088,
+            0.19,
+            0,
+            iron,
+          );
+        }
+      }
+    }
+    for (let j = 0; j < 29; j++) {
+      const x = 4.94 + j * 0.29,
+        h = 1.75 - Math.abs(9 - x) * 0.39;
+      beam(x, 4.15 + h / 2, 9.34, 0.274, h, 0.14);
+    }
+    for (const sign of [-1, 1]) {
+      beam(9 + 2.35 * sign, 5.04, 8.25, 5.14, 0.24, 0.25, -sign * 0.37);
+      for (const z of [9.5, 13.5, 17.5])
+        beam(9 + 3.26 * sign, 3.49, z - 0.25, 2.04, 0.21, 0.23, sign * 0.77);
+      for (let k = 0; k < 8; k++)
+        beam(9 + 4 * sign, 1.27, 10 + k, 0.22, 2.5, 0.944, 0, mats.wood);
+    }
+    beam(9, 4.23, 9.14, 8.45, 0.175, 0.21);
+    for (let j = 0; j < 13; j++)
+      beam(9, 5.99, 8.31 + 0.8 * j, 0.26, 0.12, 0.87);
+    for (const b of scene.meshes)
+      if (b.name === "Rondin")
+        b.material =
+          mats["pine bark"] ??
+          mats["rondins"] ??
+          textured("rondins", "pine_bark", 2);
+  } else {
+    const y = terrain(0, 27);
+    for (const side of [-1, 1]) {
+      beam(0.47 * side, y + 2.59, 26.83, 1.43, 0.123, 0.16, side * 0.8);
+      beam(0.42 * side, y + 0.42, 27, 0.56, 0.89, 0.92, 0.19 * side, granite);
+    }
+    for (let j = 0; j < 8; j++)
+      beam(0, y + 0.68 + j * 0.46, 26.78, 0.09, 0.095, 0.07, 0, iron);
+  }
+  const count = mountain ? 320 : mill ? 165 : 125;
+  for (let i = 0; i < count; i++) {
+    let x = rand(-31, 31),
+      z = rand(-26, 30),
+      size = rand(0.046, 0.22);
+    if (mill) {
+      z = 4 + (i % 2 ? 1 : -1) * rand(2.35, 4.29);
+      if (Math.abs(x) < 2.06 || Math.abs(x + 14) < 2.05) continue;
+      size = rand(0.13, 0.74);
+    } else if (mountain) {
+      z = rand(-30, 43);
+      x = trail(z) + (i % 2 ? 1 : -1) * rand(1.89, 17);
+      size = rand(0.088, 0.46);
+      if (i < 110) {
+        x = rand(-69, -33);
+        z = rand(8, 78);
+        size = rand(2, 8);
+      }
+    } else if (Math.abs(x) < 6 && z > 6) continue;
+    const r = MeshBuilder.CreateIcoSphere(
+      "Grès vosgien",
+      { subdivisions: 2, radius: 1, flat: false },
+      scene,
+    );
+    const v = r.getVerticesData("position")!;
+    for (let j = 0; j < v.length; j += 3) {
+      const k =
+        1 + 0.14 * Math.sin(6 * v[j] + 2 * v[j + 2]) * Math.cos(5 * v[j + 1]);
+      v[j] *= k;
+      v[j + 1] *= k;
+      v[j + 2] *= k;
+    }
+    r.setVerticesData("position", v);
+    r.position.set(x, mill ? -0.36 : terrain(x, z) - size * 0.14, z);
+    r.scaling.set(size * rand(0.86, 1.53), size * rand(0.52, 1.08), size);
+    r.rotation.set(rand(-0.32, 0.32), rand(0, 6), rand(-0.31, 0.31));
+    r.material = granite;
+  }
+  const groups = new Map<unknown, Mesh[]>();
+  for (const m of scene.meshes.slice(start)) {
+    if (!(m instanceof Mesh)) continue;
+    const list = groups.get(m.material) ?? [];
+    list.push(m);
+    groups.set(m.material, list);
+  }
+  for (const list of groups.values()) {
+    const merged = Mesh.MergeMeshes(list, true, true);
+    if (!merged) continue;
+    merged.receiveShadows = true;
+    merged.freezeWorldMatrix();
+    if (merged.material !== granite) shadow.addShadowCaster(merged);
+  }
+}
+
 function fallbackTree(x: number, z: number, h: number) {
   const trunk = cyl(
     "Sapin tronc",
@@ -843,7 +1116,11 @@ function fallbackTree(x: number, z: number, h: number) {
 
 function addForestBackdrop() {
   const rng = seeded(757);
-  const bark = textured("pine bark", "pine_bark", 4);
+  const bark = textured("pine bark", "pine_bark", 1);
+  (bark.albedoTexture as Texture).vScale = (
+    bark.bumpTexture as Texture
+  ).vScale = 8;
+  bark.albedoColor.set(0.47, 0.44, 0.38);
   const leaves = material("Aiguilles", "#96ac7c");
   leaves.diffuseTexture = new Texture(assets + "branch.webp", scene);
   leaves.diffuseTexture.hasAlpha = true;
@@ -853,7 +1130,7 @@ function addForestBackdrop() {
   leaves.backFaceCulling = false;
   leaves.twoSidedLighting = true;
   leaves.specularColor = Color3.Black();
-  leaves.emissiveColor = new Color3(0.024, 0.043, 0.017);
+  leaves.emissiveColor = new Color3(0.102, 0.143, 0.067);
   for (let variant = 0; variant < 5; variant++) {
     const trunk = cyl("Épicéa", 1, 0.002, 0.033, V(), bark, undefined, 12);
     trunk.isVisible = false;
@@ -863,10 +1140,10 @@ function addForestBackdrop() {
       norm: number[] = [],
       colors: number[] = [];
     for (let i = 0; i < (software ? 55 : 132); i++) {
-      const y = 0.15 + i / (software ? 65 : 156),
+      const y = 0.148 + i / (software ? 65 : 156),
         a = i * 2.39996 + rng(-0.24, 0.24),
         l = (0.018 + 0.19 * Math.pow(1 - y, 0.74)) * rng(0.69, 1.2),
-        w = l * 0.55,
+        w = l * 0.87,
         c = Math.cos(a),
         s = Math.sin(a),
         sag = l * rng(0.04, 0.44),
@@ -903,10 +1180,10 @@ function addForestBackdrop() {
     vd.applyToMesh(mesh);
     mesh.material = leaves;
     mesh.isVisible = false;
-    const layout = seeded(833);
-    for (let i = 0; i < 46; i++) {
+    const layout = seeded(833 + variant * 1547);
+    for (let i = 0; i < 53; i++) {
       const a = layout(0, 6.283),
-        r = i < 40 ? layout(16, 54) : layout(54, 225),
+        r = i < 40 ? layout(21, 70) : layout(54, 225),
         x = Math.sin(a) * r,
         z = Math.cos(a) * r;
       if (
@@ -915,7 +1192,7 @@ function addForestBackdrop() {
         (Math.abs(x) < 4 && z < 4 && z > -40)
       )
         continue;
-      const h = layout(12, 30),
+      const h = layout(11, 24),
         base = terrain(x, z) - 0.23,
         rot = layout(0, 6.28);
       for (const src of [mesh, trunk]) {
@@ -930,87 +1207,42 @@ function addForestBackdrop() {
       obstacle(x, z, 0.015 * h);
     }
   }
-  const grass = material("Graminées", "#aec287");
-  grass.backFaceCulling = false;
-  grass.specularColor = Color3.Black();
-  grass.emissiveColor = new Color3(0.04, 0.06, 0.02);
-  const p: number[] = [],
-    idx: number[] = [],
-    norm: number[] = [],
-    colors: number[] = [];
-  for (let i = 0; i < (software ? 2100 : mobile ? 4000 : 20000); i++) {
-    const x = rng(-38, 38),
-      z = rng(-38, 38);
-    if (
-      (mill && Math.abs(z - 4) < 5) ||
-      (Math.abs(x - trail(z)) < 1.6 && (mountain || z < 8)) ||
-      (Math.abs(x) < 6 && z > 6 && z < 16)
-    )
-      continue;
-    const h = rng(0.08, 0.38),
-      base = terrain(x, z) - 0.01;
-    for (let j = 0; j < 7; j++) {
-      const a = rng(0, 6.28),
-        dx = Math.cos(a),
-        dz = Math.sin(a),
-        xx = x + dx * 0.09,
-        zz = z + dz * 0.09,
-        k = p.length / 3,
-        w = 0.015,
-        lum = rng(0.3, 0.72);
-      p.push(
-        xx - dz * w,
-        base,
-        zz + dx * w,
-        xx + dz * w,
-        base,
-        zz - dx * w,
-        xx + dx * h * 0.55,
-        base + h * rng(0.6, 1.3),
-        zz + dz * h * 0.55,
-      );
-      idx.push(k, k + 1, k + 2);
-      colors.push(
-        0.22,
-        0.25,
-        0.13,
-        1,
-        0.22,
-        0.25,
-        0.13,
-        1,
-        lum,
-        lum * 1.1,
-        lum * 0.55,
-        1,
-      );
-    }
-  }
-  VertexData.ComputeNormals(p, idx, norm);
-  const m = new Mesh("Sous-bois", scene),
-    v = new VertexData();
-  v.positions = p;
-  v.indices = idx;
-  v.normals = norm;
-  v.colors = colors;
-  v.applyToMesh(m);
-  m.material = grass;
-  m.receiveShadows = true;
+  meadowGrass(scene, rng, software || mobile);
+  distantForest(scene, rng, software || mobile);
 }
 async function details() {
   const sky = new HDRCubeTexture(
     assets + "sky.hdr",
     scene,
-    software ? 64 : 256,
+    software ? 96 : 256,
     false,
     true,
     false,
     !software,
   );
   scene.environmentTexture = sky;
-  scene.environmentIntensity = 0.56;
-  const dome = scene.createDefaultSkybox(sky, true, 610, 0, false);
-  if (dome) dome.applyFog = false;
+  for (const name of ["window", "Eau"]) {
+    const mat = mats[name] as StandardMaterial;
+    if (mat) {
+      const reflect = sky.clone()!;
+      reflect.level = name === "window" ? 0.25 : 0.22;
+      mat.reflectionTexture = reflect;
+      mat.specularPower = 72;
+    }
+  }
+  scene.environmentIntensity = 0.57;
+  // Keep the 4K panorama separate from the lower-resolution HDR light probe.
+  const dome = new PhotoDome(
+    "Ciel des crêtes",
+    assets + "ciel.jpg",
+    { resolution: 64, size: 622, generateMipMaps: true, faceForward: false },
+    scene,
+  );
+  dome.mesh.applyFog = false;
+  dome.mesh.infiniteDistance = true;
+  dome.mesh.isPickable = false;
+  dome.rotation.y = 1.1;
+
   const f = await SceneLoader.ImportMeshAsync("", assets, "fern.glb", scene);
   for (const src of f.meshes) {
     if (!(src instanceof Mesh) || !src.getTotalVertices()) continue;
@@ -1059,19 +1291,6 @@ async function details() {
         for (let j = 0; j < 9; j++)
           box("Lame", 0.25, 0.025, 0.055, xx, 1.36 + j * 0.133, 6.49, trim);
       }
-    }
-    for (let i = 0; i < 12; i++) {
-      const b = box(
-        "Bardage",
-        0.21,
-        Math.max(0.15, 2.38 - i * 0.21),
-        0.09,
-        side * (0.21 + i * 0.46),
-        3.7 + (2.38 - i * 0.21) * 0.5,
-        6.58,
-        wood,
-      );
-      b.scaling.x = 2.1;
     }
   }
   box("Traverse", 11.3, 0.19, 0.2, 0, 3.67, 6.51, trim);
@@ -1203,7 +1422,7 @@ async function forest() {
   for (const m of potatoSource) m.setEnabled(false);
 }
 let food: TransformNode,
-  fingers: TransformNode[] = [],
+  fingers: Array<(open: number) => void> = [],
   throwing = 0,
   duration = 0,
   pending = -1;
@@ -1211,18 +1430,20 @@ function grip(w: number) {
   fingers = [];
   const leather = mats.leather ?? textured("leather", "brown_leather", 1.4),
     seam = material("couture", "#ab8255"),
-    cloth = material("manche", "#29453d");
+    cloth = (mats.manche ??
+      textured("manche", "poly_wool_herringbone", 2)) as PBRMaterial;
+  cloth.albedoColor.set(0.155, 0.225, 0.19);
   const arm = cyl(
     "Manche",
     0.54,
     0.19,
     0.24,
-    V(0.105, -0.18, -0.265),
+    V(0.146, -0.205, -0.298),
     cloth,
     held,
     24,
   );
-  arm.rotation.set(1.37, 0, 0.33);
+  arm.rotation.set(1.74, -0.33, 0.07);
   for (let i = 0; i < 5; i++) {
     const cuff = cyl(
       "Poignet",
@@ -1244,39 +1465,94 @@ function grip(w: number) {
     leather,
     held,
   );
+  // Continuous leather shells. Bend each digit along its own variable-radius arc.
   for (let i = 0; i < 5; i++) {
+    const thumb = i === 4,
+      side = thumb ? -1 : 1;
     const digit = new TransformNode("Articulation", scene);
     digit.parent = held;
-    fingers.push(digit);
-    const thumb = i === 4,
-      sign = thumb ? -1 : 1;
     digit.position.set(
-      thumb ? -0.066 : 0.069,
-      -0.111,
-      thumb ? -0.025 : -0.013 + i * 0.049,
+      thumb ? -0.052 : 0.071,
+      -0.116,
+      thumb ? -0.035 : -0.012 + i * 0.048,
     );
-    digit.rotation.z = -sign * 0.69;
-    let prev = digit;
-    for (let j = 0; j < 3; j++) {
-      const joint = new TransformNode("Phalange", scene);
-      joint.parent = prev;
-      joint.position.y = j ? 0.055 : 0;
-      joint.rotation.z = j ? sign * (w === 3 ? 0.79 : 0.6) : 0;
-      const len = thumb ? 0.077 : 0.067 - i * 0.003;
-      ball("Cuir", len, V(0, 0.026, 0), V(0.83, 1.46, 0.86), leather, joint);
-      if (j === 1)
-        cyl(
-          "Surpiqûre",
-          0.006,
-          len * 0.84,
-          len * 0.84,
-          V(0, 0.025, 0),
-          seam,
-          joint,
-          16,
-        );
-      prev = joint;
-    }
+    digit.rotation.x = thumb ? 0.15 : (1.5 - i) * 0.063;
+    const length = thumb ? 0.184 : 0.19 - 0.004 * i - 0.017 * (i === 3 ? 1 : 0);
+    const girth = thumb ? 0.033 : 0.0265 - i * 0.001;
+    const rings = 29,
+      segments = 22;
+    const idx: number[] = [],
+      uv: number[] = [],
+      colors: number[] = [];
+    const coords = new Float32Array((rings + 1) * (segments + 1) * 3),
+      norms = coords.slice();
+    const mesh = new Mesh("Gant cousu", scene);
+    mesh.parent = digit;
+    mesh.material = leather;
+    mesh.alwaysSelectAsActiveMesh = true;
+    for (let k = 0; k <= rings; k++)
+      for (let j = 0; j <= segments; j++) {
+        const n = k * (segments + 1) + j;
+        if (k < rings && j < segments)
+          idx.push(
+            n,
+            n + 1,
+            n + segments + 1,
+            n + 1,
+            n + segments + 2,
+            n + segments + 1,
+          );
+        const t = k / rings;
+        uv.push((j / segments) * 0.52, t * 0.62);
+        const stitch = (j === 5 || j === 16) && k % 3 !== 0,
+          fold = k === 10 || k === 18;
+        const v = stitch ? 1.67 : fold ? 0.55 : 0.76 + 0.25 * t;
+        colors.push(v, v, v, 1);
+      }
+    const sculpt = (open: number) => {
+      let x = 0,
+        y = -0.012;
+      for (let k = 0; k <= rings; k++) {
+        const t = k / rings;
+        const bend =
+          side *
+          (0.85 +
+            open * 0.52 -
+            (1 - open) *
+              ((w === 3 ? 1.97 : 1.75) * t + Math.sin(t * 6.28) * -0.082));
+        x += (Math.sin(bend) * length) / rings;
+        y += (Math.cos(bend) * length) / rings;
+        const r =
+          girth *
+          (1.07 - 0.22 * t + 0.053 * Math.cos(6 * Math.PI * t)) *
+          Math.sqrt(Math.max(0.0001, 1 - Math.max(0, (t - 0.82) / 0.18) ** 2));
+        for (let j = 0; j <= segments; j++) {
+          const a = (j * 2 * Math.PI) / segments,
+            ridge = j === 5 || j === 16 ? 1.052 : 1;
+          const n = (k * (segments + 1) + j) * 3;
+          coords[n] = x + r * Math.cos(a) * Math.cos(bend) * ridge;
+          coords[n + 1] = y - r * Math.cos(a) * Math.sin(bend) * ridge;
+          coords[n + 2] = r * Math.sin(a) * ridge;
+        }
+      }
+      VertexData.ComputeNormals(coords, idx, norms);
+    };
+    sculpt(0);
+    const vd = new VertexData();
+    vd.positions = coords;
+    vd.normals = norms;
+    vd.indices = idx;
+    vd.uvs = uv;
+    vd.colors = colors;
+    vd.applyToMesh(mesh, true);
+    let last = 0;
+    fingers.push((open) => {
+      if (open === last) return;
+      last = open;
+      sculpt(open);
+      mesh.updateVerticesData("position", coords);
+      mesh.updateVerticesData("normal", norms);
+    });
   }
 }
 function gesture(dt: number, bob: number) {
@@ -1286,9 +1562,9 @@ function gesture(dt: number, bob: number) {
     recover = Math.sin(Math.PI * clamp((progress - 0.48) / 0.52, 0, 1));
   const side = weapon === 2 ? 1.7 : weapon === 4 ? 0.22 : 1;
   held.position.set(
-    (mobile && innerWidth < innerHeight ? 0.115 : 0.245) +
+    (mobile && innerWidth < innerHeight ? 0.115 : 0.286) +
       side * (wind * 0.084 - swing * 0.14),
-    -0.192 + bob + wind * 0.047 + swing * 0.106 - recover * 0.17,
+    -0.208 + bob + wind * 0.047 + swing * 0.106 - recover * 0.17,
     0.62 - wind * 0.14 + swing * 0.24,
   );
   held.rotation.set(
@@ -1298,13 +1574,7 @@ function gesture(dt: number, bob: number) {
   );
   const open =
     clamp((progress - 0.26) * 7, 0, 1) * clamp((0.94 - progress) * 6, 0, 1);
-  fingers.forEach((f, i) => {
-    const s = i === 4 ? -1 : 1;
-    f.rotation.z = -s * (0.65 + open * 0.85);
-    for (const n of f.getDescendants())
-      if (n.name === "Phalange" && (n as TransformNode).position.y > 0)
-        (n as TransformNode).rotation.z = s * 0.63 * (1 - open);
-  });
+  fingers.forEach((f) => f(open));
   if (pending >= 0 && progress >= 0.33) {
     const w = pending;
     pending = -1;
@@ -1351,17 +1621,17 @@ function heldObject(w: number) {
       for (const original of originals) {
         const copy = original.clone("Patate scannée", food)!;
         copy.setEnabled(true);
-        copy.position.set(0, 0.01, 0.04);
+        copy.position.set(0, 0.004, 0.04);
         copy.rotationQuaternion = null;
-        copy.rotation.set(0.3, 0.2, 0);
+        copy.rotation.set(0.34, 0.16, -0.68);
         const extent = copy.getBoundingInfo().boundingBox.extendSize;
-        copy.scaling.setAll(0.18 / Math.max(extent.x, extent.y, extent.z));
+        copy.scaling.setAll(0.158 / Math.max(extent.x, extent.y, extent.z));
       }
     } else
       ball(
         "Pomme de terre",
         0.32,
-        V(0, 0.01, 0.04),
+        V(0, 0.004, 0.04),
         V(0.85, 0.76, 1.34),
         m,
         food,
@@ -1573,11 +1843,263 @@ function selectWeapon(i: number) {
 }
 let cast: AssetContainer;
 const anim = new Map<TransformNode, InstantiatedEntries>();
+const heads: Mesh[] = [];
+function portrait(parent: TransformNode, kind: number) {
+  let headSource = heads[kind];
+  if (!headSource) {
+    const m = material("Carnation", "#fffbf5");
+    m.diffuseTexture ??= new Texture(assets + "visages-fictifs.webp", scene);
+    m.emissiveColor.set(0.2, 0.17, 0.15);
+    m.specularColor = new Color3(0.024, 0.018, 0.012);
+    m.backFaceCulling = false;
+    const p: number[] = [],
+      uv: number[] = [],
+      indices: number[] = [],
+      normals: number[] = [];
+    // Cross sections in portrait coordinates: height, half-width, depth and sagittal offset.
+    const profile = [
+      [4, 7, 5, 14],
+      [18, 62, 69, 13],
+      [48, 102, 107, 14],
+      [88, 132, 135, 13],
+      [135, 143, 147, 10],
+      [170, 139, 145, 7],
+      [222, 134, 144, 5],
+      [269, 126, 126, -6],
+      [300, 121, 112, -11],
+      [336, 104, 89, -22],
+      [364, 72, 61, -42],
+      [382, 39, 33, -65],
+      [388, 1, 1, -73],
+    ];
+    const count = 72,
+      steps = 64;
+    for (let j = 0; j <= steps; j++) {
+      const y = 4 + (j / steps) * 384;
+      const k = Math.max(
+        1,
+        profile.findIndex((row) => row[0] >= y),
+      );
+      const a = profile[k - 1],
+        b = profile[k],
+        f = (y - a[0]) / (b[0] - a[0]);
+      const at = (n: number) => a[n] + (b[n] - a[n]) * f;
+      for (let i = 0; i <= count; i++) {
+        const angle = Math.PI * 2 * (i / count - 0.5),
+          front = Math.cos(angle),
+          x = at(1) * Math.sin(angle);
+        const bump = (u: number, v: number, s: number, t: number) =>
+          Math.exp(-(((Math.abs(x) - u) / s) ** 2 + ((y - v) / t) ** 2));
+        const relief =
+          32 * bump(0, 222, 25, 22) +
+          21 * bump(0, 193, 18, 51) +
+          13 * bump(33, 231, 20, 14) +
+          15 * bump(70, 212, 37, 32) -
+          12 * bump(56, 167, 30, 18) +
+          8 * bump(58, 136, 35, 18) +
+          20 * bump(0, 277, 75, 35) +
+          23 * bump(0, 335, 54, 30);
+        const z = at(3) - at(2) * front - relief * Math.max(0, front);
+        p.push(
+          (kind === 1 ? 0.00093 : 0.00102) * x,
+          (188 - y) * 0.00099,
+          z * 0.00105,
+        );
+        const u =
+          front >= 0
+            ? x
+            : Math.sign(x) * at(1) * (0.98 + 0.014 * Math.sin(angle * 29));
+        const stretch = kind === 1 ? 0.766 : 0.846;
+        const atlasY = clamp(
+          0.356 + (y - 167) * (y < 167 ? 0.0024 : 0.00279),
+          0.023,
+          0.963,
+        );
+        const sampleX =
+          165 + u * stretch * (y > 327 ? 1 - (y - 327) * 0.003 : 1);
+        uv.push(
+          ((kind % 2) + sampleX / 330) * 0.5,
+          1 - (Math.floor(kind / 2) + atlasY) * 0.5,
+        );
+        if (i < count && j < steps) {
+          const n = j * (count + 1) + i;
+          indices.push(
+            n,
+            n + count + 1,
+            n + 1,
+            n + 1,
+            n + count + 1,
+            n + count + 2,
+          );
+        }
+      }
+    }
+    VertexData.ComputeNormals(p, indices, normals);
+    const vd = new VertexData();
+    vd.positions = p;
+    vd.normals = normals;
+    vd.uvs = uv;
+    vd.indices = indices;
+    headSource = new Mesh("Portrait", scene);
+    vd.applyToMesh(headSource);
+    heads[kind] = headSource;
+    headSource.material = m;
+    headSource.isVisible = false;
+  }
+  const face = headSource.createInstance("Visage sculpté");
+  face.parent = parent;
+  face.isVisible = true;
+  face.receiveShadows = true;
+
+  return face;
+}
+
+let outfits: DynamicTexture;
+async function clothTextures() {
+  const load = async (name: string) => {
+    const image = new Image();
+    image.src = assets + name;
+    await image.decode();
+    return image;
+  };
+  const [jackets, wool, leather] = await Promise.all(
+    [
+      "tenues.webp",
+      "poly_wool_herringbone_diff.jpg",
+      "brown_leather_diff.jpg",
+    ].map(load),
+  );
+  outfits = new DynamicTexture(
+    "Atelier",
+    { width: 2048, height: 2048 },
+    scene,
+    true,
+  );
+  const c = outfits.getContext();
+  c.drawImage(jackets, 0, 0, 2048, 1360);
+  c.drawImage(wool, 0, 1360, 1024, 688);
+  c.drawImage(leather, 1024, 1360, 1024, 688);
+  outfits.update();
+}
+function tailor(kind: number) {
+  const m = material("habit" + kind, "#ffffff");
+  m.diffuseTexture = outfits;
+  m.emissiveColor.set(0.14, 0.125, 0.11);
+  return m;
+}
+function dress(part: Mesh, kind: number) {
+  // Split the UVs along garment boundaries while preserving the skin weights.
+  part.convertToUnIndexedMesh();
+  const pos = part.getVerticesData("position", true, true)!;
+  const uv: number[] = [],
+    colors: number[] = [];
+  for (let i = 0; i < pos.length; i += 9) {
+    const center = (j: number) =>
+      (pos[i + j] + pos[i + j + 3] + pos[i + j + 6]) / 3;
+    const side = Math.abs(center(1)),
+      h = center(2),
+      front = center(0) > -0.01;
+    const jacket = h > 0.708 && h < 1.17 && side < 0.146;
+    const glove = side > 0.463,
+      boot = h < 0.14;
+    for (let j = i; j < i + 9; j += 3) {
+      const x = pos[j],
+        y = pos[j + 1],
+        z = pos[j + 2];
+      const fold =
+        0.006 * Math.sin(91 * z + 19 * y) * Math.cos(22 * x - 12 * y);
+      if (z > 1.16) {
+        pos[j] *= 0.23;
+        pos[j + 1] *= 0.23;
+        pos[j + 2] = 1.16 + (z - 1.16) * 0.42;
+      } else {
+        pos[j] += (x > 0 ? 1 : -1) * (0.008 + fold);
+        if (z > 0.7 && Math.abs(y) < 0.26)
+          pos[j + 1] *=
+            1 + (0.19 + fold) * clamp((0.26 - Math.abs(y)) / 0.115, 0, 1);
+        if (z > 0.78 && Math.abs(y) > 0.13 && Math.abs(y) < 0.47) {
+          const bone = 1.112 - 0.43 * Math.abs(y);
+          pos[j + 2] += (z - bone) * 0.16 + fold * 0.36;
+        }
+        if (z < 0.7) pos[j + 1] += Math.sign(y) * (0.011 + fold);
+      }
+      if (kind === 2 && !glove && side > 0.146 && h > 0.72) {
+        const edge = clamp(0.15 + 1.4 * x, 0.03, 0.35);
+        uv.push(
+          (2 + edge) / 3,
+          1 - 0.328 * clamp((Math.abs(y) - 0.08) * 2.24, 0.02, 0.97),
+        );
+        colors.push(0.98, 0.98, 0.98, 1);
+      } else if (jacket) {
+        uv.push(
+          (kind + clamp(0.5 + y * 3.23, 0.022, 0.978)) / 3,
+          1 -
+            (((front ? 0 : 1) + clamp((1.13 - z) / 0.41, 0.016, 0.978)) * 680) /
+              2048,
+        );
+        const ao = clamp(
+          0.93 - 1.6 * Math.max(0, z - 1.03) + fold * 12,
+          0.54,
+          1,
+        );
+        colors.push(ao, ao, ao, 1);
+      } else {
+        const u = (boot || glove ? 0.5 : 0) + 0.25 + 0.36 * y + 0.2 * x;
+        uv.push(u, 0.017 + z * 0.246);
+        const tint =
+          boot || glove
+            ? [0.34, 0.27, 0.25]
+            : h < 0.71
+              ? [0.14, 0.18, 0.21]
+              : kind === 2
+                ? [0.55, 0.085, 0.047]
+                : kind === 1
+                  ? [0.14, 0.21, 0.17]
+                  : [1.13, 1.09, 1.01];
+        const stripe =
+          kind === 2 &&
+          !glove &&
+          h > 0.72 &&
+          (Math.floor(y * 36) + Math.floor(z * 36)) % 2 === 0
+            ? 0.45
+            : 1;
+        colors.push(...tint.map((t) => t * stripe), 1);
+      }
+    }
+  }
+  part.setVerticesData("position", pos);
+  part.setVerticesData("uv", uv);
+  part.setVerticesData("color", colors);
+}
+
 function chamois(root: TransformNode) {
   root.name = "Chamois";
   const fur = material("Pelage", "#935e33"),
     black = material("Chamois noir", "#261d19"),
     cream = material("Museau", "#f0dfab");
+  fur.diffuseTexture ??= new Texture(
+    assets + "poly_wool_herringbone_diff.jpg",
+    scene,
+  );
+  fur.diffuseColor.set(0.86, 0.67, 0.47);
+  for (const sign of [-1, 1]) {
+    ball(
+      "Iris",
+      0.047,
+      V(sign * 0.126, 1.26, 0.621),
+      V(0.7, 0.84, 1),
+      material("ambre", "#301c0e"),
+      root,
+    );
+    ball(
+      "Reflet",
+      0.012,
+      V(sign * 0.14, 1.269, 0.632),
+      V(1, 1, 1),
+      material("Reflet", "#e4d7b3"),
+      root,
+    );
+  }
   const legs: Mesh[] = [];
   ball("Flanc", 0.57, V(0, 0.74, 0), V(0.85, 1, 1.98), fur, root);
   ball(
@@ -1685,6 +2207,7 @@ function spawnEnemy(forced?: number) {
   const kind =
     forced ??
     (enemies.length === 23 ? total - reserve - 1 : enemies.length) % 4;
+  shade(root, 1.35, 1.03);
   if (kind === 3) {
     chamois(root);
     return;
@@ -1698,49 +2221,17 @@ function spawnEnemy(forced?: number) {
     n.parent = root;
     (n as TransformNode).scaling.scaleInPlace(1.24);
   }
-  const parts = root.getChildMeshes().filter((m) => m.getTotalVertices() > 0);
+  const parts = root
+    .getChildMeshes()
+    .filter((m) => m.name !== "Contact" && m.getTotalVertices() > 0);
   for (const part of parts) {
     part.receiveShadows = true;
 
-    const m = material("uniform" + kind, "#ffffff");
-    m.specularColor = new Color3(0.07, 0.07, 0.07);
+    const m = tailor(kind);
+    m.specularColor = new Color3(0.022, 0.022, 0.022);
     part.material = m;
     if (part instanceof Mesh) part.makeGeometryUnique();
-    const positions = part.getVerticesData("position", true, true)!,
-      colors: number[] = [];
-    for (let i = 0; i < positions.length; i += 3) {
-      const h = positions[i + 2],
-        x = positions[i],
-        y = positions[i + 1];
-      if (h > 1.16) {
-        positions[i] *= 0.23;
-        positions[i + 1] *= 0.23;
-        positions[i + 2] = 1.16 + (h - 1.16) * 0.42;
-      }
-      const color =
-        h < 0.12
-          ? "#332820"
-          : h < 0.78
-            ? "#293032"
-            : h > 1.16
-              ? "#be7958"
-              : Math.abs(y) > 0.16 || h > 1.12 || (Math.abs(y) < 0.049 && x > 0)
-                ? "#f5edda"
-                : kind
-                  ? "#573227"
-                  : "#915430";
-      const plaid = (Math.floor(h * 13) + Math.floor(y * 14)) % 2 === 0;
-      const c = Color3.FromHexString(
-        kind === 2 && h > 0.78 && h < 1.16
-          ? plaid
-            ? "#ac2920"
-            : "#3f1e20"
-          : color,
-      );
-      colors.push(c.r, c.g, c.b, 1);
-    }
-    part.setVerticesData("position", positions);
-    part.setVerticesData("color", colors);
+    if (part instanceof Mesh) dress(part, kind);
   }
   for (const a of model.animationGroups) a.start(true, kind ? 1.1 : 1.55);
   const neck = root
@@ -1756,41 +2247,18 @@ function spawnEnemy(forced?: number) {
         root.computeWorldMatrix(true).clone().invert(),
       ),
     );
-    head.position.y += 0.175;
+    head.position.y += 0.144;
     head.position.z -= 0.024;
   });
   root.onDisposeObservable.addOnce(() =>
     scene.onBeforeRenderObservable.remove(observer),
   );
-  const hat = material("Chapeau", "#161619");
+  head.scaling.setAll(kind === 2 ? 0.75 : 0.727);
+  const hat = mats.feutre ?? textured("feutre", "poly_wool_herringbone", 2);
+  (hat as PBRMaterial).albedoColor.set(0.055, 0.05, 0.044);
+  parts.push(portrait(head, kind));
   if (kind === 2) {
-    const skin = material("Mine", "#bb7653"),
-      beard = material("Barbe", "#4b2b1c"),
-      orange = material("Casque", "#ff610a");
-    ball("Crâne", 0.314, V(), V(0.91, 1.13, 1), skin, head);
-    ball("Barbe", 0.31, V(0, -0.119, -0.052), V(0.94, 0.82, 0.81), beard, head);
-    ball("Nez", 0.078, V(0, -0.031, -0.16), V(1, 1.37, 1), skin, head);
-    for (const i of [-1, 1]) {
-      ball(
-        "Œil",
-        0.034,
-        V(i * 0.058, 0.012, -0.14),
-        V(1, 1, 1),
-        material("Yeux", "#141413"),
-        head,
-      );
-      box(
-        "Sourcil",
-        0.084,
-        0.022,
-        0.021,
-        i * 0.06,
-        0.047,
-        -0.147,
-        beard,
-        head,
-      ).rotation.z = i * 0.22;
-    }
+    const orange = material("Casque", "#ba571e");
     ball(
       "Casque forestier",
       0.364,
@@ -1800,6 +2268,35 @@ function spawnEnemy(forced?: number) {
       head,
     );
     box("Visière", 0.345, 0.026, 0.23, 0, 0.088, -0.106, orange, head);
+    for (const side of [-1, 1]) {
+      ball(
+        "Casque antibruit",
+        0.121,
+        V(0.155 * side, -0.012, 0.025),
+        V(0.63, 1.33, 0.95),
+        material("Caoutchouc", "#242221"),
+        head,
+      );
+      ball(
+        "Coque",
+        0.109,
+        V(0.175 * side, -0.01, 0.021),
+        V(0.61, 1.21, 0.86),
+        orange,
+        head,
+      );
+      box(
+        "Fixation",
+        0.023,
+        0.095,
+        0.044,
+        0.154 * side,
+        0.089,
+        0.036,
+        material("Fer mat", "#393635"),
+        head,
+      );
+    }
     const axe = cyl(
       "Manche de hache",
       1.01,
@@ -1819,7 +2316,7 @@ function spawnEnemy(forced?: number) {
       0,
       0.383,
       0.082,
-      material("Fer", "#9eabb0"),
+      material("Fer", "#626762"),
       axe,
     );
     box(
@@ -1833,70 +2330,13 @@ function spawnEnemy(forced?: number) {
       material("Fil", "#e2e8de"),
       axe,
     );
-  } else {
-    const skin = material("peau" + kind, kind ? "#be7958" : "#da996c"),
-      hair = material("cheveux" + kind, kind ? "#aaa091" : "#887765"),
-      black = material("Noir", "#1b1715");
-    function face(
-      x: number,
-      y: number,
-      z: number,
-      w: number,
-      h: number,
-      d: number,
-      m: StandardMaterial,
-      r = 0,
-    ) {
-      const b = ball("Visage", 1, V(x, y, z), V(w, h, d), m, head);
-      b.rotation.z = r;
-      parts.push(b);
-    }
-    face(0, 0, 0, 0.314, 0.372, 0.315, skin);
-    face(0, 0.01, 0.052, 0.325, 0.359, 0.287, hair);
-    face(0, -0.021, -0.16, 0.071, 0.089, 0.079, skin);
-    face(0, -0.116, -0.113, 0.065, 0.037, 0.027, hair);
-    face(0, -0.087, -0.137, 0.129, 0.027, 0.02, material("sourire", "#612c20"));
-    face(0, -0.084, -0.142, 0.092, 0.017, 0.02, material("ivoire", "#f1dfbf"));
-    for (const s of [-1, 1]) {
-      face(
-        0.058 * s,
-        0.018,
-        -0.141,
-        0.061,
-        0.029,
-        0.026,
-        material("yeux clairs", "#ded9c8"),
-      );
-      face(0.056 * s, 0.018, -0.151, 0.027, 0.026, 0.016, black);
-      face(0.058 * s, 0.05, -0.143, 0.085, 0.014, 0.017, hair, -s * 0.13);
-      const curl = MeshBuilder.CreateTube(
-        "Moustache en guidon",
-        {
-          path: [
-            V(0, -0.056, -0.174),
-            V(0.034 * s, -0.052, -0.177),
-            V(0.069 * s, -0.064, -0.165),
-            V(0.098 * s, -0.066, -0.15),
-            V(0.124 * s, -0.052, -0.133),
-            V(0.133 * s, -0.028, -0.127),
-          ],
-          radiusFunction: (i) => [0.011, 0.019, 0.016, 0.012, 0.007, 0.001][i],
-          tessellation: 9,
-          cap: 3,
-        },
-        scene,
-      );
-      curl.material = material("Moustache", "#ac8761");
-      curl.parent = head;
-      parts.push(curl);
-    }
   }
   parts.push(
     ball(
       "Cou",
       0.165,
-      V(0, -0.17, 0.022),
-      V(0.9, 1.42, 0.84),
+      V(0, -0.203, 0.022),
+      V(0.91, 1.85, 0.9),
       material("peau", "#c78160"),
       head,
     ),
@@ -1906,12 +2346,31 @@ function spawnEnemy(forced?: number) {
       ball(
         "Oreille",
         0.065,
-        V(sign * 0.14, -0.024, -0.008),
+        V(sign * (kind === 1 ? 0.121 : 0.131), -0.007, -0.008),
         V(0.63, 1.56, 0.54),
         material("peau", "#c78160"),
         head,
       ),
     );
+  }
+  const scarf = material("Foulard" + kind, kind === 1 ? "#852e21" : "#533524");
+  scarf.diffuseTexture ??= new Texture(
+    assets + "poly_wool_herringbone_diff.jpg",
+    scene,
+  );
+  for (let i = 0; i < 3; i++) {
+    const fold = cyl(
+      "Col",
+      0.049,
+      0.206 + i * 0.027,
+      0.225 + i * 0.027,
+      V(0, -0.217 - i * 0.024, 0.011),
+      scarf,
+      head,
+      24,
+    );
+    fold.rotation.z = 0.14 * Math.sin(i * 3.5 + 1);
+    parts.push(fold);
   }
   const felt = new TransformNode("Chapeau vosgien", scene);
   felt.parent = head;
@@ -1967,7 +2426,7 @@ function spawnEnemy(forced?: number) {
   if (kind === 2) {
     parts.splice(0, parts.length, ...root.getChildMeshes());
   }
-  for (const b of parts) shadow.addShadowCaster(b);
+  for (const b of parts) if (b.name !== "Contact") shadow.addShadowCaster(b);
   enemies.push({
     root,
     parts,
@@ -2318,8 +2777,111 @@ const specs = [
   "135 dégâts sur 5,5 m · Éclate 1,2 s après impact",
   "175 dégâts · Noyau de précision · Zoom ×4",
 ];
-let pigs: Mesh[] = [],
-  shrubs: Mesh[] = [];
+let pigs: Mesh[] = [];
+let bilberry: Mesh;
+function berryPlant() {
+  const rand = seeded(71);
+  const blade = material("Feuilles de myrtille", "#ffffff");
+  blade.backFaceCulling = false;
+  blade.twoSidedLighting = true;
+  const stalk = material("Rameaux", "#5c552d"),
+    fruit = material("Brimbelles mûres", "#353969");
+  const twigs: Mesh[] = [],
+    berries: Mesh[] = [];
+  const leaves = new Mesh("Feuillage", scene);
+  const positions: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [],
+    normals: number[] = [];
+  for (let i = 0; i < 32; i++) {
+    const angle = i * 2.4,
+      r = rand(0.09, 0.46),
+      h = rand(0.66, 0.93) - 0.65 * r;
+    const tip = V(r * Math.sin(angle), h, r * Math.cos(angle)),
+      base = V(0.25 * tip.x, 0, 0.25 * tip.z);
+    const mid = tip.scale(0.49);
+    mid.y -= 0.056;
+    const twig = MeshBuilder.CreateTube(
+      "Tige",
+      {
+        path: [base, mid, tip],
+        radiusFunction: (n) => 0.008 - 0.0025 * n,
+        tessellation: 5,
+      },
+      scene,
+    );
+    twig.material = stalk;
+    twigs.push(twig);
+    for (let n = 0; n < 12; n++) {
+      const origin = Vector3.Lerp(mid, tip, n / 11),
+        a = n * 2.4 + angle;
+      const along = V(Math.cos(a), rand(-0.4, 0.74), Math.sin(a)).scale(
+        rand(0.074, 0.131),
+      );
+      const across = V(-Math.sin(a), 0, Math.cos(a)).scale(0.03);
+      const k = positions.length / 3,
+        shade = rand(0.45, 1.08);
+      for (const [step, side] of [
+        [0, 0],
+        [0.51, -1],
+        [0.51, 0],
+        [0.51, 1],
+        [1, 0],
+      ]) {
+        const p = origin.add(along.scale(step)).add(across.scale(side));
+        positions.push(
+          p.x,
+          p.y + (step === 0.51 ? 0.02 - 0.012 * Math.abs(side) : 0),
+          p.z,
+        );
+        const b = shade * (0.55 + step * 0.45);
+        colors.push(0.36 * b, 0.56 * b, 0.16 * b, 1);
+      }
+      indices.push(
+        k,
+        k + 1,
+        k + 2,
+        k,
+        k + 2,
+        k + 3,
+        k + 1,
+        k + 4,
+        k + 2,
+        k + 2,
+        k + 4,
+        k + 3,
+      );
+    }
+    for (let j = 0; j < 3; j++) {
+      const berry = MeshBuilder.CreateSphere(
+        "Baie",
+        { diameter: rand(0.034, 0.051), segments: 4 },
+        scene,
+      );
+      berry.position = Vector3.Lerp(mid, tip, 0.72 + 0.078 * j).add(
+        V(0.019 * Math.cos(j * 2.1), -0.012, 0.019 * Math.sin(j * 2.1)),
+      );
+      berry.material = fruit;
+      berries.push(berry);
+    }
+  }
+  VertexData.ComputeNormals(positions, indices, normals);
+  const data = new VertexData();
+  Object.assign(data, { positions, indices, normals, colors });
+  data.applyToMesh(leaves);
+  leaves.material = blade;
+  const plant = Mesh.MergeMeshes(
+    [...twigs, ...berries, leaves],
+    true,
+    true,
+    undefined,
+    false,
+    true,
+  )!;
+  plant.isVisible = false;
+  plant.receiveShadows = true;
+  return plant;
+}
 async function vegetation() {
   async function read(name: string) {
     const { meshes } = await SceneLoader.ImportMeshAsync(
@@ -2341,6 +2903,28 @@ async function vegetation() {
         m.isVisible = false;
         m.receiveShadows = true;
         const box = m.getBoundingInfo().boundingBox;
+        if (
+          name === "porc" &&
+          m.material instanceof PBRMaterial &&
+          m.material.name.includes("Soies")
+        ) {
+          const v = m.getVerticesData("position")!,
+            colors: number[] = [];
+          for (let i = 0; i < v.length; i += 3) {
+            const x = v[i],
+              y = v[i + 1],
+              z = v[i + 2];
+            const stains =
+              Math.sin(9 * z + 4 * Math.cos(x * 7)) +
+              Math.sin(17 * y + 8 * x + 7 * z) +
+              Math.sin(z * 12 - 8 * y);
+            const dark =
+              clamp(0.65 - (stains - 1.6) * 2, 0.1, 1) *
+              clamp(y * 2 + 0.32, 0.37, 1);
+            colors.push(dark * 0.88, dark * 0.93, dark, 1);
+          }
+          m.setVerticesData("color", colors);
+        }
         if (name !== "porc") {
           const c = box.center.clone();
           c.y = box.minimum.y;
@@ -2354,10 +2938,10 @@ async function vegetation() {
     ["porc", "wild_rooibos_bush", "grass_medium_01"].map(read),
   );
   pigs = pig;
-  shrubs = bush;
+  bilberry = berryPlant();
   for (const [list, n] of [
     [grass, software ? 180 : mobile ? 420 : 1400],
-    [bush, software ? 40 : mobile ? 85 : 210],
+    [bush, software ? 16 : mobile ? 42 : 115],
   ] as const) {
     for (let i = 0; i < n; i++) {
       const a = rng(0, Math.PI * 2),
@@ -2372,17 +2956,21 @@ async function vegetation() {
         level.loot.some(([, u, v]) => Math.hypot(x - u, z - v) < 1)
       )
         continue;
-      const src = list[i % list.length],
-        m = src.createInstance(list === grass ? "Herbier" : "Fourré");
-      m.isVisible = true;
-      m.position.set(x, terrain(x, z) - 0.023, z);
-      m.rotation.y = a * 3.1;
-      m.scaling.setAll(
-        (list === grass ? rng(0.11, 0.38) : rng(0.3, mountain ? 0.85 : 1.26)) /
-          Math.max(0.05, src.getBoundingInfo().boundingBox.maximum.y),
-      );
-      m.freezeWorldMatrix();
-      if (list === bush && r < 22) shadow.addShadowCaster(m);
+      const count = list === grass ? 1 : 3;
+      const extent =
+        list === grass ? rng(0.11, 0.38) : rng(0.28, mountain ? 0.75 : 1.04);
+      for (let j = 0; j < count; j++) {
+        const src = list[(count * i + j) % list.length],
+          m = src.createInstance(list === grass ? "Herbier" : "Fourré");
+        m.isVisible = true;
+        m.position.set(x, terrain(x, z) - 0.023, z);
+        m.rotation.y = a * 3.1;
+        m.scaling.setAll(
+          extent / Math.max(0.05, src.getBoundingInfo().boundingBox.maximum.y),
+        );
+        m.freezeWorldMatrix();
+        if (list === bush && r < 22) shadow.addShadowCaster(m);
+      }
     }
   }
 }
@@ -2487,6 +3075,7 @@ function scentField(pos: Vector3) {
     return goal;
   };
 }
+let shade: ReturnType<typeof contact>;
 function model(s: Supply) {
   const { root: t, w } = s;
   for (const node of t.getChildren())
@@ -2494,6 +3083,50 @@ function model(s: Supply) {
   for (const m of t.getChildMeshes()) {
     shadow.removeShadowCaster(m);
     m.dispose();
+  }
+  shade(t, w === 5 ? 1.6 : 1.9, 1.3);
+  if (w !== 4 && w !== 5) {
+    const small = w < 6,
+      hw = small ? 0.505 : 0.575,
+      hd = small ? 0.424 : 0.315,
+      height = small ? 0.678 : 0.608;
+    for (const dir of [-1, 1]) {
+      for (const row of [0, height - 0.088])
+        box(
+          "Traverse de caisse",
+          2 * hw + 0.02,
+          0.088,
+          0.05,
+          0,
+          row + 0.047,
+          dir * hd,
+          mats["chêne"],
+          t,
+        );
+      for (const side of [-1, 1])
+        box(
+          "Montant",
+          0.082,
+          height,
+          0.066,
+          side * (hw - 0.053),
+          height * 0.5,
+          dir * hd,
+          mats["chêne"],
+          t,
+        );
+      box(
+        "Renfort",
+        1.58 * hw,
+        0.074,
+        0.046,
+        0,
+        height * 0.5,
+        dir * hd,
+        mats["chêne"],
+        t,
+      ).rotation.z = dir * 0.44;
+    }
   }
   if (w >= 6) {
     box("Caisse", 1.14, 0.6, 0.62, 0, 0.3, 0, mats.wood, t);
@@ -2555,23 +3188,11 @@ function model(s: Supply) {
       shadow.addShadowCaster(body);
     }
   } else if (w === 4) {
-    for (let i = 0; i < 3; i++) {
-      const src = shrubs[i % shrubs.length],
-        b = src.createInstance("Myrtillier");
-      b.parent = t;
-      b.isVisible = true;
-      b.rotation.y = 2.1 * i;
-      b.scaling.setAll(0.84 / src.getBoundingInfo().boundingBox.maximum.y);
-    }
-    for (let i = 0; i < 26; i++)
-      ball(
-        "Baie",
-        0.071,
-        V(0.51 * Math.sin(i), 0.45 + (i % 4) * 0.083, 0.51 * Math.cos(i)),
-        V(1, 1, 1),
-        material("Bleu", "#3b4175"),
-        t,
-      );
+    const plant = bilberry.createInstance("Myrtillier");
+    plant.parent = t;
+    plant.isVisible = true;
+    plant.rotation.y = s.home.x;
+    shadow.addShadowCaster(plant);
   } else if (w === 5) {
     for (let i = 0; i < 5; i++)
       box(
@@ -3968,6 +4589,7 @@ function jump() {
     sound(100, 0.05, "sine", 0.025);
   }
 }
+let ao: SSAO2RenderingPipeline | undefined;
 function quality() {
   const q = $<HTMLSelectElement>("quality").value;
   engine.setHardwareScalingLevel(
@@ -3975,6 +4597,7 @@ function quality() {
   );
   shadow.getShadowMap()!.refreshRate = q === "low" ? 3 : 1;
   scene.shadowsEnabled = q !== "low";
+  if (ao) ao.totalStrength = q === "high" ? 1.04 : q === "medium" ? 0.73 : 0;
   shadow.usePercentageCloserFiltering = q !== "low";
   shadow.usePoissonSampling = q === "low";
   pipeline.fxaaEnabled = q !== "low";
@@ -4149,8 +4772,8 @@ async function init() {
   scene = new Scene(engine);
   scene.clearColor = new Color4(0.64, 0.73, 0.75, 1);
   scene.fogMode = Scene.FOGMODE_EXP2;
-  scene.fogColor = new Color3(0.64, 0.73, 0.75);
-  scene.fogDensity = mountain ? 0.004 : mill ? 0.013 : 0.009;
+  scene.fogColor = new Color3(0.55, 0.635, 0.68);
+  scene.fogDensity = mountain ? 0.0058 : mill ? 0.011 : 0.009;
   scene.ambientColor = new Color3(0.35, 0.38, 0.32);
   cam = new UniversalCamera("FPS", V(0, walk(0, -7) + 1.68, -7), scene);
   cam.minZ = 0.08;
@@ -4159,33 +4782,53 @@ async function init() {
   cam.rotation.set(mountain ? -0.36 : 0, 0, 0);
   scene.activeCamera = cam;
   const hemi = new HemisphericLight("Ciel", V(0, 1, 0), scene);
-  hemi.intensity = mountain ? 0.86 : 0.72;
-  hemi.groundColor = new Color3(0.31, 0.38, 0.29);
-  sun = new DirectionalLight("Soleil", V(-0.7, -1, 0.45), scene);
-  sun.position = V(35, 55, -25);
-  sun.intensity = mountain ? 1.29 : mill ? 1.05 : 1.2;
-  sun.diffuse = new Color3(1, 0.91, 0.73);
+  hemi.intensity = mountain ? 0.7 : 0.69;
+  hemi.diffuse.set(0.86, 0.91, 1);
+  hemi.groundColor = new Color3(0.48, 0.48, 0.42);
+  sun = new DirectionalLight("Soleil", V(-0.96, -0.8, 0.36), scene);
+  sun.position = V(54, 45, -20);
+  sun.intensity = mountain ? 1.65 : mill ? 1.4 : 1.53;
+  sun.diffuse = new Color3(1, 0.875, 0.72);
   shadow = new ShadowGenerator(software ? 512 : mobile ? 1024 : 4096, sun);
   shadow.usePercentageCloserFiltering = true;
-  shadow.bias = 0.001;
-  shadow.normalBias = 0.04;
-  shadow.darkness = 0.14;
+  shadow.bias = 0.00028;
+  shadow.normalBias = 0.022;
+  shadow.darkness = 0.08;
   sun.shadowMinZ = 2;
   sun.shadowMaxZ = 140;
   sun.autoCalcShadowZBounds = true;
+  if (!mobile && !software && SSAO2RenderingPipeline.IsSupported) {
+    const occlusion = new SSAO2RenderingPipeline(
+      "Relief",
+      scene,
+      { ssaoRatio: 0.5, blurRatio: 1 },
+      [cam],
+    );
+    occlusion.samples = 16;
+    occlusion.radius = 0.56;
+    occlusion.totalStrength = 1.04;
+    occlusion.base = 0.12;
+    occlusion.maxZ = 49;
+    ao = occlusion;
+  }
   pipeline = new DefaultRenderingPipeline("Film", true, scene, [cam]);
   pipeline.fxaaEnabled = true;
   pipeline.imageProcessingEnabled = true;
-  pipeline.imageProcessing.contrast = 1.07;
-  pipeline.imageProcessing.exposure = 1.0;
+  pipeline.imageProcessing.toneMappingEnabled = true;
+  pipeline.imageProcessing.toneMappingType =
+    ImageProcessingConfiguration.TONEMAPPING_ACES;
+  pipeline.imageProcessing.contrast = 1.03;
+  pipeline.imageProcessing.exposure = 1.23;
   pipeline.bloomEnabled = false;
   pipeline.bloomThreshold = 0.85;
-  pipeline.bloomWeight = 0.15;
+  pipeline.bloomWeight = 0.073;
   if (!mobile) $<HTMLSelectElement>("quality").value = "high";
   if (software) $<HTMLSelectElement>("quality").value = "low";
+  shade = contact(scene);
   groundMesh();
   if (meadow) farm();
   else landmarks();
+  architecture();
   try {
     const hk = await Havok({ locateFile: () => havokWasm });
     scene.enablePhysics(V(0, -9.81, 0), new HavokPlugin(true, hk));
@@ -4202,6 +4845,7 @@ async function init() {
     console.warn("Havok indisponible : balistique de secours", e);
   }
   $("loadstatus").textContent = "Chargement de la forêt et des textures…";
+  await clothTextures();
   cast = await SceneLoader.LoadAssetContainerAsync(assets, "runner.glb", scene);
   await Promise.all([details(), forest(), vegetation()]);
   environment();
