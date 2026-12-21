@@ -1,3 +1,4 @@
+import { buildChamois } from "./chamois";
 import { GroundCover, meadowGrass, distantForest, contact } from "./biome";
 import {
   online,
@@ -2074,101 +2075,7 @@ function dress(part: Mesh, kind: number) {
 
 function chamois(root: TransformNode) {
   root.name = "Chamois";
-  const fur = material("Pelage", "#935e33"),
-    black = material("Chamois noir", "#261d19"),
-    cream = material("Museau", "#f0dfab");
-  fur.diffuseTexture ??= new Texture(
-    assets + "poly_wool_herringbone_diff.jpg",
-    scene,
-  );
-  fur.diffuseColor.set(0.86, 0.67, 0.47);
-  for (const sign of [-1, 1]) {
-    ball(
-      "Iris",
-      0.047,
-      V(sign * 0.126, 1.26, 0.621),
-      V(0.7, 0.84, 1),
-      material("ambre", "#301c0e"),
-      root,
-    );
-    ball(
-      "Reflet",
-      0.012,
-      V(sign * 0.14, 1.269, 0.632),
-      V(1, 1, 1),
-      material("Reflet", "#e4d7b3"),
-      root,
-    );
-  }
-  const legs: Mesh[] = [];
-  ball("Flanc", 0.57, V(0, 0.74, 0), V(0.85, 1, 1.98), fur, root);
-  ball(
-    "Gorge",
-    0.4,
-    V(0, 0.94, 0.39),
-    V(0.84, 1.6, 0.89),
-    fur,
-    root,
-  ).rotation.x = 0.47;
-  ball(
-    "Tête",
-    0.32,
-    V(0, 1.22, 0.55),
-    V(0.89, 1, 1.57),
-    cream,
-    root,
-  ).rotation.x = 0.42;
-  ball("Truffe", 0.16, V(0, 1.115, 0.764), V(1, 0.8, 0.8), black, root);
-  ball("Queue", 0.1, V(0, 0.83, -0.55), V(1, 1.95, 1), black, root).rotation.x =
-    0.44;
-  for (const i of [-1, 1]) {
-    ball(
-      "Masque",
-      0.1,
-      V(i * 0.104, 1.217, 0.62),
-      V(0.8, 0.96, 2.88),
-      black,
-      root,
-    ).rotation.x = 0.49;
-    ball(
-      "Oreille",
-      0.1,
-      V(i * 0.155, 1.355, 0.452),
-      V(0.81, 2.13, 0.91),
-      fur,
-      root,
-    ).rotation.z = -i * 0.74;
-    const horn = MeshBuilder.CreateTube(
-      "Corne recourbée",
-      {
-        path: [
-          V(i * 0.074, 1.31, 0.53),
-          V(i * 0.1, 1.55, 0.55),
-          V(i * 0.1, 1.63, 0.515),
-          V(i * 0.1, 1.64, 0.45),
-          V(i * 0.1, 1.56, 0.39),
-        ],
-        radiusFunction: (j) => 0.037 - j * 0.008,
-        tessellation: 9,
-      },
-      scene,
-    );
-    horn.parent = root;
-    horn.material = black;
-    for (const j of [-1, 1]) {
-      const leg = ball(
-        "Cuisse",
-        0.205,
-        V(i * 0.141, 0.574, j * 0.341),
-        V(0.8, 1.77, 1.08),
-        fur,
-        root,
-      );
-      legs.push(leg);
-      cyl("Patte", 0.219, 0.52, 0.33, V(0, -0.183, 0), black, leg);
-      ball("Sabot", 0.11, V(0, -0.295, 0.012), V(1, 0.52, 1.2), black, leg);
-    }
-  }
+  const legs = buildChamois(scene, root);
   const parts = root.getChildMeshes();
   parts.forEach((p) => shadow.addShadowCaster(p));
   enemies.push({
@@ -2778,7 +2685,7 @@ const specs = [
   "175 dégâts · Noyau de précision · Zoom ×4",
 ];
 let pigs: Mesh[] = [];
-let bilberry: Mesh;
+let bilberry: Mesh[];
 function berryPlant() {
   const rand = seeded(71);
   const blade = material("Feuilles de myrtille", "#ffffff");
@@ -2870,17 +2777,17 @@ function berryPlant() {
   Object.assign(data, { positions, indices, normals, colors });
   data.applyToMesh(leaves);
   leaves.material = blade;
-  const plant = Mesh.MergeMeshes(
-    [...twigs, ...berries, leaves],
-    true,
-    true,
-    undefined,
-    false,
-    true,
-  )!;
-  plant.isVisible = false;
-  plant.receiveShadows = true;
-  return plant;
+  // Keep the vertex-coloured leaves separate from the UV-mapped stems and fruit.
+  const groups = [
+    Mesh.MergeMeshes(twigs, true, true)!,
+    Mesh.MergeMeshes(berries, true, true)!,
+    leaves,
+  ];
+  for (const part of groups) {
+    part.isVisible = false;
+    part.receiveShadows = true;
+  }
+  return groups;
 }
 async function vegetation() {
   async function read(name: string) {
@@ -3188,11 +3095,13 @@ function model(s: Supply) {
       shadow.addShadowCaster(body);
     }
   } else if (w === 4) {
-    const plant = bilberry.createInstance("Myrtillier");
-    plant.parent = t;
-    plant.isVisible = true;
-    plant.rotation.y = s.home.x;
-    shadow.addShadowCaster(plant);
+    for (const src of bilberry) {
+      const plant = src.createInstance("Myrtillier");
+      plant.parent = t;
+      plant.isVisible = true;
+      plant.rotation.y = s.home.x;
+      shadow.addShadowCaster(plant);
+    }
   } else if (w === 5) {
     for (let i = 0; i < 5; i++)
       box(
