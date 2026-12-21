@@ -25,12 +25,14 @@ test("Nouveaux départs, végétation et lard jeté à l’opposé du joueur", a
       change,
       homes().filter((p: any, i: number) => p.subtract(old[i]).length() > 0.01)
         .length,
-      ...["Herbier", "Fourré", "Porc vosgien", "Visage sculpté"].map(
+      ...["Herbier", "Fourré", "Porc vosgien", "Moustache en guidon"].map(
         (n) => g.scene.meshes.filter((m: any) => m.name === n).length,
       ),
     ];
   });
-  expect(diff.every((x: number) => x > 0)).toBe(true);
+  for (const [i, label] of ["départ", "butin", "herbier", "fourré", "porc", "moustache"].entries()) {
+    expect(diff[i], label).toBeGreaterThan(0);
+  }
   await expect(page.locator("#bait")).toContainText("1 attiré");
   const z = () =>
     page.evaluate(() => (window as any).__game.enemyList[0].root.position.z);
