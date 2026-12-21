@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D solo humoristique. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.6.
+FPS 3D humoristique en solo ou à deux. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.7.
 
 ## Jouer
 
@@ -9,7 +9,19 @@ FPS 3D solo humoristique. Défends la ferme-auberge à coups de pommes de terre,
 - PC : ZQSD / WASD ou flèches, souris pour viser, clic gauche pour lancer. Molette ou 1–8 pour changer d’objet. Maj : sprint ; espace : saut ; Ctrl : accroupissement ; Échap : pause.
 - Mobile : joystick, zone de visée tactile, boutons sprint/saut/lancer et inventaire.
 
-## V0.6
+## Jouer à deux
+
+1. Sur le premier appareil, sélectionne la carte, puis **Coop · 2 vs PNJ** ou **Duel · 1 vs 1**.
+2. Envoie le lien d’invitation en privé. L’autre joueur peut aussi saisir le code dans le menu et cliquer sur **Rejoindre**.
+3. Cliquez tous les deux sur **Je suis prêt**. Sur PC, clique dans la scène pour capturer la souris. Échap met les deux joueurs en pause. Les deux doivent reprendre.
+
+En coop, les PNJ attaquent le joueur debout le plus proche. Les tirs directs entre alliés sont désactivés. Le munster reste toxique pour tous. Après un K.-O., tiens dix secondes pour que ton coéquipier revienne avec 70 PV. Deux K.-O. simultanés terminent la partie.
+
+En duel, chaque joueur commence avec 100 PV et les patates. Aucun ennemi contrôlé par le jeu. Le premier K.-O. termine la manche. Les deux peuvent voter pour la revanche. Les ressources et les tartes sont communes aux deux joueurs dans chaque mode.
+
+L’hôte calcule les impacts, la vie, les ressources et les vagues. Garde son onglet ouvert. Les joueurs échangent leurs données de partie par WebRTC via PeerJS, sans utiliser le micro ni la caméra. Le service public de mise en relation et les relais peuvent être indisponibles ou bloqués. Partage le lien avec un joueur de confiance. La partie se termine en cas de déconnexion et il faut recréer un salon. Ce mode amical ne dispose pas de protection anti-triche.
+
+## Survie et équipement
  
 Les bûcherons casqués frappent fort à la hache et les chamois chargent à moins de 10 m. Les vagues comptent 7, 9, 11 adversaires et ainsi de suite. Les PV et les dégâts augmentent à chaque vague. Au-delà de 24 adversaires simultanés, les renforts entrent à chaque élimination.
 
@@ -42,11 +54,11 @@ Départ avec les patates uniquement. Une arme grisée sert de balise. Sélection
 
 La fumée empêche les nouveaux tirs à distance quand tu es dedans. Le cercle jaune estime le premier impact sur le décor sans prévoir les mouvements ennemis. Les ressources reviennent en 25 secondes de jeu, les cochons en 35 secondes. Chaque vague rend 20 PV.
 
-Sur PC, choisir **Ultra PC** pour les ombres 4096 × 4096, le ciel HDR et les effets de lumière. Le jeu reste un prototype solo semi-réaliste. Le visage est une reconstruction 3D avec une texture adaptée par IA à partir de la photo fournie. Les mains restent stylisées.
+Sur PC, choisir **Ultra PC** pour les ombres 4096 × 4096, le ciel HDR et les effets de lumière. Le jeu reste un prototype semi-réaliste. Le visage est une reconstruction 3D avec une texture adaptée par IA à partir de la photo fournie. Les mains restent stylisées.
 
 ## Sources et compilation
 
-[Télécharger le jeu, ses sources et les ressources](Tofaille-Warfare-V0.6.zip)
+[Télécharger le jeu, ses sources et les ressources](Tofaille-Warfare-V0.7.zip)
 
 Extraire l’archive, puis exécuter `npm ci` et `npm run dev` avec Node.js 24. Pour reconstruire le jeu, utiliser `npm run build`. GitHub Pages assemble le contenu de public et dist pour éviter de stocker les textures en double dans l’archive.
 
@@ -54,3 +66,7 @@ Extraire l’archive, puis exécuter `npm ci` et `npm run dev` avec Node.js 24. 
 
 Babylon.js, TypeScript, Vite, WebGPU, WebGL 2 et Havok. Modèles et textures de [Poly Haven](https://polyhaven.com/license) sous CC0. Corps et animation de marche adaptés de [CesiumMan](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan) © 2017 Cesium sous [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modifications de la géométrie, des couleurs et de la vitesse de marche, ajout du visage, du chapeau vosgien et du gilet. Voir public/CREDITS.txt.
 
+
+## Tests
+
+Après compilation, installer Chromium avec `npx playwright install chromium` puis lancer `npm test`. Les tests à deux utilisent un serveur PeerJS et un relais TURN de test sur la boucle locale uniquement.
