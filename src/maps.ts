@@ -133,6 +133,8 @@ function relief(x: number, z: number) {
   );
 }
 export const ponts = [0, -14, 24];
+/** Height of the water in the stream. */
+export const NIVEAU = -0.24;
 export function bridge(x: number, z: number) {
   return (
     mill &&
@@ -168,3 +170,13 @@ export const bouts: [number, number][] = [-60, 62].map((z) => [
   meadow || mountain ? trail(z) : 0.6,
   z,
 ]);
+
+/** Under a roof or on paving: nothing grows there. */
+export function batie(x: number, z: number) {
+  const [u, v] = portes[0];
+  return (
+    (Math.abs(x - u) < 5.4 && Math.abs(z - v) < 4.6) ||
+    (meadow && Math.abs(x) < 6.2 && z > 5.3 && z < 15.6) ||
+    (mill && Math.abs(x - 9) < 4.6 && z > 9 && z < 18.2)
+  );
+}

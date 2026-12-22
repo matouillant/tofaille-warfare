@@ -12,7 +12,7 @@ import {
   TransformNode,
   MeshBuilder,
 } from "@babylonjs/core";
-import { trail, terrain, mountain, meadow, mill } from "./maps";
+import { batie, trail, terrain, mountain, meadow, mill } from "./maps";
 const assets = import.meta.env.BASE_URL + "assets/";
 
 // Blend by world position so texture scale stays independent of terrain LOD.
@@ -26,9 +26,10 @@ export class GroundCover extends MaterialPluginBase {
       material.getScene(),
     );
     this.stone = new Texture(
-      assets + "mossy_rock_diff.jpg",
+      assets + (mill ? "eau/galets.webp" : "mossy_rock_diff.jpg"),
       material.getScene(),
     );
+    this.grass.anisotropicFilteringLevel = this.stone.anisotropicFilteringLevel = 8;
   }
   isCompatible() {
     return true;
@@ -55,13 +56,13 @@ export class GroundCover extends MaterialPluginBase {
     const body = `
     vec2 loc = vPositionW.xz;
     vec3 sodRGB = ${sample("sod", "loc*0.23")};
-    vec3 rockRGB = ${sample("granite", "loc*0.145")};
+    vec3 rockRGB = ${sample("granite", mill ? "loc*0.36" : "loc*0.145")};
     float edge = sin(loc.y*2.7+loc.x)*0.12 + (rockRGB.g-0.42)*2.1;
     float verge = smoothstep(0.65,2.4,abs(loc.x-(${line}))+edge);
     float broad = sin(loc.x*0.32+sin(loc.y*0.36)*2.0)*sin(0.21*loc.y+0.38*loc.x);
     float crag = ${mountain ? "smoothstep(48.0,84.0,length(loc)+broad*7.0)" : mill ? "1.0-smoothstep(3.0,6.1,abs(loc.y-4.0)+edge)" : "0.0"};
     vec3 field = sodRGB*sodRGB*vec3(0.78,1.03,0.63)*(0.94+broad*0.24);
-    surfaceAlbedo = mix(mix(surfaceAlbedo,field,verge*0.91),rockRGB*rockRGB*vec3(0.62,0.68,0.71),crag);
+    surfaceAlbedo = mix(mix(surfaceAlbedo,field,verge*0.91),rockRGB*rockRGB*${mill ? "vec3(0.95,0.90,0.78)" : "vec3(0.62,0.68,0.71)"},crag);${mill ? "\n    float trempe = 1.0-smoothstep(4.25,4.75,abs(loc.y-4.0)+edge*0.35);\n    surfaceAlbedo = surfaceAlbedo*(1.0-0.52*trempe);" : ""}
     surfaceAlbedo = surfaceAlbedo*(0.91+0.28*broad+0.18*edge);
     `;
     return {
@@ -79,95 +80,6 @@ export class GroundCover extends MaterialPluginBase {
 }
 
 type Random = (a: number, b: number) => number;
-function batch(scene: Scene, name: string, mat: StandardMaterial) {
-  const positions: number[] = [],
-    indices: number[] = [],
-    uvs: number[] = [],
-    colors: number[] = [],
-    normals: number[] = [];
-  function card(
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    angle: number,
-    u: number,
-    v: number,
-    tint: number,
-    lean = 0,
-  ) {
-    const k = positions.length / 3,
-      dx = (Math.cos(angle) * w) / 2,
-      dz = (Math.sin(angle) * w) / 2;
-    for (const [s, t] of [
-      [-1, 0],
-      [1, 0],
-      [-1, 1],
-      [1, 1],
-    ]) {
-      positions.push(x + s * dx + t * lean, y + t * h, z + s * dz);
-      uvs.push(s === -1 ? u : v, t);
-      const value = tint * (0.68 + 0.32 * t);
-      colors.push(value, value, value, 1);
-      normals.push(0, 1, 0);
-    }
-    indices.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
-  }
-  function finish() {
-    const mesh = new Mesh(name, scene),
-      data = new VertexData();
-    Object.assign(data, { positions, indices, uvs, colors, normals });
-    data.applyToMesh(mesh);
-    mesh.material = mat;
-    mesh.isPickable = false;
-    mesh.freezeWorldMatrix();
-    mesh.receiveShadows = true;
-    return mesh;
-  }
-  return { card, finish };
-}
-
-export function distantForest(scene: Scene, rng: Random, small: boolean) {
-  const m = new StandardMaterial("Lisière", scene);
-  m.diffuseTexture = new Texture(assets + "sapins.webp", scene);
-  m.diffuseTexture.hasAlpha = true;
-  m.useAlphaFromDiffuseTexture = true;
-  m.transparencyMode = 1;
-  m.alphaCutOff = 0.39;
-  m.backFaceCulling = false;
-  m.specularColor = Color3.Black();
-  m.disableLighting = true;
-  m.emissiveColor = new Color3(0.76, 0.82, 0.85);
-  const grove = batch(scene, "Forêt des ballons", m);
-  for (let i = 0; i < (small ? 550 : 2300); i++) {
-    const a = rng(0, Math.PI * 2),
-      r = rng(56, 178),
-      x = r * Math.cos(a),
-      z = r * Math.sin(a);
-    if (mill && Math.abs(z - 4) < 5) continue;
-    const height = rng(11, 30) * (mountain ? Math.max(0.32, 1 - r / 245) : 1);
-    const id = Math.floor(rng(0, 4)),
-      lit = rng(0.65, 1.16);
-    if (mountain && r > 76 && Math.sin(x * 0.11) + Math.cos(z * 0.13) > 0.98)
-      continue;
-    const y = terrain(x, z) - height * 0.12;
-    for (let j = 0; j < 2; j++)
-      grove.card(
-        x,
-        y,
-        z,
-        height * 0.368,
-        height,
-        a + 1.57 + j * 1.57,
-        id / 4 + 0.002,
-        (id + 1) / 4 - 0.002,
-        lit,
-      );
-  }
-  grove.finish();
-}
-
 // Volumetric ground tufts with curved, tapering leaves and dark roots.
 export function meadowGrass(scene: Scene, rng: Random, small: boolean) {
   const m = new StandardMaterial("Fétuque", scene);
@@ -185,7 +97,7 @@ export function meadowGrass(scene: Scene, rng: Random, small: boolean) {
     if (
       Math.abs(x - trail(z)) < rng(0.95, 1.79) ||
       (mill && Math.abs(z - 4) < 4.8) ||
-      (meadow && Math.abs(x) < 6 && z > 6 && z < 16)
+      batie(x, z)
     )
       continue;
     const h =

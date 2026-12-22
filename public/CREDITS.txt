@@ -1,4 +1,4 @@
-Tofaille Warfare 0.11
+Tofaille Warfare 0.12
 Characters, animals, first-person arm and motion capture: adapted from the Microsoft Rocketbox
 Avatar Library, Copyright (c) 2020 Microsoft, MIT License (full text at the end of this file).
 https://github.com/microsoft/Microsoft-Rocketbox
@@ -24,9 +24,17 @@ Spoken lines are synthetic voices made with Piper, then pitched, compressed and 
   https://github.com/marytts/upmc-pierre-data. These audio files are shared under the same licence,
   https://creativecommons.org/licenses/by-sa/4.0/
 Environment and food scans, CC0, https://polyhaven.com/license
-kloofendal_48d_partly_cloudy_puresky, fern_02, fir_tree_01 (branch), pine_sapling_small, rock_moss_set_01, sweet_potato, forest_ground_04, rustic_stone_wall, weathered_planks, roof_tiles_14, pine_bark.
-Additional Poly Haven CC0 assets, resized for the web:
-grass_medium_01, wild_rooibos_bush, grass_path_2, rocky_trail, brown_mud_rocks_01, brown_leather.
+kloofendal_48d_partly_cloudy_puresky, fern_02, fir_tree_01 (twigs and bark), rock_moss_set_01,
+sweet_potato, grass_medium_01, grass_path_2, rocky_trail, brown_mud_rocks_01, grass_ground,
+mossy_rock, roof_tiles_14, painted_plaster_wall, white_plaster_02, sandstone_blocks_05,
+weathered_brown_planks, brown_planks_09, wood_floor_worn, wood_table_worn, cobblestone_floor_08,
+ganges_river_pebbles. Resized, recoloured and compressed for the web.
+Trees, buildings, bridges, waymarks, signs, cairns, water and end-grain textures made for this game
+(scripts/decor).
+Meshopt decoder, Copyright (c) 2016-2026 Arseny Kapoulkine, MIT License,
+https://github.com/zeux/meshoptimizer
+
+PeerJS
 Copyright (c) 2015 Michelle Bu and Eric Zhang, http://peerjs.com
 
 (The MIT License)
@@ -49,13 +57,6 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-V0.9
-Additional Poly Haven CC0 materials and maps (resized, JPEG compressed):
-grass_ground, mossy_rock, poly_wool_herringbone and roughness maps for
-rustic_stone_wall, weathered_planks, brown_leather and roof_tiles_14.
-Panoramic sky from kloofendal_48d_partly_cloudy_puresky (tonemapped, 4K).
-Distant spruce atlas created for this game with OpenAI image generation.
 
 Microsoft Rocketbox Avatar Library
 MIT License

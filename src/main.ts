@@ -31,7 +31,10 @@ import {
   son,
 } from "./sons";
 import { inscrire, niveauChoisi, nombre, record, retenir } from "./records";
-import { GroundCover, meadowGrass, distantForest, contact } from "./biome";
+import { GroundCover, meadowGrass, contact } from "./biome";
+import { planter } from "./foret";
+import { batir, semer } from "./batiments";
+import { torrent, type Remous } from "./eau";
 import {
   online,
   guest,
@@ -56,6 +59,7 @@ import {
   ponts,
   bouts,
   bridge,
+  batie,
 } from "./maps";
 import { entry, body, floorHit, type Bounds as Volume } from "./contacts";
 import "./style.css";
@@ -342,7 +346,6 @@ function textured(name: string, asset: string, repeat = 1) {
   m.roughness = 1;
   if (
     ![
-      "pine_bark",
       "grass_path_2",
       "rocky_trail",
       "brown_mud_rocks_01",
@@ -422,204 +425,196 @@ function cyl(
   q.material = m;
   return q;
 }
+/** Collisions of the sawmill and of the ridge; their models come later, see decor(). */
+const rondins: [number, number][] = [
+  [-8, -4],
+  [13, -4],
+  [-6, 13],
+  [19, 12],
+  [-22, -5],
+  [31, 13],
+  [16, 24],
+  [-24, 27],
+];
+const cairns: [number, number][] = [
+  [14, 12],
+  [-18, -14],
+  [4, 27],
+  [-7, 21],
+  [9, -1],
+  [-5, -21],
+];
+const planchiers: [number, number, number][] = [
+  [16.2, 18.6, 1.57],
+  [-13.5, 22, 0.25],
+];
+const balises = Array.from({ length: 22 }, (_, k) => {
+  const z = (k - 9) * 6 + 2;
+  return [trail(z) + (k % 2 ? 2.45 : -2.45), z] as [number, number];
+});
+const panneaux: [number, number, number][] = [
+  [trail(21) + 2.7, 21, 0.2],
+  [trail(-2) - 2.9, -2, -0.35],
+];
 function landmarks() {
-  const wood = textured("wood", "weathered_planks", 2),
-    trim = material("poutre", "#4c3226"),
-    stone = textured("stone", "rustic_stone_wall", 2);
-  function beam(
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    m: StandardMaterial | PBRMaterial = wood,
-    solid = false,
-  ) {
-    const b = box("Décor", w, h, d, x, y, z, m);
-    shadow.addShadowCaster(b);
-    if (solid) obstacle(x, z, w / 2, d / 2);
-    return b;
-  }
-  function logs(x: number, z: number) {
-    obstacle(x, z, 2.24, 1.02);
-    for (let row = 0; row < 4; row++)
-      for (let j = 0; j < 5 - row; j++) {
-        const b = cyl(
-          "Rondin",
-          4.4,
-          0.405,
-          0.42,
-          V(x, 0.21 + row * 0.36, z + (j - (4 - row) / 2) * 0.416),
-          trim,
-          undefined,
-          14,
-        );
-        b.rotation.z = Math.PI / 2;
-        shadow.addShadowCaster(b);
-        for (const s of [-1, 1]) {
-          const cut = cyl(
-            "Coupe",
-            0.02,
-            0.35,
-            0.35,
-            V(x + 2.2 * s, b.position.y, b.position.z),
-            material("coupe", "#bd8956"),
-          );
-          cut.rotation.z = Math.PI / 2;
-        }
-      }
-  }
   if (mountain) {
     const y = terrain(0, 27);
-    beam(0, y + 2, 27, 0.37, 4.6, 0.38, trim, true);
-    beam(0, y + 3.1, 27, 2.48, 0.29, 0.28, wood);
-    for (const [x, z] of [
-      [14, 12],
-      [-18, -14],
-      [4, 27],
-      [-7, 21],
-      [9, -1],
-      [-5, -21],
-    ]) {
-      const y = terrain(x, z);
-      obstacle(x, z, 0.63);
-      for (let i = 0; i < 5; i++) {
-        const rock = MeshBuilder.CreateIcoSphere(
-          "Cairn",
-          { radius: 1, subdivisions: 2 },
-          scene,
-        );
-        rock.scaling.set(0.72 - i * 0.105, 0.25 - i * 0.024, 0.55 - i * 0.08);
-        rock.position.set(x, y + 0.04 + i * 0.4 - i * i * 0.021, z);
-        rock.rotation.y = i * 1.72;
-        rock.material = stone;
-        rock.receiveShadows = true;
-        shadow.addShadowCaster(rock);
-      }
+    plein(-0.65, y - 0.2, 26.35, 0.65, y + 0.6, 27.65, "pierre");
+    plein(-0.14, y, 26.86, 0.14, y + 4.4, 27.14, "bois", false);
+    plein(-1.15, y + 3.3, 26.86, 1.15, y + 3.6, 27.14, "bois", false);
+    for (const [x, z] of cairns) {
+      const h = terrain(x, z);
+      plein(x - 0.6, h - 0.1, z - 0.6, x + 0.6, h + 0.75, z + 0.6, "pierre");
+      plein(x - 0.32, h + 0.7, z - 0.32, x + 0.32, h + 1.3, z + 0.32, "pierre", false);
     }
-    for (let i = -9; i < 13; i++) {
-      const z = i * 6 + 2,
-        x = trail(z) + (i % 2 === 0 ? 2.45 : -2.45),
-        y = terrain(x, z);
-      beam(x, y + 0.59, z, 0.13, 1.4, 0.13, wood, true);
-      beam(x, y + 1.12, z, 0.18, 0.18, 0.18, material("balisage", "#ba2817"));
+    for (const [x, z] of balises) {
+      const h = terrain(x, z);
+      plein(x - 0.07, h - 0.2, z - 0.07, x + 0.07, h + 1.45, z + 0.07);
+    }
+    for (const [x, z] of panneaux) {
+      const h = terrain(x, z);
+      plein(x - 0.08, h - 0.2, z - 0.08, x + 0.08, h + 2.7, z + 0.08);
     }
     return;
   }
-  const water = MeshBuilder.CreateGround(
-    "Torrent",
-    { width: 500, height: 10 },
-    scene,
-  );
-  water.position.set(0, -0.24, 4);
-  const glass = material("Eau", "#152923");
-  glass.alpha = 0.84;
-  glass.emissiveColor = new Color3(0.022, 0.038, 0.049);
-  glass.specularColor = new Color3(0.21, 0.26, 0.26);
-  const tex = new Texture(assets + "forest_ground_04_normal.jpg", scene);
-  tex.uScale = 92;
-  tex.vScale = 4;
-  tex.level = 0.57;
-  glass.bumpTexture = tex;
-  water.material = glass;
-  const foam = material("Écume", "#d2eef0");
-  foam.alpha = 0.13;
-  const waves = Array.from({ length: 128 }, () => {
-    const f = box(
-      "Reflet",
-      rng(0.32, 1.9),
-      0.012,
-      rng(0.015, 0.065),
-      rng(-64, 64),
-      -0.228,
-      rng(0.95, 7.05),
-      foam,
-    );
-    return f;
-  });
   for (const x of ponts) {
-    for (let i = 0; i < 26; i++)
-      beam(x, 0.02, 4 + (i - 12.5) * 0.41, 3.54, 0.2, 0.39, wood);
-    for (const s of [-1, 1]) {
-      for (let i = 0; i <= 4; i++)
-        beam(x + 1.76 * s, 0.43, -1 + i * 2.5, 0.16, 1.42, 0.16, trim, true);
-      beam(x + 1.76 * s, 0.94, 4, 0.13, 0.15, 10.4, wood, true);
-    }
+    plein(x - 1.8, -0.1, -1.33, x + 1.8, 0.12, 9.33, "bois", false);
+    for (const s of [-1, 1]) plein(x + s * 1.78 - 0.09, -0.3, -1.1, x + s * 1.78 + 0.09, 1.25, 9.1);
   }
   for (const x of [5, 13])
-    for (const z of [9.5, 13.5, 17.5])
-      beam(x, 2.22, z, 0.42, 4.44, 0.42, trim, true);
-  beam(9, 1.98, 17.5, 8, 4, 0.37, wood, true);
-  for (const s of [-1, 1]) {
-    const roof = beam(
-      9 + 2.33 * s,
-      5.04,
-      13.5,
-      5.18,
-      0.27,
-      10.5,
-      mats.roof ?? textured("roof", "roof_tiles_14", 2),
-    );
-    roof.rotation.z = -s * 0.37;
+    for (const z of [9.5, 13.5, 17.5]) plein(x - 0.21, 0, z - 0.21, x + 0.21, 4.4, z + 0.21);
+  plein(4.9, 0, 17.32, 13.1, 4.4, 17.72);
+  plein(13, 0, 10.1, 13.28, 2.7, 17.5);
+  plein(4.72, 0, 12.4, 5, 2.7, 17.5);
+  plein(10.3, 0, 10.45, 11.65, 1.25, 15.3); // carriage and its log
+  plein(9.95, 1.25, 13.2, 11.95, 3.9, 13.6, "bois", false);
+  plein(6.25, 0, 10.75, 7.75, 2.4, 11.4);
+  for (let i = -20; i <= 20; i++) {
+    const h = 5.98 - Math.abs(i * 0.24) * 0.388;
+    solids.push({ min: V(9 + i * 0.24 - 0.12, h - 0.16, 8.15), max: V(9 + i * 0.24 + 0.12, h + 0.1, 18.85), m: "bois" });
   }
-  for (const z of [9.5, 13.5, 17.5]) beam(9, 4.14, z, 9.3, 0.29, 0.31, trim);
-  beam(9, 3.36, 9.5, 7.8, 1.22, 0.16, wood);
-  for (const [x, z] of [
-    [-8, -4],
-    [13, -4],
-    [-6, 13],
-    [19, 12],
-    [-22, -5],
-    [31, 13],
-    [16, 24],
-    [-24, 27],
-  ])
-    logs(x, z);
-  const wheel = new TransformNode("Roue à aubes", scene);
-  wheel.position.set(7, 1.66, 7.3);
+  for (const [x, z] of rondins) {
+    plein(x - 2.24, 0, z - 1.02, x + 2.24, 0.75, z + 1.02);
+    plein(x - 2.24, 0.75, z - 0.65, x + 2.24, 1.5, z + 0.65, "bois", false);
+  }
+  for (const [x, z, a] of planchiers) {
+    const [u, v] = a > 1 ? [0.7, 2] : [2.05, 1.05];
+    plein(x - u, 0, z - v, x + u, 0.75, z + v);
+  }
   obstacle(7, 7.3, 2.13, 0.69);
-  for (const s of [-1, 1]) {
-    const ring = MeshBuilder.CreateTorus(
-      "Jante",
-      { diameter: 3.64, thickness: 0.19, tessellation: 48 },
-      scene,
-    );
-    ring.material = trim;
-    ring.parent = wheel;
-    ring.position.z = 0.53 * s;
-    ring.rotation.x = Math.PI / 2;
-  }
-  for (let i = 0; i < 16; i++) {
-    const a = (i * Math.PI) / 8;
-    if (i < 6)
-      box("Rayon", 0.14, 3.6, 0.21, 0, 0, 0, trim, wheel).rotation.z =
-        (i * Math.PI) / 6;
-    box(
-      "Aube",
-      0.32,
-      0.16,
-      1.34,
-      Math.cos(a) * 1.84,
-      Math.sin(a) * 1.84,
-      0,
-      wood,
-      wheel,
-    ).rotation.z = a;
-  }
-  cyl("Axe", 2.2, 0.51, 0.51, V(0, 0, 0.19), wood, wheel, 24).rotation.x =
-    Math.PI / 2;
   solids.push({ min: V(4.98, -0.38, 6.65), max: V(9.02, 3.69, 7.96) });
-  scene.onBeforeRenderObservable.add(() => {
-    const dt = Math.min(0.1, engine.getDeltaTime() * 0.001);
-    wheel.rotation.z += dt * 0.32;
-    tex.uOffset -= dt * 0.15;
-    for (const f of waves) {
-      f.position.x += dt * 1.33;
-      if (f.position.x > 64) f.position.x = -64;
-    }
-  });
 }
+/** Boulders: [x, z, size]. Drawn from the same seed as before, so that known spots stay. */
+const blocs: [number, number, number, number][] = [];
+function eparpiller() {
+  const rand = seeded(6104);
+  const count = mountain ? 320 : mill ? 190 : 110;
+  for (let i = 0; i < count; i++) {
+    let x = rand(-31, 31),
+      z = rand(-26, 30),
+      size = rand(0.046, 0.22);
+    if (mill) {
+      x = rand(-46, 46);
+      z = 4 + (i % 2 ? 1 : -1) * (i % 5 === 0 ? rand(0.4, 2.6) : rand(2.6, 4.5));
+      if (ponts.some((q) => Math.abs(x - q) < 2.3) || (x > 4 && x < 10.5 && z > 5.6)) continue;
+      size = i % 5 === 0 ? rand(0.75, 1.3) : rand(0.12, 0.6);
+    } else if (mountain) {
+      z = rand(-30, 43);
+      x = trail(z) + (i % 2 ? 1 : -1) * rand(1.89, 17);
+      size = rand(0.088, 0.46);
+      if (i < 110) {
+        x = rand(-69, -33);
+        z = rand(8, 78);
+        size = rand(2, 8);
+      }
+    } else if (Math.abs(x) < 6.6 && z > 4) continue;
+    blocs.push([x, z, size, rand(0, 6.28)]);
+  }
+}
+/** Loads the models of the place and puts them where the collisions already are. */
+async function decor() {
+  const leger = software || mobile,
+    ombre = (m: AbstractMesh) => shadow.addShadowCaster(m),
+    lots: Promise<unknown>[] = [];
+  const [px, pz] = portes[0];
+  lots.push(
+    semer(scene, "remise", [{ x: px, y: terrain(px, pz), z: pz, ry: px < 0 ? 0 : Math.PI }], leger, ombre),
+  );
+  const pose = ([x, z, s, a]: [number, number, number, number]) => ({
+    x,
+    y: terrain(x, z) - s * (s > 1.5 ? 0.12 : 0.2),
+    z,
+    ry: a,
+    k: s,
+  });
+  const petits = blocs.filter((b) => b[2] < 1.5),
+    grands = blocs.filter((b) => b[2] >= 1.5);
+  for (let i = 0; i < 3; i++)
+    lots.push(semer(scene, "rocher" + (i + 1), petits.filter((_, j) => j % 3 === i).map(pose), leger));
+  if (grands.length)
+    for (let i = 0; i < 2; i++)
+      lots.push(semer(scene, "falaise" + (i + 1), grands.filter((_, j) => j % 2 === i).map(pose), leger));
+  lots.push(
+    batir(scene, "caisse", leger, () => {}).then(({ pieces }) => {
+      caisse = pieces;
+      for (const m of pieces) m.isVisible = false;
+    }),
+    batir(scene, "tarte", leger, () => {}).then(({ pieces }) => {
+      tarte = pieces;
+      for (const m of pieces) m.isVisible = false;
+    }),
+  );
+  if (meadow)
+    lots.push(
+      batir(scene, "ferme", leger, ombre).then(({ pieces }) => {
+        // Firelight stays inside: a point light ignores walls.
+        const feu = new PointLight("Âtre", V(0, 0.9, 13.6), scene);
+        feu.diffuse = new Color3(1, 0.5, 0.19);
+        feu.range = 9;
+        feu.includedOnlyMeshes = pieces.filter((m) => /(table|parquet|uni|bardage)$/.test(m.name));
+        scene.onBeforeRenderObservable.add(() => {
+          feu.intensity = 9 + 1.6 * Math.sin(elapsed * 11) + Math.sin(elapsed * 27 + 1);
+        });
+      }),
+    );
+  if (mountain) {
+    const sol = ([x, z, ry = 0]: number[]) => ({ x, y: terrain(x, z), z, ry });
+    lots.push(
+      semer(scene, "croix", [sol([0, 27])], leger, ombre),
+      semer(scene, "panneau", panneaux.map(sol), leger, ombre),
+      semer(scene, "balise", balises.map(([x, z], i) => sol([x, z, 0.12 * Math.sin(i * 2.3)])), leger, ombre),
+      semer(scene, "cairn1", cairns.filter((_, i) => i % 2 === 0).map(([x, z]) => sol([x, z, x])), leger, ombre),
+      semer(scene, "cairn2", cairns.filter((_, i) => i % 2).map(([x, z]) => sol([x, z, z])), leger, ombre),
+    );
+  }
+  if (mill) {
+    const remous: Remous[] = petits
+      .filter(([, z]) => Math.abs(z - 4) < 4.1)
+      .map(([x, z, s]) => ({ x, z, r: s * 0.95, force: s > 0.7 ? 1.5 : 0.3 + s * 0.6 }));
+    for (const x of ponts)
+      for (const z of [-0.6, 8.6]) remous.push({ x, z, r: 1.1, force: 0.35 });
+    for (let i = 0; i < 6; i++) remous.push({ x: 7.2 + i * 0.75, z: 7.1 - i * 0.14, r: 1.05, force: 1.1 - i * 0.12 });
+    riviere = torrent(scene, remous, leger);
+    lots.push(
+      batir(scene, "scierie", leger, ombre),
+      semer(scene, "pont", ponts.map((x) => ({ x, y: 0, z: 4 })), leger, ombre),
+      semer(scene, "pile1", rondins.filter((_, i) => i % 2 === 0).map(([x, z]) => ({ x, y: terrain(x, z), z })), leger, ombre),
+      semer(scene, "pile2", rondins.filter((_, i) => i % 2).map(([x, z]) => ({ x, y: terrain(x, z), z, ry: Math.PI })), leger, ombre),
+      semer(scene, "planchier", planchiers.map(([x, z, ry]) => ({ x, y: terrain(x, z), z, ry })), leger, ombre),
+      batir(scene, "roue", leger, ombre).then(({ racine }) => {
+        racine.position.set(7, 1.66, 7.3);
+        scene.onBeforeRenderObservable.add(() => {
+          racine.rotation.z += Math.min(0.1, engine.getDeltaTime() * 0.001) * 0.42;
+        });
+      }),
+    );
+  }
+  await Promise.all(lots);
+}
+let riviere: ReturnType<typeof torrent> | undefined;
+/** Parts of the provision crate, copied under each supply. */
+let caisse: Mesh[] = [],
+  tarte: Mesh[] = [];
 function groundMesh() {
   const groundColor: number[] = [];
   const n = software ? 250 : 500,
@@ -688,608 +683,58 @@ function blocked(x: number, z: number, r = 0.38) {
     (o) => Math.abs(x - o.x) < o.rx + r && Math.abs(z - o.z) < o.rz + r,
   );
 }
+/** Solid volumes of a building, for walking and for what is thrown at it. */
+function plein(
+  x0: number, y0: number, z0: number,
+  x1: number, y1: number, z1: number,
+  m: Matiere = "bois",
+  marche = y0 < 1.5,
+) {
+  solids.push({ min: V(x0, y0, z0), max: V(x1, y1, z1), m });
+  if (marche) obstacle((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2);
+}
 function farm() {
-  const stone = textured("stone", "rustic_stone_wall", 2),
-    wood = textured("wood", "weathered_planks", 2),
-    trim = material("trim", "#38291f"),
-    roof = textured("roof", "roof_tiles_14", 3),
-    window = material("window", "#17212a"),
-    light = material("light", "#fdc770");
-  light.emissiveColor = new Color3(0.35, 0.19, 0.04);
-  const x = 0,
-    z = 11,
-    w = 11,
-    d = 8,
-    h = 3.7;
-  const wall = (
-    name: string,
-    ww: number,
-    hh: number,
-    dd: number,
-    xx: number,
-    yy: number,
-    zz: number,
-    m: StandardMaterial | PBRMaterial,
-  ) => {
-    const a = box(name, ww, hh, dd, xx, yy, zz, m);
-    shadow.addShadowCaster(a);
-    return a;
-  };
-  wall("Grès arrière", w, h, 0.45, x, h / 2, z + d / 2, stone);
-  obstacle(x, z + d / 2, w / 2, 0.27);
+  const h = 3.7;
+  plein(-5.73, 0, 14.77, 5.73, h, 15.23, "pierre");
   for (const s of [-1, 1]) {
-    wall("Mur latéral", 0.45, h, d, x + (s * w) / 2, h / 2, z, stone);
-    obstacle(x + (s * w) / 2, z, 0.27, d / 2);
+    plein(Math.min(s * 5.27, s * 5.73), 0, 6.77, Math.max(s * 5.27, s * 5.73), h, 15.23, "pierre");
+    plein(Math.min(s * 1.3, s * 5.73), 0, 6.73, Math.max(s * 1.3, s * 5.73), h, 7.23, "pierre");
+    for (let i = 0; i < 3; i++)
+      plein(s * 3.4 - 1, 0, 9.43 + i * 1.5, s * 3.4 + 1, 0.8, 10.57 + i * 1.5);
+    plein(Math.min(s * 8, s * 19.2), 0, 5.92, Math.max(s * 8, s * 19.2), 1, 6.08);
   }
-  for (const s of [-1, 1]) {
-    wall("Façade", 4.2, h, 0.45, x + s * 3.4, h / 2, z - d / 2, stone);
-    obstacle(x + s * 3.4, z - d / 2, 2.1, 0.27);
-  }
-  wall("Linteau", 2.6, 1.3, 0.45, x, 3.05, z - d / 2, stone);
-  wall("Sol intérieur", w, 0.09, d, x, 0.04, z, wood);
-  for (const s of [-1, 1]) {
-    const r = wall("Toit en pente", 6.9, 0.28, 9.3, x + s * 2.85, 4.9, z, roof);
-    r.rotation.z = -s * 0.43;
-    for (let i = 0; i < 14; i++) {
-      const a = box(
-        "Ligne de tuiles",
-        0.058,
-        0.09,
-        9.35,
-        x + s * (0.2 + i * 0.42),
-        6.2 - i * 0.19,
-        z,
-        trim,
-      );
-      a.rotation.z = -s * 0.43;
-    }
-  }
-  wall("Cheminée", 0.8, 2, 0.8, 3, 6, z + 1, stone);
-  for (const s of [-1, 1]) {
-    for (const px of [2.4, 4.3]) {
-      wall(
-        "Cadre fenêtre",
-        1.25,
-        1.45,
-        0.12,
-        s * px,
-        1.9,
-        z - d / 2 - 0.26,
-        trim,
-      );
-      wall("Fenêtre", 1.05, 1.23, 0.14, s * px, 1.9, z - d / 2 - 0.33, window);
-      wall(
-        "Croisillon vertical",
-        0.07,
-        1.3,
-        0.18,
-        s * px,
-        1.9,
-        z - d / 2 - 0.43,
-        wood,
-      );
-      wall(
-        "Croisillon horizontal",
-        1.12,
-        0.07,
-        0.18,
-        s * px,
-        1.9,
-        z - d / 2 - 0.43,
-        wood,
-      );
-    }
-  }
-  const sign = box("Enseigne", 4.4, 0.75, 0.16, 0, 3.15, 6.25, wood);
-  const dt = document.createElement("canvas");
-  dt.width = 1024;
-  dt.height = 192;
-  const ctx = dt.getContext("2d")!;
-  ctx.fillStyle = "#59422c";
-  ctx.fillRect(0, 0, 1024, 192);
-  ctx.strokeStyle = "#e7d2a2";
-  ctx.lineWidth = 7;
-  ctx.strokeRect(12, 12, 1000, 168);
-  ctx.fillStyle = "#f8e6bf";
-  ctx.font = "bold 69px Georgia";
-  ctx.textAlign = "center";
-  ctx.fillText("FERME DES TOFAILLES", 512, 116);
-  const sm = material("sign", "#ffffff");
-  sm.diffuseTexture = new Texture(dt.toDataURL(), scene);
-  sign.material = sm;
-  for (const s of [-1, 1]) {
-    const lantern = box(
-      "Lanterne",
-      0.28,
-      0.45,
-      0.28,
-      s * 1.65,
-      2.6,
-      6.55,
-      light,
-    );
-    shadow.addShadowCaster(lantern);
-    for (let i = 0; i < 3; i++) {
-      const table = box(
-        "Table en bois",
-        2,
-        0.11,
-        1.1,
-        s * 3.4,
-        0.8,
-        10 + i * 1.5,
-        wood,
-      );
-      for (const a of [-1, 1])
-        for (const b of [-1, 1])
-          box(
-            "Pied table",
-            0.12,
-            0.8,
-            0.12,
-            table.position.x + a * 0.8,
-            0.4,
-            table.position.z + b * 0.42,
-            trim,
-          );
-      obstacle(table.position.x, table.position.z, 1, 0.55);
-    }
-  }
-  obstacle(-6.67, 13, 0.52, 0.85);
-  for (const s of [-1, 1]) obstacle(s * 13.6, 6, 5.67, 0.08);
-  for (let i = 0; i < 13; i++) {
-    const l = cyl(
-      "Bûches",
-      1.7,
-      0.32,
-      0.38,
-      V(-7 + (i % 3) * 0.33, 0.22 + Math.floor(i / 3) * 0.31, 13),
-      wood,
-    );
-    l.rotation.x = Math.PI / 2;
-  }
-  for (const s of [-1, 1])
-    for (let i = 0; i < 9; i++) {
-      const xx = s * (8 + i * 1.4);
-      wall("Piquet", 0.15, 1.2, 0.15, xx, 0.6, 6, wood);
-      if (i < 8) wall("Clôture", 1.4, 0.13, 0.11, xx + s * 0.7, 0.86, 6, wood);
-    }
+  plein(-1.3, 2.42, 6.73, 1.3, h, 7.23, "pierre");
+  plein(-1.2, 0, 14.05, 1.2, h, 14.8, "pierre");
+  plein(-5.1, 0, 14.25, -3.3, 2.3, 14.8);
+  plein(3.8, 0, 14.05, 5.1, 1.55, 14.8);
+  plein(5.68, 0, 6.08, 6.22, 0.8, 6.62);
+  plein(-7.19, 0, 12.1, -6.15, 1.45, 13.9);
+  plein(2.5, 5, 11.5, 3.5, 7.3, 12.5, "pierre");
 }
 /** Barn, loggers' cabin or refuge: some rivals come out of its open door. */
 function batiment() {
   const [x, z] = portes[0],
     vers = x < 0 ? 1 : -1,
     y = terrain(x, z),
-    w = 8.4,
-    d = 7.2,
-    h = 2.9;
-  const stone = mats.stone ?? textured("stone", "rustic_stone_wall", 2),
-    wood = mats.wood ?? textured("wood", "weathered_planks", 2),
-    roof = mats.roof ?? textured("roof", "roof_tiles_14", 2),
-    trim = material("poutre", "#4c3226"),
-    noir = material("Pénombre", "#0b0907");
-  const mur = (cx: number, cz: number, lx: number, lz: number) => {
-    const a = box("Soubassement", lx + 0.1, 1, lz + 0.1, cx, y + 0.35, cz, stone),
-      b = box("Mur en planches", lx, h - 0.7, lz, cx, y + 0.8 + (h - 0.7) / 2, cz, wood);
-    for (const m of [a, b]) shadow.addShadowCaster(m);
-    obstacle(cx, cz, lx / 2, lz / 2);
-  };
-  mur(x, z - d / 2, w, 0.3);
-  mur(x, z + d / 2, w, 0.3);
-  mur(x - (vers * w) / 2, z, 0.3, d);
-  const face = x + (vers * w) / 2;
-  for (const s of [-1, 1]) mur(face, z + s * (d / 4 + 0.62), 0.3, d / 2 - 1.24);
-  box("Linteau", 0.36, 0.5, 2.7, face, y + h - 0.12, z, trim);
-  box("Plancher", w - 0.2, 0.08, d - 0.2, x, y + 0.02, z, wood).receiveShadows = true;
-  box("Fond", 0.05, h, d - 0.4, x - vers * (w / 2 - 0.25), y + h / 2, z, noir);
-  const pente = 0.52,
-    rampant = d / 2 / Math.cos(pente) + 0.75;
-  for (const s of [-1, 1]) {
-    const r = box("Toit", w + 1.3, 0.18, rampant, x, 0, 0, roof);
-    r.rotation.x = s * pente;
-    r.position.y = y + h + 0.05 + Math.tan(pente) * (d / 4) - 0.02;
-    r.position.z = z + s * (d / 4 + 0.16);
-    shadow.addShadowCaster(r);
-  }
-  // Gable boards follow the pitch of the roof.
-  for (const s of [-1, 1])
-    for (let i = -9; i <= 9; i++) {
-      const cz = i * (d / 19),
-        haut = Math.max(0.05, (d / 2 - Math.abs(cz)) * Math.tan(pente));
-      box("Pignon", 0.14, haut, d / 19 + 0.01, x + s * (w / 2), y + h + haut / 2, z + cz, wood);
-    }
-  box("Faîtage", w + 1.4, 0.16, 0.26, x, y + h + 0.16 + Math.tan(pente) * (d / 2), z, trim);
-  // One leaf of the door stands open.
-  const battant = box("Battant", 0.08, h - 0.55, 1.2, face + vers * 0.62, y + (h - 0.4) / 2, z - 1.45, wood);
-  battant.rotation.y = vers * 1.02;
-  shadow.addShadowCaster(battant);
-}
-// Merge small static details by material to avoid a draw per nail or board.
-function architecture() {
-  const start = scene.meshes.length,
-    rand = seeded(6104);
-  const oak = textured("chêne", "weathered_planks", 1);
-  oak.albedoColor.set(0.51, 0.39, 0.29);
-  const iron = material("Fonte vieillie", "#302e2a");
-  const granite = textured("granit", "mossy_rock", 1);
-  const beam = (
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    angle = 0,
-    m: StandardMaterial | PBRMaterial = oak,
-  ) => {
-    const b = box("Menuiserie", w, h, d, x, y, z, m);
-    b.rotation.z = angle;
-    return b;
-  };
-  if (meadow) {
-    const glass = material("verre du grenier", "#1d2626");
-    const frame = material("cadre en mélèze", "#996a41");
-    for (const z of [6.45, 15.46]) {
-      for (let i = -25; i <= 25; i++) {
-        const x = i * 0.213,
-          h = 2.49 - 0.452 * Math.abs(x);
-        beam(
-          x,
-          3.675 + h / 2,
-          z,
-          0.206,
-          h,
-          0.115,
-          0,
-          i % 5 === 0 ? oak : mats.wood,
-        );
-      }
-      for (const side of [-1, 1]) {
-        beam(2.93 * side, 4.87, z - 0.18, 6.52, 0.23, 0.22, -side * 0.43);
-        beam(2.42 * side, 4.31, z - 0.11, 0.19, 1.35, 0.2);
-        beam(1.69 * side, 4.34, z - 0.125, 1.83, 0.13, 0.14, side * 0.73);
-        for (let j = 0; j < 7; j++) {
-          const x = side * (0.56 + 0.795 * j);
-          beam(x, 6.01 - 0.457 * Math.abs(x), z - 0.1, 0.146, 0.22, 0.52);
-        }
-        for (const y of [4.12, 4.58])
-          for (const dir of [-1, 1])
-            beam(dir * 0.204, y, z - 0.19, 0.357, 0.413, 0.085, 0, glass);
-        beam(side * 0.437, 4.36, z - 0.23, 0.074, 1.06, 0.12, 0, frame);
-        beam(0, 4.36 + side * 0.517, z - 0.23, 1.15, 0.095, 0.15, 0, frame);
-        beam(
-          0.74 * side,
-          4.35,
-          z - 0.13,
-          0.45,
-          1.08,
-          0.12,
-          0,
-          mats["Vert sapin"],
-        );
-      }
-      beam(0, 4.34, z - 0.12, 0.94, 1.08, 0.104);
-      beam(0, 5.48, z - 0.12, 0.19, 1.1, 0.19);
-      beam(0, 3.7, z - 0.13, 11.86, 0.19, 0.23);
-    }
-    for (const sign of [-1, 1]) {
-      for (const k of [1.32, 3.35, 5.4]) {
-        beam(sign * k, 1.79, 6.48, 0.15, 3.62, 0.17);
-        for (const y of [0.31, 1.08, 2.77, 3.48])
-          beam(sign * k, y, 6.38, 0.054, 0.054, 0.035, 0, iron);
-      }
-      for (let j = 0; j < 13; j++) {
-        const x = sign * (1.495 + j * 0.335);
-        beam(x, 0.24, 6.615, 0.324, 0.46, 0.32, 0, granite);
-      }
-      for (const x of [2.4, 4.3]) {
-        const u = sign * x;
-        beam(u, 0.978, 6.32, 1.17, 0.264, 0.378, 0, oak);
-        for (let j = 0; j < 3; j++)
-          beam(u, 0.889 + j * 0.089, 6.117, 1.24, 0.019, 0.024, 0, frame);
-        for (let j = 0; j < 32; j++) {
-          const xx = u + rand(-0.54, 0.54),
-            y = rand(1.095, 1.22),
-            z = rand(6.09, 6.35);
-          ball(
-            "Feuille",
-            0.125,
-            V(xx, y, z),
-            V(1, 0.75, 1.3),
-            material("Géraniums", "#324522"),
-          ).rotation.z = rand(-1, 1);
-          if (j % 2)
-            ball(
-              "Fleur",
-              0.078,
-              V(xx, y + 0.074, z),
-              V(1, 0.92, 1),
-              material("Pétales", "#a51f18"),
-            );
-        }
-      }
-      for (const side of [-1, 1]) {
-        beam(sign * 1.65 + 0.137 * side, 2.6, 6.39, 0.025, 0.5, 0.036, 0, iron);
-        beam(sign * 1.65, 2.6 + side * 0.23, 6.55, 0.37, 0.056, 0.39, 0, iron);
-      }
-      beam(sign * 6.02, 3.48, 11, 0.16, 0.15, 9.45, 0, iron);
-      beam(sign * 5.79, 1.74, 7, 0.13, 3.48, 0.14, 0, iron);
-      for (let j = 0; j < 9; j++)
-        beam(
-          sign * (8.66 + j * 1.4),
-          0.46,
-          6,
-          1.42,
-          0.09,
-          0.08,
-          rand(-0.065, 0.065),
-        );
-    }
-    beam(3, 7, 12, 1.05, 0.17, 1.05, 0, granite);
-    beam(3, 7.23, 12, 0.44, 0.33, 0.41, 0, iron);
-    beam(0, 6.4, 11, 0.29, 0.12, 9.47, 0, oak);
-    beam(0, 0.098, 6.62, 2.58, 0.13, 0.8, 0, granite);
-    for (const side of [-1, 1]) {
-      beam(side * 1.23, 1.22, 6.59, 0.144, 2.48, 0.33);
-      beam(side * 1.22, 2.489, 6.51, 0.29, 0.14, 0.41);
-      for (let j = 0; j < 10; j++)
-        beam(side * 5.3, 1.06, 7.51 + j * 0.78, 0.15, 2.1, 0.76, 0, oak);
-    }
-    beam(0, 2.48, 6.53, 2.38, 0.18, 0.27);
-    for (let j = 0; j < 9; j++) beam(0, 3.58, 7.3 + j * 0.9, 10.94, 0.34, 0.19);
-    for (let j = 0; j < 35; j++)
-      beam(-5.17 + 0.304 * j, 1.45, 14.67, 0.297, 2.94, 0.11, 0, oak);
-  } else if (mill) {
-    for (const x of ponts) {
-      for (let i = 0; i < 26; i++) {
-        const z = 4 + (i - 12.5) * 0.41;
-        for (const side of [-1, 1])
-          beam(
-            x + side * 1.36,
-            0.129,
-            z,
-            0.062,
-            0.015,
-            0.062,
-            rand(-1, 1),
-            iron,
-          );
-      }
-      for (const side of [-1, 1]) {
-        beam(x + 1.76 * side, 0.5, 4, 0.09, 0.095, 10.42);
-        for (let i = 0; i < 5; i++) {
-          beam(
-            x + 1.76 * side,
-            1.113,
-            -1 + i * 2.5,
-            0.202,
-            0.084,
-            0.2,
-            0,
-            iron,
-          );
-          beam(
-            x + 1.76 * side,
-            0.87,
-            -1 + i * 2.5,
-            0.187,
-            0.088,
-            0.19,
-            0,
-            iron,
-          );
-        }
-      }
-    }
-    for (let j = 0; j < 29; j++) {
-      const x = 4.94 + j * 0.29,
-        h = 1.75 - Math.abs(9 - x) * 0.39;
-      beam(x, 4.15 + h / 2, 9.34, 0.274, h, 0.14);
-    }
-    for (const sign of [-1, 1]) {
-      beam(9 + 2.35 * sign, 5.04, 8.25, 5.14, 0.24, 0.25, -sign * 0.37);
-      for (const z of [9.5, 13.5, 17.5])
-        beam(9 + 3.26 * sign, 3.49, z - 0.25, 2.04, 0.21, 0.23, sign * 0.77);
-      for (let k = 0; k < 8; k++)
-        beam(9 + 4 * sign, 1.27, 10 + k, 0.22, 2.5, 0.944, 0, mats.wood);
-    }
-    beam(9, 4.23, 9.14, 8.45, 0.175, 0.21);
-    for (let j = 0; j < 13; j++)
-      beam(9, 5.99, 8.31 + 0.8 * j, 0.26, 0.12, 0.87);
-    for (const b of scene.meshes)
-      if (b.name === "Rondin")
-        b.material =
-          mats["pine bark"] ??
-          mats["rondins"] ??
-          textured("rondins", "pine_bark", 2);
-  } else {
-    const y = terrain(0, 27);
-    for (const side of [-1, 1]) {
-      beam(0.47 * side, y + 2.59, 26.83, 1.43, 0.123, 0.16, side * 0.8);
-      beam(0.42 * side, y + 0.42, 27, 0.56, 0.89, 0.92, 0.19 * side, granite);
-    }
-    for (let j = 0; j < 8; j++)
-      beam(0, y + 0.68 + j * 0.46, 26.78, 0.09, 0.095, 0.07, 0, iron);
-  }
-  const count = mountain ? 320 : mill ? 165 : 125;
-  for (let i = 0; i < count; i++) {
-    let x = rand(-31, 31),
-      z = rand(-26, 30),
-      size = rand(0.046, 0.22);
-    if (mill) {
-      z = 4 + (i % 2 ? 1 : -1) * rand(2.35, 4.29);
-      if (ponts.some((q) => Math.abs(x - q) < 2.06)) continue;
-      size = rand(0.13, 0.74);
-    } else if (mountain) {
-      z = rand(-30, 43);
-      x = trail(z) + (i % 2 ? 1 : -1) * rand(1.89, 17);
-      size = rand(0.088, 0.46);
-      if (i < 110) {
-        x = rand(-69, -33);
-        z = rand(8, 78);
-        size = rand(2, 8);
-      }
-    } else if (Math.abs(x) < 6 && z > 6) continue;
-    const r = MeshBuilder.CreateIcoSphere(
-      "Grès vosgien",
-      { subdivisions: 2, radius: 1, flat: false },
-      scene,
+    w = 4.2,
+    d = 3.6;
+  const mur = (x0: number, z0: number, x1: number, z1: number, y0 = -0.3, y1 = 3) =>
+    plein(
+      x + Math.min(x0 * vers, x1 * vers), y + y0, z + Math.min(z0, z1),
+      x + Math.max(x0 * vers, x1 * vers), y + y1, z + Math.max(z0, z1),
+      "bois", y0 < 1,
     );
-    const v = r.getVerticesData("position")!;
-    for (let j = 0; j < v.length; j += 3) {
-      const k =
-        1 + 0.14 * Math.sin(6 * v[j] + 2 * v[j + 2]) * Math.cos(5 * v[j + 1]);
-      v[j] *= k;
-      v[j + 1] *= k;
-      v[j + 2] *= k;
-    }
-    r.setVerticesData("position", v);
-    r.position.set(x, mill ? -0.36 : terrain(x, z) - size * 0.14, z);
-    r.scaling.set(size * rand(0.86, 1.53), size * rand(0.52, 1.08), size);
-    r.rotation.set(rand(-0.32, 0.32), rand(0, 6), rand(-0.31, 0.31));
-    r.material = granite;
+  mur(-w - 0.15, -d - 0.15, w + 0.15, -d + 0.15);
+  mur(-w - 0.15, d - 0.15, w + 0.15, d + 0.15);
+  mur(-w - 0.15, -d, -w + 0.15, d);
+  for (const s of [-1, 1]) mur(w - 0.15, s * 1.24, w + 0.15, s * d);
+  mur(w - 0.15, -1.24, w + 0.15, 1.24, 2.4);
+  mur(-3, -vers * (d + 0.24), 0.4, -vers * (d + 0.86), 0, 1.3);
+  for (let i = -8; i <= 8; i++) {
+    const v = i * 0.5,
+      h = y + 3.02 + Math.max(-0.3, d - Math.abs(v)) * 0.573;
+    solids.push({ min: V(x - w - 0.6, h - 0.2, z + v - 0.25), max: V(x + w + 0.6, h + 0.12, z + v + 0.25), m: "bois" });
   }
-  const groups = new Map<unknown, Mesh[]>();
-  for (const m of scene.meshes.slice(start)) {
-    if (!(m instanceof Mesh)) continue;
-    const list = groups.get(m.material) ?? [];
-    list.push(m);
-    groups.set(m.material, list);
-  }
-  for (const list of groups.values()) {
-    const merged = Mesh.MergeMeshes(list, true, true);
-    if (!merged) continue;
-    merged.receiveShadows = true;
-    merged.freezeWorldMatrix();
-    if (merged.material !== granite) shadow.addShadowCaster(merged);
-  }
-}
-
-function fallbackTree(x: number, z: number, h: number) {
-  const trunk = cyl(
-    "Sapin tronc",
-    h,
-    0.17,
-    0.42,
-    V(x, terrain(x, z) + h / 2, z),
-    material("bark", "#584b39"),
-  );
-  for (let a = 0; a < 5; a++) {
-    const q = cyl(
-      "Aiguilles",
-      h * 0.37,
-      0,
-      h * (0.42 - a * 0.044),
-      V(x, terrain(x, z) + h * (0.35 + a * 0.145), z),
-      material(
-        "pine" + a,
-        ["#263d2c", "#2d4934", "#34533a", "#38583e", "#46694a"][a],
-      ),
-      undefined,
-      9,
-    );
-    if (Math.hypot(x, z) < 28) shadow.addShadowCaster(q);
-  }
-  if (Math.hypot(x, z) < 28) shadow.addShadowCaster(trunk);
-}
-
-function addForestBackdrop() {
-  const rng = seeded(757);
-  const bark = textured("pine bark", "pine_bark", 1);
-  (bark.albedoTexture as Texture).vScale = (
-    bark.bumpTexture as Texture
-  ).vScale = 8;
-  bark.albedoColor.set(0.47, 0.44, 0.38);
-  const leaves = material("Aiguilles", "#96ac7c");
-  leaves.diffuseTexture = new Texture(assets + "branch.webp", scene);
-  leaves.diffuseTexture.hasAlpha = true;
-  leaves.useAlphaFromDiffuseTexture = true;
-  leaves.transparencyMode = 1;
-  leaves.alphaCutOff = 0.36;
-  leaves.backFaceCulling = false;
-  leaves.twoSidedLighting = true;
-  leaves.specularColor = Color3.Black();
-  leaves.emissiveColor = new Color3(0.102, 0.143, 0.067);
-  for (let variant = 0; variant < 5; variant++) {
-    const trunk = cyl("Épicéa", 1, 0.002, 0.033, V(), bark, undefined, 12);
-    trunk.isVisible = false;
-    const p: number[] = [],
-      uv: number[] = [],
-      idx: number[] = [],
-      norm: number[] = [],
-      colors: number[] = [];
-    for (let i = 0; i < (software ? 55 : 132); i++) {
-      const y = 0.148 + i / (software ? 65 : 156),
-        a = i * 2.39996 + rng(-0.24, 0.24),
-        l = (0.018 + 0.19 * Math.pow(1 - y, 0.74)) * rng(0.69, 1.2),
-        w = l * 0.87,
-        c = Math.cos(a),
-        s = Math.sin(a),
-        sag = l * rng(0.04, 0.44),
-        lum = 0.54 + y * 0.44 + rng(-0.08, 0.12);
-      for (const tilt of [-0.67, 0.67]) {
-        const k = p.length / 3;
-        for (let j = 0; j <= 3; j++) {
-          const f = j / 3;
-          for (const sign of [-1, 1]) {
-            const r = sign * w * (0.64 + 0.4 * f);
-            p.push(
-              c * f * l - s * r,
-              y - sag * f + 0.018 * f * f + tilt * r,
-              s * f * l + c * r,
-            );
-            uv.push(sign < 0 ? 0.627 : 0.965, 0.17 + 0.408 * f);
-            colors.push(lum, lum, lum, 1);
-          }
-          if (j) {
-            const b = k + j * 2;
-            idx.push(b - 2, b, b + 1, b - 2, b + 1, b - 1);
-          }
-        }
-      }
-    }
-    VertexData.ComputeNormals(p, idx, norm);
-    const mesh = new Mesh("Branches", scene),
-      vd = new VertexData();
-    vd.positions = p;
-    vd.indices = idx;
-    vd.normals = norm;
-    vd.uvs = uv;
-    vd.colors = colors;
-    vd.applyToMesh(mesh);
-    mesh.material = leaves;
-    mesh.isVisible = false;
-    const layout = seeded(833 + variant * 1547);
-    const fourre = mobile || software ? 44 : 66;
-    for (let i = 0; i < fourre + 14; i++) {
-      const a = layout(0, 6.283),
-        r = i < fourre ? layout(31, 92) : layout(74, 230),
-        x = Math.sin(a) * r,
-        z = Math.cos(a) * r;
-      if (
-        clear(x, z) ||
-        blocked(x, z, 0.9) ||
-        (Math.abs(x) < 4 && z < 4 && z > -40)
-      )
-        continue;
-      const h = layout(11, 24),
-        base = terrain(x, z) - 0.23,
-        rot = layout(0, 6.28);
-      for (const src of [mesh, trunk]) {
-        const t = src.createInstance("Sapin");
-        t.position.set(x, base + (src === trunk ? h * 0.5 : 0), z);
-        t.scaling.setAll(h);
-        t.rotation.y = rot;
-        t.isVisible = true;
-        t.freezeWorldMatrix();
-        if (r < 44) shadow.addShadowCaster(t);
-      }
-      obstacle(x, z, 0.015 * h);
-      if (r > 34 && r < 74 && x * x + z * z > 1100) troncs.push([x, z]);
-    }
-  }
-  meadowGrass(scene, rng, software || mobile);
-  distantForest(scene, rng, software || mobile);
 }
 async function details() {
   const sky = new HDRCubeTexture(
@@ -1302,7 +747,7 @@ async function details() {
     !software,
   );
   scene.environmentTexture = sky;
-  for (const name of ["window", "Eau"]) {
+  for (const name of ["window"]) {
     const mat = mats[name] as StandardMaterial;
     if (mat) {
       const reflect = sky.clone()!;
@@ -1349,36 +794,6 @@ async function details() {
       t.freezeWorldMatrix();
     }
   }
-  if (!meadow) return;
-  const wood = mats.wood,
-    trim = mats.trim;
-  for (const side of [-1, 1]) {
-    for (const x of [1.32, 3.35, 5.41])
-      box("Poutre", 0.15, 3.75, 0.2, side * x, 1.88, 6.61, wood);
-    for (const x of [2.4, 4.3]) {
-      box("Appui", 1.45, 0.12, 0.38, side * x, 1.15, 6.51, wood);
-      for (const d of [-1, 1]) {
-        const xx = side * x + d * 0.76;
-        box(
-          "Volet",
-          0.26,
-          1.44,
-          0.09,
-          xx,
-          1.9,
-          6.55,
-          material("Vert sapin", "#345047"),
-        );
-        for (let j = 0; j < 9; j++)
-          box("Lame", 0.25, 0.025, 0.055, xx, 1.36 + j * 0.133, 6.49, trim);
-      }
-    }
-  }
-  box("Traverse", 11.3, 0.19, 0.2, 0, 3.67, 6.51, trim);
-  const fire = new PointLight("Lumière intérieure", V(0, 2.7, 9), scene);
-  fire.diffuse = new Color3(1, 0.53, 0.2);
-  fire.intensity = 14;
-  fire.range = 9;
 }
 async function loadAsset(folder: string) {
   try {
@@ -1399,106 +814,53 @@ async function loadAsset(folder: string) {
 }
 async function forest() {
   const rng = seeded(535);
-  const source = (
-    await SceneLoader.ImportMeshAsync(
-      "",
-      assets,
-      "forest-small.glb",
-      scene,
-    ).catch(() => ({ meshes: [] }))
-  ).meshes;
-  let meshes = source.filter(
+  await planter(scene, {
+    tirage: seeded,
+    libre: (x, z, m) => !clear(x, z) && !blocked(x, z, m),
+    tronc: (x, z, r, y, h) => {
+      const k = Math.max(0.12, r);
+      obstacle(x, z, k);
+      if (Math.hypot(x, z) < 90)
+        solids.push({ min: V(x - k, y, z - k), max: V(x + k, y + h * 0.9, z + k), m: "bois" });
+      if (h > 9 && Math.hypot(x, z) > 34 && Math.hypot(x, z) < 74) troncs.push([x, z]);
+    },
+    ombre: (m) => shadow.addShadowCaster(m),
+    leger: software || mobile,
+    logiciel: software,
+  });
+  meadowGrass(scene, seeded(757), software || mobile);
+  // Scanned boulders, each brought back to its own origin: the set is a display row.
+  const rocks = (await loadAsset("rock_moss_set_01")).filter(
     (m) => m instanceof Mesh && m.getTotalVertices() > 0,
   ) as Mesh[];
-  if (meshes.length) {
-    for (const m of meshes) {
-      m.receiveShadows = true;
-      m.computeWorldMatrix(true);
-      m.bakeCurrentTransformIntoVertices();
-      m.parent = null;
-      m.position.setAll(0);
-      m.rotation.setAll(0);
-      m.rotationQuaternion = null;
-      m.scaling.setAll(1);
-    }
-    const min = meshes.reduce(
-      (v, m) => Math.min(v, m.getBoundingInfo().boundingBox.minimumWorld.y),
-      Infinity,
-    );
-    const max = meshes.reduce(
-      (v, m) => Math.max(v, m.getBoundingInfo().boundingBox.maximumWorld.y),
-      -Infinity,
-    );
-    const ht = max - min || 1;
-    for (let i = 0; i < 92; i++) {
-      let x = rng(-220, 220),
-        z = rng(-220, 220);
-      if (i < 105) {
-        const a = rng(0, 6.283),
-          r = rng(27, 88);
-        x = Math.sin(a) * r;
-        z = Math.cos(a) * r;
-      }
-      if (
-        clear(x, z) ||
-        Math.hypot(x, z) < 17 ||
-        (Math.abs(x) < 4 && z < 4 && z > -45)
-      )
-        continue;
-      const height = rng(3, 8),
-        s = height / ht;
-      const y = terrain(x, z) - min * s,
-        rot = rng(0, 6.28);
-      for (const m of meshes) {
-        const inst = m.createInstance("Sapin");
-        inst.position.set(x, y, z);
-        inst.scaling.setAll(s);
-        inst.rotation.y = rot;
-        if (Math.hypot(x, z) < 44) shadow.addShadowCaster(inst);
-      }
-      if (Math.hypot(x, z) < 90) obstacle(x, z, 0.35);
-    }
-    for (const m of meshes) m.isVisible = false;
-  } else
-    for (let i = 0; i < 110; i++) {
-      let x = rng(-70, 70),
-        z = rng(-70, 70);
-      if (Math.hypot(x, z) < 16) continue;
-      fallbackTree(x, z, rng(6, 13));
-      obstacle(x, z, 0.35);
-    }
-  addForestBackdrop();
-  const rock = await loadAsset("rock_moss_set_01");
-  const rocks = rock.filter(
-    (m) => m instanceof Mesh && m.getTotalVertices() > 0,
-  ) as Mesh[];
+  for (const m of rocks) {
+    m.computeWorldMatrix(true);
+    m.bakeCurrentTransformIntoVertices();
+    m.parent = null;
+    m.position.setAll(0);
+    m.rotationQuaternion = null;
+    m.rotation.setAll(0);
+    m.scaling.setAll(1);
+    const { center, minimum } = m.getBoundingInfo().boundingBox;
+    m.bakeTransformIntoVertices(Matrix.Translation(-center.x, -minimum.y, -center.z));
+    m.refreshBoundingInfo();
+    m.isVisible = false;
+    m.receiveShadows = true;
+  }
   for (let i = 0; i < 64; i++) {
     const x = rng(-84, 84),
       z = rng(-84, 84);
-    if (clear(x, z) || Math.hypot(x, z) < 17) continue;
-    const s = rng(0.5, 1.8);
-    if (rocks.length) {
-      const part = rocks[i % rocks.length];
-      const r = part.clone("Rocher", null)!;
-      r.position.set(x, terrain(x, z), z);
-      r.scaling.scaleInPlace(s);
-      r.rotation.y = rng(0, 6.28);
-      r.receiveShadows = true;
-      r.setEnabled(true);
-    } else {
-      const r = MeshBuilder.CreateIcoSphere(
-        "Rocher",
-        { radius: s, subdivisions: 2 },
-        scene,
-      );
-      r.position.set(x, terrain(x, z) + s * 0.35, z);
-      r.scaling.y = 0.65;
-      r.material = material("rock", "#777d71");
-      r.receiveShadows = true;
-    }
-    obstacle(x, z, s * 0.6);
+    if (clear(x, z) || Math.hypot(x, z) < 17 || !rocks.length) continue;
+    const s = rng(0.5, 1.8),
+      r = rocks[i % rocks.length].createInstance("Rocher");
+    r.isVisible = true;
+    r.position.set(x, terrain(x, z) - 0.12 * s, z);
+    r.scaling.setAll(s);
+    r.rotation.y = rng(0, 6.28);
+    r.freezeWorldMatrix();
+    const { extendSizeWorld: e } = r.getBoundingInfo().boundingBox;
+    obstacle(x, z, Math.min(e.x, e.z) * 0.85);
   }
-  for (const r of rock) r.setEnabled(false);
   potatoSource = await loadAsset("sweet_potato");
   for (const m of potatoSource) m.setEnabled(false);
 }
@@ -2412,13 +1774,12 @@ async function vegetation() {
         return m;
       });
   }
-  const [bush, grass] = await Promise.all(
-    ["wild_rooibos_bush", "grass_medium_01"].map(read),
-  );
+  const grass = await read("grass_medium_01");
   bilberry = berryPlant();
+  const bush = bilberry;
   for (const [list, n] of [
     [grass, software ? 180 : mobile ? 520 : 2300],
-    [bush, software ? 16 : mobile ? 50 : 165],
+    [bush, software ? 12 : mobile ? 40 : 130],
   ] as const) {
     for (let i = 0; i < n; i++) {
       const a = rng(0, Math.PI * 2),
@@ -2430,13 +1791,13 @@ async function vegetation() {
         Math.abs(x - trail(z)) < 1.6 ||
         (mill && Math.abs(z - 4) < 4.4) ||
         (meadow && Math.abs(x) < 6 && z > 6 && z < 16) ||
-        portes.some(([u, v]) => Math.hypot(x - u, z - v) < 5.2) ||
+        batie(x, z) ||
         level.loot.some(([, u, v]) => Math.hypot(x - u, z - v) < 1)
       )
         continue;
       const count = list === grass ? 1 : 3;
       const extent =
-        list === grass ? rng(0.11, 0.38) : rng(0.28, mountain ? 0.75 : 1.04);
+        list === grass ? rng(0.11, 0.38) : rng(0.3, mountain ? 0.55 : 0.8);
       for (let j = 0; j < count; j++) {
         const src = list[(count * i + j) % list.length],
           m = src.createInstance(list === grass ? "Herbier" : "Fourré");
@@ -2444,7 +1805,7 @@ async function vegetation() {
         m.position.set(x, terrain(x, z) - 0.023, z);
         m.rotation.y = a * 3.1;
         m.scaling.setAll(
-          extent / Math.max(0.05, src.getBoundingInfo().boundingBox.maximum.y),
+          extent / Math.max(0.05, list === grass ? src.getBoundingInfo().boundingBox.maximum.y : 0.9),
         );
         m.freezeWorldMatrix();
         if (list === bush && r < 22) shadow.addShadowCaster(m);
@@ -2575,51 +1936,16 @@ function model(s: Supply) {
     m.dispose();
   }
   shade(t, w === 5 ? 1.6 : 1.9, 1.3);
-  if (w !== 4 && w !== 5) {
-    const small = w < 6,
-      hw = small ? 0.505 : 0.575,
-      hd = small ? 0.424 : 0.315,
-      height = small ? 0.678 : 0.608;
-    for (const dir of [-1, 1]) {
-      for (const row of [0, height - 0.088])
-        box(
-          "Traverse de caisse",
-          2 * hw + 0.02,
-          0.088,
-          0.05,
-          0,
-          row + 0.047,
-          dir * hd,
-          mats["chêne"],
-          t,
-        );
-      for (const side of [-1, 1])
-        box(
-          "Montant",
-          0.082,
-          height,
-          0.066,
-          side * (hw - 0.053),
-          height * 0.5,
-          dir * hd,
-          mats["chêne"],
-          t,
-        );
-      box(
-        "Renfort",
-        1.58 * hw,
-        0.074,
-        0.046,
-        0,
-        height * 0.5,
-        dir * hd,
-        mats["chêne"],
-        t,
-      ).rotation.z = dir * 0.44;
+  if (w !== 4 && w !== 5)
+    for (const source of caisse) {
+      const m = source.createInstance("Caisse");
+      m.parent = t;
+      m.isVisible = true;
+      m.isPickable = false;
+      if (w >= 6) m.scaling.set(1.14, 0.9, 0.74);
+      shadow.addShadowCaster(m);
     }
-  }
   if (w >= 6) {
-    box("Caisse", 1.14, 0.6, 0.62, 0, 0.3, 0, mats.wood, t);
     const mount = new TransformNode("Support", scene);
     mount.parent = t;
     mount.position.y = 0.73;
@@ -2633,34 +1959,22 @@ function model(s: Supply) {
       mount.position.x = -0.29;
     }
     if (w === 8) {
-      cyl(
-        "Tarte aux brimbelles",
-        0.14,
-        0.56,
-        0.47,
-        V(),
-        material("Pâte", "#de993c"),
-        mount,
-        24,
-      );
-      cyl(
-        "Confiture",
-        0.05,
-        0.48,
-        0.48,
-        V(0, 0.08, 0),
-        material("Fruit", "#442759"),
-        mount,
-        24,
-      );
+      for (const source of tarte) {
+        const m = source.createInstance("Tarte aux brimbelles");
+        m.parent = mount;
+        m.position.y = -0.12;
+        m.isVisible = true;
+        m.isPickable = false;
+        shadow.addShadowCaster(m);
+      }
       for (const i of [-1, 1])
         box(
           "Croix",
-          i < 0 ? 0.36 : 0.105,
-          i > 0 ? 0.36 : 0.105,
-          0.06,
+          i < 0 ? 0.17 : 0.05,
+          i > 0 ? 0.17 : 0.05,
+          0.024,
           0,
-          0.4,
+          0.3,
           0,
           material("Soin", "#6eff83"),
           mount,
@@ -2668,8 +1982,6 @@ function model(s: Supply) {
     }
     return;
   }
-  const mat = material("food" + w, data[w].color),
-    wood = mats.wood;
   if (w === 5) {
     t.rotation.x = t.rotation.z = 0;
     s.corps = new Vivant("porc", t, scene);
@@ -2684,7 +1996,6 @@ function model(s: Supply) {
       shadow.addShadowCaster(plant);
     }
   } else {
-    box("Caisse", 1, 0.67, 0.84, 0, 0.34, 0, wood, t);
     // Set the provisions down on the lid.
     for (const x of w === 2 ? [-0.27, 0, 0.27] : [0]) {
       const pose = vivre(w, t);
@@ -2953,24 +2264,10 @@ function guide() {
 const solids: Bounds[] = [];
 function environment() {
   for (const mesh of scene.meshes) {
-    if (
-      !/^(Décor|Rondin|Cairn|Grès arrière|Mur latéral|Façade|Linteau|Table en bois|Pied table|Piquet|Clôture|Cheminée|Bûches|Poutre|Traverse|Bardage|Enseigne|Rocher|Sapin tronc|Soubassement|Mur en planches)$/.test(
-        mesh.name,
-      ) &&
-      !(mesh.name === "Sapin" && mesh.material?.name === "pine bark")
-    )
-      continue;
+    if (mesh.name !== "Rocher") continue;
     mesh.computeWorldMatrix(true);
-    const box = mesh.getBoundingInfo().boundingBox;
-    solids.push({
-      min: box.minimumWorld.clone(),
-      max: box.maximumWorld.clone(),
-      m: /^(Grès|Mur|Façade|Linteau|Cheminée|Cairn|Rocher|Soubassement)/.test(
-        mesh.name,
-      )
-        ? "pierre"
-        : "bois",
-    });
+    const { minimumWorld, maximumWorld } = mesh.getBoundingInfo().boundingBox;
+    solids.push({ min: minimumWorld.clone(), max: maximumWorld.clone(), m: "pierre" });
   }
   if (!meadow) return;
   // A sloping roof cannot be represented by its whole bounding box.
@@ -4615,7 +3912,7 @@ async function init() {
   scene.clearColor = new Color4(0.64, 0.73, 0.75, 1);
   scene.fogMode = Scene.FOGMODE_EXP2;
   scene.fogColor = new Color3(0.55, 0.635, 0.68);
-  scene.fogDensity = mountain ? 0.0058 : mill ? 0.011 : 0.009;
+  scene.fogDensity = mountain ? 0.0042 : mill ? 0.0066 : 0.0058;
   scene.ambientColor = new Color3(0.35, 0.38, 0.32);
   cam = new UniversalCamera("FPS", V(0, walk(0, -7) + 1.68, -7), scene);
   cam.minZ = 0.08;
@@ -4672,7 +3969,7 @@ async function init() {
   if (meadow) farm();
   else landmarks();
   batiment();
-  architecture();
+  eparpiller();
   try {
     const hk = await Havok({ locateFile: () => havokWasm });
     scene.enablePhysics(V(0, -9.81, 0), new HavokPlugin(true, hk));
@@ -4696,10 +3993,16 @@ async function init() {
       "porc",
     ] as Espece[]),
     details(),
+    decor(),
     forest(),
     vegetation(),
   ]);
   environment();
+  riviere?.refleter(
+    scene.meshes.filter(
+      (m) => m !== riviere!.eau && !/^(Occlusion|Contact|Prairie|Herbier|Fourré|Fougère|Semis|Projectile)/.test(m.name),
+    ),
+  );
   cartographier((x, z) =>
     blocked(x, z, 0.36)
       ? 1

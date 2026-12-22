@@ -1465,6 +1465,9 @@ input,
     left: 34%;
     width: 25vw;
   }
+  #toast {
+    top: 124px;
+  }
   #difficulte {
     margin: 6px 0 2px;
   }

@@ -8,3 +8,4 @@ test-results*/
 .env*
 .vivants/
 __pycache__/
+.decor/
