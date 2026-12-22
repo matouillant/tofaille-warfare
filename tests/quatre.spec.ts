@@ -10,6 +10,7 @@ async function salon(browser: any, mode: string, nombre: number, errors: string[
     await p.locator("#quality").selectOption("low", { force: true });
     await expect(p.locator("#plusieurs")).toBeVisible({ timeout: 90000 });
     await p.locator("#plusieurs").click();
+    await expect(p.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
     await p.evaluate(() => {
       const g = (window as any).__game;
       g.scene.render = () => g.scene.activeCamera.getViewMatrix(true);

@@ -154,6 +154,25 @@ for (const mode of ["duel", "chrono", "coop"])
             { timeout: 12000 },
           )
           .toBe(125);
+      // The boss and his guard look the same on the guest's screen.
+      await a.evaluate(() => {
+        const g = (window as any).__game;
+        g.convoquer(1, 60, 60, true);
+        g.convoquer(1, 62, 60, false, true);
+      });
+      const cour = () =>
+        b.evaluate(() =>
+          (window as any).__game.enemyList
+            .filter((e: any) => e.boss || e.mini)
+            .map((e: any) => [e.boss?.nom ?? "mignon", e.corps.echelle]),
+        );
+      await expect
+        .poll(cour, { timeout: 12000 })
+        .toEqual([["LE ROI DE LA PATATE", 1.55], ["mignon", 0.58]]);
+      await a.evaluate(() => {
+        const g = (window as any).__game;
+        for (const e of [...g.enemyList]) if (e.boss || e.mini) g.damageEnemy(e, 1e5);
+      });
       await a.evaluate(() => {
         const g = (window as any).__game;
         g.supplies.find((s: any) => s.w === 7).root.position.set(2, 0, -7);

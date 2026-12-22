@@ -10,7 +10,7 @@ for (const id of ["cretes", "scierie", "ferme"])
       "data-id",
       id,
     );
-    await expect(page.locator("#start")).toBeEnabled({ timeout: 60000 });
+    await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
     await page.screenshot({ path: "/tmp/menu-" + id + ".jpg" });
     await page.locator("#start").click();
     const result = await page.evaluate(() => {

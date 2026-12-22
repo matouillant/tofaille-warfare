@@ -1803,3 +1803,26 @@ input,
 .panel:has(#modes:not([hidden])) h1 em::before {
   content: " ";
 }
+/* The world loads behind the menu: a thin line under the button, never a wall. */
+#chargement {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  padding-top: 9px;
+  font-size: 13px;
+  color: #c9d6c6;
+  background: linear-gradient(#c6e49a, #c6e49a) 0 0 / calc(var(--part, 0) * 100%) 3px no-repeat,
+    linear-gradient(#ffffff2e, #ffffff2e) 0 0 / 100% 3px no-repeat;
+  transition: background-size 0.4s;
+}
+#chargement[hidden],
+.panel:has(#start[hidden]) #chargement {
+  display: none;
+}
+#pourcent {
+  font-variant-numeric: tabular-nums;
+}
+#start[aria-pressed="true"] {
+  opacity: 0.75;
+}

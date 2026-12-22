@@ -5,7 +5,8 @@ test("Munster cumulatif, soin, sanglier, noyau et pastille à retardement", asyn
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?carte=ferme");
-  await page.locator("#start").click({ timeout: 60000 });
+  await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
+  await page.locator("#start").click();
   const stats = await page.evaluate(() => {
     const g = (window as any).__game,
       c = g.scene.activeCamera.position;

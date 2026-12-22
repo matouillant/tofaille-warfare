@@ -1,3 +1,4 @@
+import { essouffle, souffler } from "./souffle";
 import {
   MaterialPluginBase,
   PBRMaterial,
@@ -81,7 +82,7 @@ export class GroundCover extends MaterialPluginBase {
 
 type Random = (a: number, b: number) => number;
 // Volumetric ground tufts with curved, tapering leaves and dark roots.
-export function meadowGrass(scene: Scene, rng: Random, small: boolean) {
+export async function meadowGrass(scene: Scene, rng: Random, small: boolean) {
   const m = new StandardMaterial("Fétuque", scene);
   m.backFaceCulling = false;
   m.specularColor = Color3.Black();
@@ -92,6 +93,7 @@ export function meadowGrass(scene: Scene, rng: Random, small: boolean) {
     colors: number[] = [],
     normals: number[] = [];
   for (let i = 0; i < (small ? 5200 : 31000); i++) {
+    if (!(i & 31) && essouffle()) await souffler();
     const a = rng(-3.142, 3.142),
       r = Math.sqrt(rng(0, 1)) * (i % 3 === 0 ? 14 : 50);
     const x = r * Math.cos(a),

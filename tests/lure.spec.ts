@@ -5,16 +5,27 @@ test("Nouveaux départs, végétation et lard jeté à l’opposé du joueur", a
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?carte=ferme");
-  await expect(page.locator("#start")).toBeEnabled({ timeout: 60000 });
+  await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
   await page.locator("#start").click();
   const diff = await page.evaluate(() => {
     const g = (window as any).__game;
     const homes = () => g.supplies.map((s: any) => s.home.clone());
+    // Where the first ones come in.
+    const entrees = () => {
+      const vus = new Map<any, number>();
+      for (let i = 0; i < 160 && vus.size < 4; i++) {
+        g.pas(0.05);
+        g.hp = 100;
+        for (const e of g.enemyList) if (!vus.has(e)) vus.set(e, e.root.position.x);
+      }
+      return [...vus.values()];
+    };
     const old = homes(),
-      first = g.file.map((a: any) => a.x);
+      first = entrees();
     g.reset();
+    const second = entrees();
     const v = (x: number, y: number, z: number) => g.position.set(x, y, z);
-    const change = g.file.filter((a: any, i: number) => a.x !== first[i]).length;
+    const change = second.filter((x, i) => x !== first[i]).length;
     g.vague([1, 0, 0]);
     const e = g.enemyList[0];
     g.enemyList.forEach((e: any, i: number) =>

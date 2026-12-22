@@ -3,7 +3,7 @@ test("Allures, coups, chutes et corps retirés", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?carte=cretes");
-  await expect(page.locator("#start")).toBeEnabled({ timeout: 60000 });
+  await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
   const seen = await page.evaluate(() => {
     const g = (window as any).__game;
     g.engine.stopRenderLoop();
@@ -55,7 +55,7 @@ test("Allures, coups, chutes et corps retirés", async ({ page }) => {
 
 test("Appuis sur la pente et dossard 24", async ({ page }) => {
   await page.goto("/?carte=cretes");
-  await expect(page.locator("#start")).toBeEnabled({ timeout: 60000 });
+  await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
   const r = await page.evaluate(() => {
     const g = (window as any).__game;
     g.engine.stopRenderLoop();
@@ -107,7 +107,7 @@ test("Appuis sur la pente et dossard 24", async ({ page }) => {
 
 test("Horizon droit après une secousse", async ({ page }) => {
   await page.goto("/?carte=cretes");
-  await expect(page.locator("#start")).toBeEnabled({ timeout: 60000 });
+  await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
   const r = await page.evaluate(() => {
     const g = (window as any).__game;
     g.engine.stopRenderLoop();
@@ -154,7 +154,7 @@ for (const [carte, lieux] of [
 ] as const)
   test("Les rivaux rejoignent toujours le joueur : " + carte, async ({ page }) => {
     await page.goto("/?carte=" + carte);
-    await expect(page.locator("#start")).toBeEnabled({ timeout: 60000 });
+    await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
     const perdus = await page.evaluate((lieux) => {
       const g = (window as any).__game;
       g.engine.stopRenderLoop();

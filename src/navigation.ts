@@ -1,3 +1,4 @@
+import { essouffle, souffler } from "./souffle";
 // Walking distances from a moving goal, spread over several frames on a 1 m grid.
 const N = 208,
   M = N / 2;
@@ -29,15 +30,18 @@ function degage(ax: number, az: number, bx: number, bz: number, r: number, pas =
   return true;
 }
 /** `etat`: 0 = free, 1 = obstacle, 2 = slow ground. `obstacle`: is this disc blocked? */
-export function cartographier(
+export async function cartographier(
   etat: (x: number, z: number) => number,
   obstacle: typeof gene = gene,
 ) {
   gene = obstacle;
-  for (let j = 0; j < N; j++)
+  for (let j = 0; j < N; j++) {
+    if (essouffle()) await souffler();
     for (let i = 0; i < N; i++) murs[j * N + i] = etat(i - M + 0.5, j - M + 0.5);
+  }
   for (let j = 1; j < N - 1; j++)
     for (let i = 1; i < N - 1; i++) {
+      if (!(i & 15) && essouffle()) await souffler();
       const k = j * N + i,
         x = i - M + 0.5,
         z = j - M + 0.5;

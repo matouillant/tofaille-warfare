@@ -1,11 +1,14 @@
 import reperes from "./reperes.json";
-import { Vector3 } from "@babylonjs/core";
+import type { Vector3 } from "@babylonjs/core";
+// Types only: the home page uses this file before the 3D engine is there.
+const ecart = (a: Vector3, b: { x: number; y: number; z: number }) =>
+  Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const dossier = import.meta.env.BASE_URL + "assets/sons/";
 let ctx: AudioContext | undefined, sortie: GainNode, sec: GainNode;
 const tampons = new Map<string, Promise<AudioBuffer | undefined>>();
 const joues = new Map<string, number>();
 let voix = 0;
-const oreille = { p: new Vector3(), yaw: 0 };
+const oreille = { p: { x: 0, y: 0, z: 0 }, yaw: 0 };
 const mobile = matchMedia("(pointer:coarse)").matches;
 
 /** Browsers only start audio after a gesture: call this from one. */
@@ -50,7 +53,9 @@ export function prechauffer(noms: string[]) {
   if (ctx) noms.forEach(tampon);
 }
 export function ecouter(p: Vector3, yaw: number) {
-  oreille.p.copyFrom(p);
+  oreille.p.x = p.x;
+  oreille.p.y = p.y;
+  oreille.p.z = p.z;
   if (enCours?.position && enCours.pan) placer(enCours.pan, enCours.position);
   oreille.yaw = yaw;
   if (!ctx) return;
@@ -88,7 +93,7 @@ export function son(noms: string | string[], r: Reglage = {}) {
   const nom = Array.isArray(noms)
     ? noms[Math.floor(Math.random() * noms.length)]
     : noms;
-  const loin = r.p ? Vector3.Distance(r.p, oreille.p) : 0;
+  const loin = r.p ? ecart(r.p, oreille.p) : 0;
   if (loin > (r.portee ?? 75)) return;
   const t = ctx.currentTime,
     cle = nom.replace(/\d+$/, "");
@@ -254,7 +259,7 @@ async function parler(
   if (!audio || !niveau) return false;
   const debut = audio.currentTime;
   if (position) {
-    const distance = Vector3.Distance(position, oreille.p);
+    const distance = ecart(position, oreille.p);
     if (distance > (situation === "repos" ? 27 : 42)) return false;
     // A fallen enemy cannot finish a taunt. Other speakers wait their turn.
     if (situation === "fin" && enCours?.position === position) couperVoix();

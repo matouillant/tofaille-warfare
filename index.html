@@ -115,7 +115,10 @@
           </div>
           <button type="button" id="leave">Quitter le salon</button>
         </section>
-        <button type="button" id="start" disabled>CHARGEMENT…</button>
+        <button type="button" id="start">JEU SOLO</button>
+        <div id="chargement" role="status">
+          <span id="etape">Le monde se prépare</span><span id="pourcent" aria-hidden="true">0 %</span>
+        </div>
         <button type="button" id="restart" hidden>RECOMMENCER</button>
         <button type="button" id="plusieurs" aria-controls="modes" aria-expanded="false" hidden>
           Multijoueur
@@ -207,11 +210,11 @@
             <div id="book"></div>
           </details>
           <footer>
-            <span id="renderer">Rendu 3D</span><span>V0.14</span>
+            <span id="renderer">Rendu 3D</span><span>V0.15</span>
           </footer>
         </details>
       </div>
     </div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/accueil.ts"></script>
   </body>
 </html>

@@ -13,7 +13,7 @@ for (const [id, attendus] of Object.entries(lieux))
       if (r.status() >= 400 && /assets|meshopt/.test(r.url())) manquants.push(r.url());
     });
     await page.goto("/?carte=" + id);
-    await expect(page.locator("#start")).toBeEnabled({ timeout: 90000 });
+    await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
     const r = await page.evaluate((noms) => {
       const g = (window as any).__game,
         s = g.scene;

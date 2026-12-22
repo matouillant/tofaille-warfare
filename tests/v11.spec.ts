@@ -4,7 +4,7 @@ test("Zones d’impact, points, difficulté, record et boss", async ({ page }) =
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?carte=ferme");
-  await expect(page.locator("#start")).toBeEnabled({ timeout: 60000 });
+  await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
   await expect(page.locator("#niveaux button")).toHaveCount(3);
   await page.locator("#niveaux button", { hasText: "Difficile" }).click();
   await expect(page.locator('[data-id="difficile"]')).toHaveAttribute("aria-checked", "true");
@@ -78,24 +78,30 @@ test("Zones d’impact, points, difficulté, record et boss", async ({ page }) =
 for (const id of ["ferme", "scierie", "cretes"])
   test("Vagues variées et arrivées lointaines : " + id, async ({ page }) => {
     await page.goto("/?carte=" + id);
-    await expect(page.locator("#start")).toBeEnabled({ timeout: 60000 });
+    await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
     const r = await page.evaluate(() => {
       const g = (window as any).__game;
       g.engine.stopRenderLoop();
       (document.querySelector("#quality") as HTMLSelectElement).value = "low";
       (document.querySelector("#start") as HTMLElement).click();
       const c = g.position;
-      const loin = g.file.map((a: any) => Math.hypot(a.x - c.x, a.z - c.z));
+      const loin: number[] = [];
       const vagues = Array.from({ length: 14 }, (_, i) =>
         [...new Set(g.composer(i + 1, 7 + 2 * i))].sort().join(),
       );
       // Nobody is there at once; they come in, and all of them reach the player.
       const debut = g.enemies;
-      const venus = new Set();
+      const venus = new Set(),
+        vus = new Set();
       for (let i = 0; i < 1100 && venus.size < 7; i++) {
         g.damagePlayer(g.hp - 100);
         g.pas(0.05);
         const p = g.position;
+        for (const e of g.enemyList)
+          if (!vus.has(e)) {
+            vus.add(e);
+            loin.push(Math.hypot(e.root.position.x - c.x, e.root.position.z - c.z));
+          }
         for (const e of g.enemyList)
           if (Math.hypot(e.root.position.x - p.x, e.root.position.z - p.z) < 5)
             venus.add(e);
@@ -120,7 +126,7 @@ test("Boutons tactiles : aucun texte sélectionnable, pas de menu", async ({ bro
     hasTouch: true,
   });
   await page.goto("http://127.0.0.1:4173/?carte=ferme");
-  await expect(page.locator("#start")).toBeEnabled({ timeout: 60000 });
+  await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
   await page.locator("#start").tap();
   const r = await page.evaluate(() => {
     const zones = [...document.querySelectorAll("#hud *")];

@@ -1,3 +1,4 @@
+import { compter } from "./souffle";
 import {
   AbstractMesh,
   AnimationGroup,
@@ -210,10 +211,8 @@ export async function chargerVivants(
   teintes = new Map();
   await Promise.all([
     ...liste.map(async (nom) => {
-      const c = await SceneLoader.LoadAssetContainerAsync(
-        dossier,
-        nom + ".glb",
-        scene,
+      const c = await compter(
+        SceneLoader.LoadAssetContainerAsync(dossier, nom + ".glb", scene),
       );
       for (const m of c.materials) if (m instanceof PBRMaterial) regler(m);
       sources.set(nom, c);

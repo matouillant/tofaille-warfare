@@ -1,3 +1,4 @@
+import { compter, essouffle, souffler } from "./souffle";
 import {
   Color3,
   InstancedMesh,
@@ -131,11 +132,8 @@ export async function planter(scene: Scene, p: Plantation) {
     t.anisotropicFilteringLevel = p.leger ? 2 : 8;
     return t;
   };
-  const { meshes } = await SceneLoader.ImportMeshAsync(
-    "",
-    assets + "foret/",
-    "sapins.glb",
-    scene,
+  const { meshes } = await compter(
+    SceneLoader.ImportMeshAsync("", assets + "foret/", "sapins.glb", scene),
   );
   const ecorce = new PBRMaterial("pine bark", scene);
   ecorce.albedoTexture = image("ecorce.webp");
@@ -164,6 +162,7 @@ export async function planter(scene: Scene, p: Plantation) {
   const modele = new Map<string, Mesh>();
   for (const m of meshes) {
     if (!(m instanceof Mesh) || !m.getTotalVertices()) continue;
+    await souffler();
     m.computeWorldMatrix(true);
     m.bakeCurrentTransformIntoVertices();
     m.refreshBoundingInfo();
@@ -214,6 +213,7 @@ export async function planter(scene: Scene, p: Plantation) {
   const poses: [number, number, number][] = [];
   const total = p.leger ? 300 : 460;
   for (let i = 0; i < total; i++) {
+    if (essouffle()) await souffler();
     const a = t(0, 6.283),
       r = i < total * 0.72 ? t(29, 92) : t(70, 150),
       x = Math.sin(a) * r,
@@ -234,6 +234,7 @@ export async function planter(scene: Scene, p: Plantation) {
   }
   const semis = p.tirage(411);
   for (let i = 0; i < (p.logiciel ? 24 : p.leger ? 60 : 190); i++) {
+    if (essouffle()) await souffler();
     const a = semis(0, 6.283),
       r = semis(15, 66),
       x = Math.sin(a) * r,
@@ -248,11 +249,11 @@ export async function planter(scene: Scene, p: Plantation) {
     m.isPickable = false;
     m.freezeWorldMatrix();
   }
-  lointain(scene, p.tirage(757), p.leger, image("lointain.webp"));
+  await lointain(scene, p.tirage(757), p.leger, image("lointain.webp"));
 }
 
 /** The slopes beyond: the same firs, rendered once under the same sun. */
-function lointain(scene: Scene, t: Tirage, leger: boolean, texture: Texture) {
+async function lointain(scene: Scene, t: Tirage, leger: boolean, texture: Texture) {
   // Unlit: the light is already in the picture. Same fog as everything else.
   const m = new PBRMaterial("Lisière", scene);
   texture.hasAlpha = true;
@@ -271,6 +272,7 @@ function lointain(scene: Scene, t: Tirage, leger: boolean, texture: Texture) {
     normals: number[] = [];
   const [sx, sz] = [-SOLEIL[0], -SOLEIL[2]];
   for (let i = 0; i < (leger ? 900 : 3400); i++) {
+    if (essouffle()) await souffler();
     const a = t(0, Math.PI * 2),
       r = Math.sqrt(t(0.09, 1)) * 186,
       dx = Math.cos(a),

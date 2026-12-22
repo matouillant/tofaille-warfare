@@ -298,7 +298,7 @@ const milieux: Record<string, [kind: number, vague: number][]> = {
   scierie: [
     [2, 1],
     [1, 1],
-    [10, 2],
+    [10, 1],
     [6, 2],
     [8, 3],
     [9, 5],
@@ -318,7 +318,9 @@ let precedente = "";
 export function oublier() {
   precedente = "";
 }
-/** Two to four species per wave, never the same cast twice running. */
+/** Never more than this many of one species around the same player. */
+export const MEMES = 3;
+/** Three to six species per wave, never the same cast twice running. */
 export function composer(
   vague: number,
   nombre: number,
@@ -326,10 +328,10 @@ export function composer(
 ): number[] {
   const connus = population.filter(([, v]) => v <= vague).map(([k]) => k);
   const nouveaux = population.filter(([, v]) => v === vague).map(([k]) => k);
+  // Everyone the map knows, less one: the absentee changes from wave to wave.
   const sortes = Math.min(
-    vague === 1 ? 2 : vague < 4 ? 3 : 3 + Number(hasard() < 0.4),
-    connus.length,
-    population.length - 2,
+    connus.length - Number(!nouveaux.length),
+    population.length - 1,
   );
   let choix: number[] = [];
   for (let essai = 0; essai < 12; essai++) {
@@ -362,23 +364,46 @@ export type Patron = {
   pv: number;
   degats: number;
   vitesse: number;
+  /** His guard: the same creature in miniature. */
+  mignons: string;
+  /** Potatoes thrown at once. */
+  salve?: number;
+  couronne?: boolean;
 };
-const patrons: Record<string, Patron[]> = {
-  ferme: [
-    { kind: 10, nom: "LE SOLITAIRE", echelle: 1.6, pv: 8, degats: 1.4, vitesse: 1 },
-    { kind: 0, nom: "LE PÈRE MARCAIRE", echelle: 1.35, pv: 13, degats: 2, vitesse: 1.1 },
-  ],
-  scierie: [
-    { kind: 2, nom: "LE PATRON", echelle: 1.38, pv: 8, degats: 1.4, vitesse: 1.15 },
-    { kind: 8, nom: "LE DIX-CORS", echelle: 1.3, pv: 8, degats: 1.4, vitesse: 1 },
-  ],
-  cretes: [
-    { kind: 3, nom: "LE ROI DES CRÊTES", echelle: 1.75, pv: 20, degats: 2.2, vitesse: 1 },
-    { kind: 9, nom: "LE GRIPPEMINAUD", echelle: 1.8, pv: 17, degats: 1.6, vitesse: 0.95 },
-  ],
+/** What a miniature keeps of the full-size creature. */
+export const MIGNON = { echelle: 0.58, pv: 0.4, degats: 0.5, vitesse: 1.2, points: 0.5 };
+/** He reigns over the three maps, and comes first. */
+const roi: Patron = {
+  kind: 1,
+  nom: "LE ROI DE LA PATATE",
+  echelle: 1.55,
+  pv: 11,
+  degats: 1.3,
+  vitesse: 1.15,
+  mignons: "MINI-LANCEURS",
+  salve: 5,
+  couronne: true,
 };
+export const patrons: Patron[] = [
+  roi,
+  ...(
+    {
+      ferme: [
+        { kind: 10, nom: "LE SOLITAIRE", echelle: 1.6, pv: 8, degats: 1.4, vitesse: 1, mignons: "MARCASSINS" },
+        { kind: 0, nom: "LE PÈRE MARCAIRE", echelle: 1.35, pv: 13, degats: 2, vitesse: 1.1, mignons: "MINI-MARCAIRES" },
+      ],
+      scierie: [
+        { kind: 2, nom: "LE PATRON", echelle: 1.38, pv: 8, degats: 1.4, vitesse: 1.15, mignons: "MINI-BÛCHERONS" },
+        { kind: 8, nom: "LE DIX-CORS", echelle: 1.3, pv: 8, degats: 1.4, vitesse: 1, mignons: "MINI-CERFS" },
+      ],
+      cretes: [
+        { kind: 3, nom: "LE ROI DES CRÊTES", echelle: 1.75, pv: 20, degats: 2.2, vitesse: 1, mignons: "CABRIS" },
+        { kind: 9, nom: "LE GRIPPEMINAUD", echelle: 1.8, pv: 17, degats: 1.6, vitesse: 0.95, mignons: "MINI-LYNX" },
+      ],
+    } as Record<string, Patron[]>
+  )[level.id],
+];
 export function patron(vague: number, niveau: Niveau): Patron | undefined {
   if (vague % niveau.boss) return;
-  const liste = patrons[level.id];
-  return liste[(vague / niveau.boss - 1) % liste.length];
+  return patrons[(vague / niveau.boss - 1) % patrons.length];
 }

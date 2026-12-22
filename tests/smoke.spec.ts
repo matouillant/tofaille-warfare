@@ -20,7 +20,7 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
-  await expect(page.locator("#start")).toBeEnabled({ timeout: 90000 });
+  await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
   await expect(page.locator("#renderer")).toContainText("Havok");
   await page.locator("#start").click();
   await expect(page.locator(".locked")).toHaveCount(7);

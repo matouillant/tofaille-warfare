@@ -1,0 +1,160 @@
+/**
+ * The home page. It is tiny and answers at once; the 3D engine and the world are
+ * fetched behind it. Nothing here may import Babylon.
+ */
+import "./style.css";
+import { level, maps } from "./maps";
+import { niveaux, type Niveau } from "./bestiaire";
+import { niveauChoisi, nombre, record, retenir } from "./records";
+import { initRoom, localReady, online, salonPret } from "./room";
+import { reglerVoix, reveiller } from "./sons";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
+  document.getElementById(id) as T;
+const SOLO = "JEU SOLO";
+
+export let niveau = niveauChoisi();
+/** The host's level, on a guest's machine: not kept as a choice. */
+export function imposerNiveau(id: string) {
+  niveau = niveaux.find((n) => n.id === id) ?? niveau;
+}
+let changer = (_n: Niveau) => {};
+/** What to do when the level changes in the middle of a game. */
+export function surNiveau(f: typeof changer) {
+  changer = f;
+}
+function choisirNiveau(n: Niveau) {
+  const change = n !== niveau;
+  niveau = n;
+  retenir(n);
+  for (const b of $("niveaux").querySelectorAll("button"))
+    b.setAttribute("aria-checked", String(b.dataset.id === n.id));
+  if (change) changer(n);
+}
+export function afficherRecords() {
+  for (const a of $("maps").querySelectorAll("a")) {
+    const r = record(a.dataset.id);
+    a.querySelector("small")!.textContent = r
+      ? "Record " + nombre(r.points)
+      : "";
+  }
+}
+
+// ---- Loading -----------------------------------------------------------------
+let jouer: (() => void) | undefined,
+  impatient = false,
+  part = 0;
+function afficher() {
+  $("chargement").hidden = !!jouer;
+  $("chargement").style.setProperty("--part", String(part));
+  $("etape").textContent = impatient
+    ? "La partie démarre toute seule dès que le monde est prêt"
+    : "Le monde se prépare";
+  $("pourcent").textContent = Math.round(part * 100) + " %";
+  if (jouer || online) return;
+  $("start").textContent = impatient ? "DÉPART AUTOMATIQUE" : SOLO;
+  $("start").setAttribute("aria-pressed", String(impatient));
+}
+/** 0 to 1. Never goes back. */
+export function avancement(p: number) {
+  part = Math.max(part, Math.min(1, p));
+  afficher();
+}
+export function start() {
+  if (online) localReady();
+  else if (jouer) jouer();
+  else {
+    // Too early: the game will start by itself. A second click changes one's mind.
+    impatient = !impatient;
+    if (impatient) reveiller();
+    afficher();
+  }
+}
+/** The world is there: from now on `start` plays at once. */
+export function mondePret(begin: () => void) {
+  part = 1;
+  jouer = begin;
+  const partir = impatient && !online && $("modes").hidden;
+  impatient = false;
+  afficher();
+  $("start").removeAttribute("aria-pressed");
+  if (!online) $("start").textContent = SOLO;
+  document.body.dataset.monde = "pret";
+  salonPret();
+  // Never start behind the player's back, in a tab that is not being looked at.
+  if (partir && document.visibilityState === "visible") begin();
+}
+function echec(e: unknown) {
+  console.error(e);
+  impatient = false;
+  $("chargement").hidden = true;
+  $("loadstatus").textContent = "Impossible de lancer le moteur 3D : " + String(e);
+  $("start").textContent = "RÉESSAYER";
+  $("start").onclick = () => location.reload();
+}
+
+// ---- Choices -------------------------------------------------------------------
+document.querySelector(".brand small")!.textContent = level.name;
+document.querySelector("#objective b")!.textContent = level.goal;
+for (const map of maps) {
+  const a = document.createElement("a");
+  const url = new URL(location.href);
+  url.hash = "";
+  url.searchParams.set("carte", map.id);
+  a.href = url.href;
+  a.append(map.short, document.createElement("small"));
+  a.dataset.id = map.id;
+  if (map === level) {
+    a.setAttribute("aria-current", "page");
+    a.onclick = (e) => e.preventDefault();
+  }
+  $("maps").append(a);
+}
+for (const n of niveaux) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.role = "radio";
+  b.dataset.id = n.id;
+  b.textContent = n.nom;
+  b.title = n.detail;
+  b.onclick = () => choisirNiveau(n);
+  $("niveaux").append(b);
+}
+choisirNiveau(niveau);
+afficherRecords();
+reglerVoix();
+
+// The graphics level is kept from one map to the next. `data-choisi` tells the
+// engine that it must not replace it by its own guess.
+const qualite = $<HTMLSelectElement>("quality"),
+  cleQualite = "tofaille.qualite";
+try {
+  const q = localStorage.getItem(cleQualite);
+  if (q && [...qualite.options].some((o) => o.value === q)) {
+    qualite.value = q;
+    qualite.dataset.choisi = "";
+  }
+} catch {}
+if (!("choisi" in qualite.dataset) && !matchMedia("(pointer:coarse)").matches)
+  qualite.value = "high";
+qualite.addEventListener("change", () => {
+  qualite.dataset.choisi = "";
+  try {
+    localStorage.setItem(cleQualite, qualite.value);
+  } catch {}
+});
+
+$("start").onclick = start;
+$("plusieurs").addEventListener("click", () => {
+  impatient = false;
+  if (!jouer) afficher();
+});
+initRoom();
+afficher();
+
+// Let the page be drawn before anything heavy starts.
+requestAnimationFrame(() =>
+  setTimeout(() => {
+    import("./main").then((m) => m.init()).catch(echec);
+  }),
+);

@@ -16,7 +16,7 @@ test("Accueil, écoute des six personnages et réaction au lard", async ({
   });
   await page.setViewportSize({ width: 360, height: 640 });
   await page.goto("/?carte=ferme");
-  await expect(page.locator("#start")).toBeEnabled({ timeout: 90000 });
+  await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
   expect(
     await page
       .locator("h1 img")

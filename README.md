@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.14.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.15.
 
 ## Jouer
 
@@ -33,7 +33,8 @@ L’hôte calcule les impacts, la vie, les ressources et les vagues. Garde son o
  
 Choisis **Facile**, **Moyen** ou **Difficile** dans le menu. Le niveau change le nombre d’adversaires, leur résistance, leurs dégâts, leur vitesse et le multiplicateur de points. En coop, c’est celui de l’hôte.
 
-Les vagues comptent 7, 9, 11 adversaires et ainsi de suite en Moyen. Chaque carte a sa propre population, et chaque vague n’en réunit que quelques espèces :
+Les vagues comptent 7, 9, 11 adversaires et ainsi de suite en Moyen. Chaque carte a sa propre population, et chaque vague en mélange le plus possible, au moins trois. Jamais plus de trois adversaires d’une même espèce autour d’un joueur : les suivants attendent leur tour ou vont vers un autre joueur.
+
 
 | Adversaire | Comportement |
 | --- | --- |
@@ -45,7 +46,14 @@ Les vagues comptent 7, 9, 11 adversaires et ainsi de suite en Moyen. Chaque cart
 | Lynx | S’approche ramassé, puis bondit |
 | Grand tétras | Arrive en vol et pique |
 
-Personne n’apparaît sous tes yeux. Les adversaires sortent de la forêt, remontent le sentier, poussent la porte d’un bâtiment ou descendent des arbres, par petits groupes. Où que tu ailles, ils te retrouvent : celui qui se perd ressort de la forêt plus près. Un boss arrive toutes les 5, 4 ou 3 vagues selon la difficulté, avec sa barre de vie.
+Personne n’apparaît sous tes yeux. Les adversaires sortent de la forêt, remontent le sentier, poussent la porte d’un bâtiment ou descendent des arbres, par un ou deux, chaque groupe de son côté. Inutile de les chercher : ils partent à une trentaine de mètres, courent jusqu’à toi, et celui qui n’avance plus ressort de la forêt plus près. Quand il n’y a presque personne au contact, les suivants se pressent ; quand tu es encerclé, ils ralentissent. Un boss arrive toutes les 5, 4 ou 3 vagues selon la difficulté, avec sa barre de vie et sa garde de mignons : le même adversaire en miniature, plus rapide mais fragile. Il rappelle ses mignons aux deux tiers puis au tiers de sa vie ; le battre empêche les derniers d’entrer.
+
+| Carte | Boss, dans l’ordre |
+| --- | --- |
+| Les trois | Le Roi de la Patate, géant couronné qui lance des salves de cinq patates, et ses mini-lanceurs |
+| Ferme | Le Solitaire et ses marcassins, puis le Père Marcaire et ses mini-marcaires |
+| Scierie | Le Patron et ses mini-bûcherons, puis le Dix-Cors et ses mini-cerfs |
+| Crêtes | Le Roi des Crêtes et ses cabris, puis le Grippeminaud et ses mini-lynx |
 
 ### Zones d’impact et points
 

@@ -82,10 +82,15 @@ export function sendTo(place: number, msg: object) {
   const c = liens.get(place)?.c;
   if (c?.open) c.send(msg);
 }
-let play: () => void,
-  stop: () => void,
-  receive: (m: any, place: number) => void,
-  partir: (place: number) => void;
+// The room opens before the world is loaded: the game plugs in later.
+let play = () => {},
+  stop = () => {},
+  receive = (_m: any, _place: number) => {},
+  partir = (_place: number) => {};
+let charge = false,
+  /** "Ready" was pressed while the world was still loading. */
+  impatient = false;
+const PATIENCE = "PRÊT DÈS QUE LE MONDE EST CHARGÉ";
 
 const net = (s: unknown) =>
   String(s ?? "")
@@ -96,6 +101,11 @@ const attente = () =>
   format.places > 2 ? "EN ATTENTE DES AUTRES JOUEURS" : "EN ATTENTE DE L’AUTRE JOUEUR";
 export function localReady() {
   if (!linked || closed) return;
+  if (!charge) {
+    impatient = true;
+    afficher();
+    return;
+  }
   ui("start").disabled = true;
   ui("start").textContent = attente();
   if (guest) send({ t: "ready" });
@@ -163,8 +173,9 @@ function afficher() {
     ui("start").hidden = false;
     const pret = !!membres.find((m) => m.place === moi)?.pret,
       b = ui("start");
-    b.disabled = pret;
-    if (pret) b.textContent = attente();
+    b.disabled = pret || impatient;
+    if (impatient) b.textContent = PATIENCE;
+    else if (pret) b.textContent = attente();
     else if (b.textContent === attente() || (!enCours && b.textContent !== "REVANCHE"))
       b.textContent = enCours ? "REPRENDRE" : "JE SUIS PRÊT";
   } else if (!guest) {
@@ -210,6 +221,7 @@ function retirer(place: number) {
   l.c.close();
   membres = membres.filter((m) => m.place !== place);
   const reste = new Set(membres.map((m) => m.camp)).size;
+  if (membres.length < 2) impatient = false;
   if (membres.length < 2 && (enCours || format.places === 2)) {
     fail("L’autre joueur a quitté le salon.");
     return;
@@ -228,6 +240,7 @@ function basculer(place: number) {
   m.camp = 1 - m.camp;
   // The line-up has changed: everybody confirms again.
   for (const q of membres) q.pret = false;
+  impatient = false;
   ui("start").disabled = false;
   diffuser();
 }
@@ -357,7 +370,7 @@ async function connect(code: string, joining: boolean) {
       location.hostname === "127.0.0.1" &&
       new URLSearchParams(location.search).has("local");
     // The prefix changes with the protocol: older versions cannot join by mistake.
-    const id = "tofaille13-" + room;
+    const id = "tofaille15-" + room;
     peer = new Peer(
       joining ? "tw-" + crypto.randomUUID() : id,
       local
@@ -419,16 +432,25 @@ async function connect(code: string, joining: boolean) {
   }
 }
 const motif = new RegExp("^[" + Object.keys(formats).join("") + "][012]-[A-Z2-9]{8}$");
-export function initRoom(
-  begin: () => void,
-  end: () => void,
-  handle: (m: any, place: number) => void,
-  leave: (place: number) => void,
+export function brancher(
+  begin: typeof play,
+  end: typeof stop,
+  handle: typeof receive,
+  leave: typeof partir,
 ) {
   play = begin;
   stop = end;
   receive = handle;
   partir = leave;
+}
+/** The world is loaded: who was waiting for it is now ready. */
+export function salonPret() {
+  charge = true;
+  if (!impatient) return;
+  impatient = false;
+  localReady();
+}
+export function initRoom() {
   try {
     pseudo.value = net(localStorage.getItem("tofaille.pseudo"));
   } catch {}

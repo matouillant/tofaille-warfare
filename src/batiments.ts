@@ -1,3 +1,4 @@
+import { compter, essouffle, souffler } from "./souffle";
 import {
   Color3,
   InstancedMesh,
@@ -113,16 +114,14 @@ export async function batir(
   leger: boolean,
   ombre: (m: Mesh) => void,
 ) {
-  const { meshes } = await SceneLoader.ImportMeshAsync(
-    "",
-    assets + "batiments/",
-    nom + ".glb",
-    scene,
+  const { meshes } = await compter(
+    SceneLoader.ImportMeshAsync("", assets + "batiments/", nom + ".glb", scene),
   );
   const racine = new TransformNode(nom, scene),
     pieces: Mesh[] = [];
   for (const m of meshes) {
     if (!(m instanceof Mesh) || !m.getTotalVertices()) continue;
+    await souffler();
     m.computeWorldMatrix(true);
     m.bakeCurrentTransformIntoVertices();
     m.flipFaces(false);
@@ -161,6 +160,7 @@ export async function semer(
   for (const source of pieces) {
     source.isVisible = false;
     for (const { x, y, z, ry = 0, k = 1 } of poses) {
+      if (essouffle()) await souffler();
       const m = source.createInstance(source.name);
       m.isVisible = true;
       m.isPickable = false;

@@ -7,12 +7,15 @@ import {
   type Espece,
 } from "./vivants";
 import {
+  MEMES,
+  MIGNON,
   composer,
   effet,
   fiches,
   niveaux,
   oublier,
   patron,
+  patrons,
   population,
   type Boite,
   type Niveau,
@@ -23,7 +26,6 @@ import { Champ, RAYON, cartographier, direct, praticable } from "./navigation";
 import { Effets, type Matiere } from "./effets";
 import {
   crier,
-  reglerVoix,
   couperVoix,
   ecouter,
   nappe,
@@ -32,7 +34,17 @@ import {
   silence,
   son,
 } from "./sons";
-import { inscrire, niveauChoisi, nombre, record, retenir } from "./records";
+import { inscrire, nombre, record } from "./records";
+import {
+  afficherRecords,
+  avancement,
+  imposerNiveau,
+  mondePret,
+  niveau,
+  start,
+  surNiveau,
+} from "./accueil";
+import { compter, essouffle, souffler, suivreProgression } from "./souffle";
 import { GroundCover, meadowGrass, contact } from "./biome";
 import { planter } from "./foret";
 import { batir, semer } from "./batiments";
@@ -48,9 +60,8 @@ import {
   camps,
   send,
   sendTo,
-  localReady,
   suspend,
-  initRoom,
+  brancher,
 } from "./room";
 import {
   maps,
@@ -69,7 +80,6 @@ import {
   batie,
 } from "./maps";
 import { entry, body, floorHit, type Bounds as Volume } from "./contacts";
-import "./style.css";
 import {
   HDRCubeTexture,
   PhotoDome,
@@ -133,8 +143,7 @@ let engine: Engine | WebGPUEngine,
   pipeline: DefaultRenderingPipeline;
 type Bounds = Volume & { m?: Matiere };
 let effets: Effets;
-let niveau = niveauChoisi(),
-  points = 0;
+let points = 0;
 let physics = false,
   active = false,
   started = false,
@@ -289,6 +298,7 @@ type Enemy = {
   attack: number;
   slow: number;
   boss?: Patron;
+  mini: boolean; // of a boss's guard
   pvMax: number;
   cap: number; // heading of a rush or of the bike
   passe: number; // seconds left before turning back
@@ -299,13 +309,16 @@ type Enemy = {
   alt: number;
   bond?: { t: number; de: Vector3; a: Vector3 };
   choc: number;
-  renfort: boolean;
+  renfort: number; // calls to the guard so far
   pas: number;
   // Progress towards the target: last checked place, time without any, detour left.
   jalon: Vector3;
   but?: number[]; // guest: last place sent by the host
   sur: number;
   bloque: number;
+  // Shortest way left so far, and time since it last got shorter.
+  record: number;
+  traine: number;
   // Number of blows started, and the last one: 1 = strike, 2 = throw, 3 = leap.
   coups: number;
   geste: number;
@@ -630,7 +643,7 @@ let riviere: ReturnType<typeof torrent> | undefined;
 /** Parts of the provision crate, copied under each supply. */
 let caisse: Mesh[] = [],
   tarte: Mesh[] = [];
-function groundMesh() {
+async function groundMesh() {
   const groundColor: number[] = [];
   const n = software ? 250 : 500,
     s = 500,
@@ -640,6 +653,7 @@ function groundMesh() {
     norm: number[] = [];
   for (let i = 0; i <= n; i++)
     for (let j = 0; j <= n; j++) {
+      if (!j && essouffle()) await souffler();
       const x = (j / n) * s - s / 2,
         z = (i / n) * s - s / 2;
       p.push(x, terrain(x, z), z);
@@ -673,7 +687,9 @@ function groundMesh() {
       const a = i * (n + 1) + j;
       idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1);
     }
+  await souffler();
   VertexData.ComputeNormals(p, idx, norm);
+  await souffler();
   const mesh = new Mesh("Terrain des Hautes-Vosges", scene);
   const vd = new VertexData();
   vd.positions = p;
@@ -815,6 +831,7 @@ async function details() {
     src.receiveShadows = true;
     const radius = src.getBoundingInfo().boundingSphere.radius || 1;
     for (let i = 0; i < (software ? 24 : mobile ? 130 : 620); i++) {
+      if (essouffle()) await souffler();
       const x = rng(-46, 46),
         z = rng(-46, 46);
       if (
@@ -837,11 +854,8 @@ async function loadAsset(folder: string) {
     const url = assets + folder + "/";
     const response = await fetch(url + folder + "_1k.gltf", { method: "HEAD" });
     if (!response.ok) throw Error("missing");
-    const result = await SceneLoader.ImportMeshAsync(
-      "",
-      url,
-      folder + "_1k.gltf",
-      scene,
+    const result = await compter(
+      SceneLoader.ImportMeshAsync("", url, folder + "_1k.gltf", scene),
     );
     return result.meshes;
   } catch (e) {
@@ -859,18 +873,19 @@ async function forest() {
       obstacle(x, z, k);
       if (Math.hypot(x, z) < 90)
         solids.push({ min: V(x - k, y, z - k), max: V(x + k, y + h * 0.9, z + k), m: "bois" });
-      if (h > 9 && Math.hypot(x, z) > 34 && Math.hypot(x, z) < 74) troncs.push([x, z]);
+      if (h > 9 && Math.hypot(x, z) > 16 && Math.hypot(x, z) < 90) troncs.push([x, z]);
     },
     ombre: (m) => shadow.addShadowCaster(m),
     leger: software || mobile,
     logiciel: software,
   });
-  meadowGrass(scene, seeded(757), software || mobile);
+  await meadowGrass(scene, seeded(757), software || mobile);
   // Scanned boulders, each brought back to its own origin: the set is a display row.
   const rocks = (await loadAsset("rock_moss_set_01")).filter(
     (m) => m instanceof Mesh && m.getTotalVertices() > 0,
   ) as Mesh[];
   for (const m of rocks) {
+    await souffler();
     m.computeWorldMatrix(true);
     m.bakeCurrentTransformIntoVertices();
     m.parent = null;
@@ -1079,12 +1094,90 @@ function selectWeapon(i: number) {
   updateInventory();
   son("declic", { volume: 0.5 });
 }
-function acteur(kind: number, root: TransformNode, boss?: Patron, dossard = false): Enemy {
+/** The King's regalia: a gold crown set with potatoes, and a red cape. */
+let regalia: { or: PBRMaterial; pourpre: PBRMaterial; patate: PBRMaterial } | undefined;
+function couronner(corps: Vivant) {
+  if (!regalia) {
+    const m = (nom: string, c: Color3, metal: number, rugosite: number) => {
+      const r = new PBRMaterial(nom, scene);
+      r.albedoColor = c;
+      r.metallic = metal;
+      r.roughness = rugosite;
+      r.backFaceCulling = false;
+      r.twoSidedLighting = true;
+      return r;
+    };
+    regalia = {
+      or: m("Or", new Color3(1, 0.62, 0.16), 0.9, 0.3),
+      pourpre: m("Pourpre", new Color3(0.17, 0.004, 0.012), 0, 0.85),
+      patate: m("Patate royale", new Color3(0.55, 0.33, 0.13), 0, 0.7),
+    };
+  }
+  const { or, pourpre, patate } = regalia,
+    r = 0.118,
+    n = 8;
+  // Placed in the character's own space, then handed over to the joint.
+  const poser = (m: Mesh, os: string) => {
+    m.isPickable = false;
+    m.receiveShadows = true;
+    m.setParent(corps.os(os));
+    corps.meshes.push(m);
+  };
+  const base = corps.root.getChildTransformNodes(true).find((q) => q.name === "Corps")!;
+  corps.root.computeWorldMatrix(true);
+  for (const q of corps.root.getDescendants()) (q as TransformNode).computeWorldMatrix?.(true);
+  const tete = corps.os("Bip01 Head").getAbsolutePosition();
+  const crane = Vector3.TransformCoordinates(tete, Matrix.Invert(base.getWorldMatrix()));
+  const place = (m: Mesh, x: number, y: number, z: number) => {
+    m.parent = base;
+    m.position.set(x, y, z);
+    m.computeWorldMatrix(true);
+  };
+  const cercle = MeshBuilder.CreateCylinder("Couronne", { diameter: r * 2, height: 0.055, tessellation: 32, cap: Mesh.NO_CAP }, scene);
+  cercle.material = or;
+  place(cercle, crane.x, crane.y + 0.15, crane.z + 0.02);
+  poser(cercle, "Bip01 Head");
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2,
+      pointe = MeshBuilder.CreateCylinder("Couronne", { diameterTop: 0, diameterBottom: 0.07, height: 0.085, tessellation: 4 }, scene),
+      x = crane.x + Math.sin(a) * r,
+      z = crane.z + 0.02 + Math.cos(a) * r;
+    pointe.material = or;
+    pointe.scaling.z = 0.22;
+    pointe.rotation.y = a;
+    place(pointe, x, crane.y + 0.215, z);
+    poser(pointe, "Bip01 Head");
+    const bout = MeshBuilder.CreateSphere("Couronne", { diameter: 0.036, segments: 6 }, scene);
+    bout.material = patate;
+    bout.scaling.y = 1.35;
+    place(bout, x, crane.y + 0.265, z);
+    poser(bout, "Bip01 Head");
+  }
+  // The cape: folds hanging from the shoulders, wider at the hem.
+  const plis: Vector3[][] = [];
+  for (let j = 0; j <= 10; j++) {
+    const v = j / 10,
+      rang: Vector3[] = [];
+    for (let i = 0; i <= 32; i++) {
+      const u = i / 32 - 0.5,
+        a = u * 2.7,
+        R = 0.2 + 0.17 * v + 0.022 * v * Math.cos(u * 44);
+      rang.push(V(Math.sin(a) * R * (1.08 - 0.05 * v), -1.12 * v, -Math.cos(a) * R * (0.72 + 0.3 * v)));
+    }
+    plis.push(rang);
+  }
+  const cape = MeshBuilder.CreateRibbon("Cape", { pathArray: plis, sideOrientation: Mesh.DOUBLESIDE }, scene);
+  cape.material = pourpre;
+  place(cape, crane.x, crane.y - 0.14, crane.z - 0.01);
+  poser(cape, "Bip01 Spine2");
+}
+function acteur(kind: number, root: TransformNode, boss?: Patron, dossard = false, mini = false): Enemy {
   const f = fiches[kind];
-  const corps = new Vivant(dossard ? "dossard24" : f.espece, root, scene, boss?.echelle);
+  const corps = new Vivant(dossard ? "dossard24" : f.espece, root, scene, boss?.echelle ?? (mini ? MIGNON.echelle : 1));
+  if (boss?.couronne) couronner(corps);
   for (const m of corps.meshes) shadow.addShadowCaster(m);
   const hp = Math.round(
-    (f.pv + f.gain * wave) * niveau.pv * (boss?.pv ?? 1),
+    (f.pv + f.gain * wave) * niveau.pv * (boss?.pv ?? (mini ? MIGNON.pv : 1)),
   );
   return {
     root,
@@ -1093,6 +1186,7 @@ function acteur(kind: number, root: TransformNode, boss?: Patron, dossard = fals
     hp,
     pvMax: hp,
     boss,
+    mini,
     exposure: 0,
     charge: rng(0, 1.5),
     attack: rng(0.7, 2),
@@ -1106,17 +1200,20 @@ function acteur(kind: number, root: TransformNode, boss?: Patron, dossard = fals
     pousse: V(),
     alt: 0,
     choc: 4,
-    renfort: false,
+    renfort: 0,
     pas: 0,
     jalon: root.position.clone(),
     sur: 0,
     bloque: 0,
+    record: Infinity,
+    traine: 0,
     kind,
   };
 }
+const taille = (e: Enemy) => e.boss?.echelle ?? (e.mini ? MIGNON.echelle : 1);
 const voixDe = (e: Enemy) =>
-  e.boss && e.kind === 2 ? "patron" : fiches[e.kind].espece;
-const grave = (e: Enemy) => (e.boss ? (e.kind === 2 ? 1 : 0.8) : 1);
+  e.boss && (e.kind === 1 || e.kind === 2) ? "patron" : fiches[e.kind].espece;
+const grave = (e: Enemy) => (e.mini ? 1.32 : e.boss ? (voixDe(e) === "patron" ? 1 : 0.8) : 1);
 // Emit a single reaction on entry, including on the other players' machines.
 function sentir(e: Enemy, odeur: Enemy["odeur"]) {
   if (odeur && odeur !== e.odeur) crier(voixDe(e), odeur, e.root.position);
@@ -1191,7 +1288,11 @@ function animerVivants(dt: number) {
 // ---- Arrivals --------------------------------------------------------------
 // Nobody appears out of thin air: rivals walk out of the forest, up the trail,
 // through a barn door, or glide down from the treetops, in small parties.
-type Arrivee = { kind: number; t: number; x: number; z: number; ciel?: boolean; boss?: Patron; dossard?: boolean };
+// The place is chosen at the last moment, from where the player then stands.
+type Lieu = { x: number; z: number; ciel?: boolean };
+type Groupe = { lieu?: Lieu; vers?: Joueur; t?: number };
+type Arrivee = { kind: number; t: number; groupe: Groupe; boss?: Patron; mini?: boolean };
+type Venu = Lieu & { kind: number; boss?: Patron; dossard?: boolean; mini?: boolean };
 // Bib 24 runs once per wave, among the other trail runners.
 let dossardParti = false;
 const file: Arrivee[] = [];
@@ -1202,57 +1303,94 @@ const loinDe = (x: number, z: number) =>
       .filter((j) => j.hp || j === soi)
       .map((j) => Math.hypot(x - j.pos.x, z - j.pos.z)),
   );
-let caches: [number, number][] = [];
-function lisiere(but = cam.position): [number, number] {
-  // Behind a trunk, on the side away from the player.
-  caches = caches.length ? caches : [...troncs];
-  // Out of the woods there is no trunk to hide behind: come from the horizon.
-  const cap = Math.atan2(-but.x, -but.z);
-  let mieux: [number, number] =
-      Math.hypot(but.x, but.z) > 45
-        ? [but.x + Math.sin(cap) * 42, but.z + Math.cos(cap) * 42]
-        : [0, -58],
+/** Could anybody see someone appear there? */
+function expose(x: number, z: number) {
+  const q = V(x, walk(x, z) + 1, z);
+  return joueurs.some((j) => {
+    if (!j.hp && j !== soi) return false;
+    const dx = x - j.pos.x,
+      dz = z - j.pos.z,
+      d = Math.hypot(dx, dz) || 1,
+      cap = j === soi ? yaw : j.yaw;
+    return (
+      d < 60 &&
+      (dx * Math.sin(cap) + dz * Math.cos(cap)) / d > 0.35 &&
+      wallHit(j.pos, q) === Infinity
+    );
+  });
+}
+/** Walking distance at which rivals come in: seconds away, never on top of the player. */
+const ABORD = 34;
+let dernierCap = 0;
+/**
+ * A place to come from: out of sight, close enough to be there at once, and not on
+ * the side the previous party came from.
+ */
+function cachette(j: Joueur): [number, number] {
+  const but = j.pos,
+    champ = champs[j.place];
+  let mieux: [number, number] | undefined,
     note = -Infinity;
-  for (let i = 0; i < 26 && caches.length; i++) {
-    const [tx, tz] = caches[Math.floor(Math.random() * caches.length)];
-    const a = Math.atan2(tx - but.x, tz - but.z);
-    const x = tx + Math.sin(a) * 1.5,
-      z = tz + Math.cos(a) * 1.5,
-      d = loinDe(x, z),
-      chemin = champs[0].distance(x, z);
-    if (blocked(x, z, 0.5) || !praticable(x, z) || !Number.isFinite(chemin))
-      continue;
+  const essayer = (x: number, z: number, prime: number) => {
+    const d = loinDe(x, z);
+    if (d < 19 || blocked(x, z, 0.5) || !praticable(x, z)) return;
+    const chemin = champ.distance(x, z);
+    if (!Number.isFinite(chemin)) return;
+    const cap = Math.atan2(x - but.x, z - but.z);
+    // From the front when something hides them: one should see them come.
+    const vu = expose(x, z),
+      face = Math.cos(cap - (j === soi ? yaw : j.yaw));
     const n =
-      -Math.abs(d - 40) -
-      (d < 26 ? 200 : 0) -
-      (Math.hypot(x - but.x, z - but.z) > 75 ? 100 : 0) -
-      chemin * 0.12 +
-      rng(0, 14);
-    if (n > Math.max(note, -80)) {
+      prime +
+      (vu ? 0 : 9 * face) -
+      Math.abs(chemin - ABORD) * (chemin > ABORD ? 1.6 : 1) -
+      // Further away, a figure stepping out between two trees goes unnoticed.
+      (vu ? (d > 38 ? 12 : 60) : 0) -
+      6 * Math.cos(cap - dernierCap) +
+      rng(0, 12);
+    if (n > note) {
       note = n;
       mieux = [x, z];
     }
+  };
+  const proches = troncs.filter(([x, z]) => Math.abs(Math.hypot(x - but.x, z - but.z) - ABORD) < 11);
+  for (let i = 0; i < 14 && proches.length; i++) {
+    // Behind a trunk, on the side away from the player.
+    const [tx, tz] = proches[Math.floor(Math.random() * proches.length)],
+      a = Math.atan2(tx - but.x, tz - but.z);
+    essayer(tx + Math.sin(a) * 1.5, tz + Math.cos(a) * 1.5, 14);
   }
+  for (let i = 0; i < 30; i++) {
+    const a = rng(0, Math.PI * 2),
+      r = rng(25, 40);
+    essayer(but.x + Math.sin(a) * r, but.z + Math.cos(a) * r, 0);
+  }
+  if (!mieux) {
+    // Beyond the known paths: straight from the side of the clearing.
+    const cap = Math.atan2(-but.x, -but.z);
+    mieux = [but.x + Math.sin(cap) * 34, but.z + Math.cos(cap) * 34];
+  }
+  dernierCap = Math.atan2(mieux[0] - but.x, mieux[1] - but.z);
   return mieux;
 }
-function entree(kind: number): Omit<Arrivee, "kind" | "t"> {
+function entree(kind: number, j: Joueur): Lieu {
+  const { x: X, z: Z } = j.pos;
   const par = fiches[kind].par[Math.floor(Math.random() * fiches[kind].par.length)];
   if (par === "ciel") {
     const a = rng(0, Math.PI * 2),
-      r = rng(38, 48);
-    return { x: cam.position.x + Math.sin(a) * r, z: cam.position.z + Math.cos(a) * r, ciel: true };
+      r = rng(30, 38);
+    return { x: X + Math.sin(a) * r, z: Z + Math.cos(a) * r, ciel: true };
   }
+  // The barn door or the trail, as long as they are not at the other end of the map.
   const choix = (par === "porte" ? portes : par === "sentier" ? bouts : []).filter(
-    ([x, z]) => loinDe(x, z) > 17 && loinDe(x, z) < 80,
+    ([x, z]) => loinDe(x, z) > 15 && champs[j.place].distance(x, z) < 42,
   );
-  if (choix.length) {
-    const [x, z] = choix[Math.floor(Math.random() * choix.length)];
-    return { x, z };
-  }
-  const [x, z] = lisiere();
+  const [x, z] = choix.length
+    ? choix[Math.floor(Math.random() * choix.length)]
+    : cachette(j);
   return { x, z };
 }
-function installer(a: Arrivee) {
+function installer(a: Venu, vers = soi.pos) {
   let { x, z } = a;
   for (let i = 0; i < 40; i++) {
     const u = a.x + rng(-1, 1) * Math.min(6, i * 0.35),
@@ -1267,20 +1405,20 @@ function installer(a: Arrivee) {
     }
   }
   const f = fiches[a.kind],
-    k = a.boss?.echelle ?? 1;
+    k = a.boss?.echelle ?? (a.mini ? MIGNON.echelle : 1);
   const root = new TransformNode(f.nom, scene);
   root.position.set(x, walk(x, z), z);
-  root.rotation.y = Math.atan2(cam.position.x - x, cam.position.z - z);
+  root.rotation.y = Math.atan2(vers.x - x, vers.z - z);
   shade(root, f.ombre[0] * k, f.ombre[1] * k);
-  const dossard = a.kind === 5 && !a.boss && (a.dossard ?? !dossardParti);
+  const dossard = a.kind === 5 && !a.boss && !a.mini && (a.dossard ?? !dossardParti);
   if (dossard) dossardParti = true;
-  const e = acteur(a.kind, root, a.boss, dossard);
+  const e = acteur(a.kind, root, a.boss, dossard, a.mini);
   e.cap = root.rotation.y;
   if (a.ciel) {
     e.alt = rng(9, 12);
     e.corps.enVol = true;
     const t = rng(0, 6.28);
-    e.vol = V(cam.position.x + Math.sin(t) * 8, 0, cam.position.z + Math.cos(t) * 8);
+    e.vol = V(vers.x + Math.sin(t) * 7, 0, vers.z + Math.cos(t) * 7);
     root.position.y += e.alt;
     son("tetras_vol", { p: root.position, repos: 0.6 });
   } else if (f.par.includes("lisiere") && Math.hypot(x, z) > 30)
@@ -1288,41 +1426,90 @@ function installer(a: Arrivee) {
   if (a.boss) {
     son("boss");
     effets.secousse = 0.5;
-    notify("☠ " + a.boss.nom + " ENTRE EN SCÈNE");
+    notify("☠ " + a.boss.nom + " ET SES " + a.boss.mignons);
     crier(voixDe(e), "repos", root.position, 1.3, grave(e));
   }
   enemies.push(e);
   return e;
 }
 const affluence = software ? 14 : mobile ? 15 : 24;
+const debout = () => joueurs.filter((j) => j.hp > 0);
+/** How many of that species are already around that player? */
+const pareils = (kind: number, p: Vector3) =>
+  enemies.filter(
+    (e) => e.kind === kind && !e.boss && Math.hypot(e.root.position.x - p.x, e.root.position.z - p.z) < 60,
+  ).length;
+/** The player with the fewest rivals around, among those this species may still join. */
+function destinataire(kind: number, boss: boolean): Joueur | undefined {
+  const poids = (j: Joueur) =>
+    enemies.filter((e) => Vector3.DistanceSquared(e.root.position, j.pos) < 900).length + Math.random();
+  return debout()
+    .filter((j) => boss || pareils(kind, j.pos) < MEMES)
+    .map((j) => ({ j, n: poids(j) }))
+    .sort((a, b) => a.n - b.n)[0]?.j;
+}
 function arriver(dt: number) {
-  for (const a of file) a.t -= dt;
-  while (file.length && file[0].t <= 0 && enemies.length < affluence) {
-    const a = file.shift()!;
-    if (portes.some(([x, z]) => x === a.x && z === a.z))
-      son("porte", { p: V(a.x, 1, a.z), volume: 0.7, repos: 5 });
-    installer(a);
+  // Nobody at hand: the next ones hurry. Surrounded: they give some respite.
+  const contact = Math.min(
+    ...debout().map(
+      (j) => enemies.filter((e) => Vector3.DistanceSquared(e.root.position, j.pos) < 484).length,
+    ),
+  );
+  const hate = contact < 2 ? 3 : contact < 4 ? 1.5 : contact > 6 ? 0.5 : 1;
+  for (const a of file) a.t -= dt * hate;
+  for (let i = 0; i < file.length && file[i].t <= 0 && enemies.length < affluence; ) {
+    const a = file[i],
+      g = a.groupe;
+    // A species already well represented waits for its turn; the others go past it.
+    if (!g.vers || !g.vers.hp || (!a.boss && pareils(a.kind, g.vers.pos) >= MEMES)) {
+      g.vers = destinataire(a.kind, !!a.boss);
+      g.lieu = undefined;
+    }
+    if (!g.vers) {
+      i++;
+      continue;
+    }
+    if (!g.lieu || elapsed - g.t! > 2.5) {
+      g.lieu = entree(a.kind, g.vers);
+      if (a.boss || a.mini) g.lieu.ciel = false;
+      g.t = elapsed;
+    }
+    file.splice(i, 1);
+    const { x, z } = g.lieu;
+    if (portes.some(([u, v]) => u === x && v === z))
+      son("porte", { p: V(x, 1, z), volume: 0.7, repos: 5 });
+    installer({ kind: a.kind, boss: a.boss, mini: a.mini, ...g.lieu }, g.vers.pos);
   }
   reserve = file.length;
 }
-function convier(distribution: number[], premier = 0.4) {
-  // The same species travel together; parties are spaced out.
-  let t = premier;
-  const restants = [...distribution].sort((a, b) => a - b);
-  const groupes: number[][] = [];
-  while (restants.length) {
-    const k = restants[0],
-      n = Math.min(1 + Math.floor(Math.random() * 3), restants.filter((q) => q === k).length);
-    groupes.push(restants.splice(0, n));
-  }
-  groupes.sort(() => Math.random() - 0.5);
-  for (const g of groupes) {
-    const lieu = entree(g[0]);
-    for (const kind of g) {
-      file.push({ kind, t, ...lieu });
-      t += rng(0.35, 0.9);
+/** Two to four miniatures of the boss, depending on the level. */
+function escorter(chef: Patron, t: number, groupe: Groupe = {}) {
+  const n = clamp(Math.round(3 * niveau.nombre), 2, 4);
+  for (let i = 0; i < n; i++) file.push({ kind: chef.kind, t: t + i * 0.45, mini: true, groupe });
+  return n;
+}
+function convier(distribution: number[], premier = 0.2) {
+  // By ones and twos, each party from its own side, never the same species twice running.
+  let t = premier,
+    avant = -1;
+  const compte = new Map<number, number>();
+  for (const k of distribution) compte.set(k, (compte.get(k) ?? 0) + 1);
+  while (compte.size) {
+    const noms = [...compte.keys()].filter((k) => k !== avant || compte.size === 1),
+      // The most numerous first, more or less, so that the end of a wave stays varied.
+      kind = noms
+        .map((k) => ({ k, n: compte.get(k)! + rng(0, 1.6) }))
+        .sort((a, b) => b.n - a.n)[0].k,
+      n = Math.min(compte.get(kind)!, Math.random() < 0.45 ? 2 : 1),
+      groupe: Groupe = {};
+    for (let i = 0; i < n; i++) {
+      file.push({ kind, t, groupe });
+      t += rng(0.3, 0.7);
     }
-    t += rng(0.8, 2.6) * (g.length > 1 ? 1 : 0.6);
+    if (compte.get(kind)! > n) compte.set(kind, compte.get(kind)! - n);
+    else compte.delete(kind);
+    avant = kind;
+    t += rng(0.6, 1.5);
   }
 }
 const champs = [0, 1, 2, 3].map(() => new Champ());
@@ -1345,10 +1532,20 @@ function newWave() {
   );
   const chef = patron(wave, niveau);
   for (const j of joueurs) champs[j.place].tout(j.pos.x, j.pos.z);
-  caches = [];
   distribution = composer(wave, chef ? Math.ceil(effectif * 0.6) : effectif);
+  if (chef) {
+    // The ordinary cast leaves his species to the boss and his guard.
+    const autres = [...new Set(distribution)].filter((k) => k !== chef.kind);
+    distribution = distribution.map((k, i) => (k === chef.kind ? autres[i % autres.length] : k));
+  }
   convier(distribution);
-  if (chef) file.push({ kind: chef.kind, t: file.at(-1)!.t * 0.45 + 2, boss: chef, ...entree(chef.kind), ciel: false });
+  if (chef) {
+    // He walks in with his guard, from the same place.
+    const t = file.at(-1)!.t * 0.3 + 1,
+      groupe: Groupe = {};
+    file.push({ kind: chef.kind, t, boss: chef, groupe });
+    escorter(chef, t + 0.5, groupe);
+  }
   file.sort((a, b) => a.t - b.t);
   total = file.length;
   reserve = file.length;
@@ -1361,7 +1558,7 @@ function newWave() {
   notify(
     "VAGUE " +
       String(wave).padStart(2, "0") +
-      (chef ? " — UN BOSS APPROCHE" : " — " + noms.join(", ")),
+      (chef ? " — UN BOSS ET SES MIGNONS APPROCHENT" : " — " + noms.join(", ")),
   );
   son("vague", { volume: 0.55 });
   nextWave = 0;
@@ -1386,24 +1583,30 @@ function damageEnemy(e: Enemy, base: number, partie: Partie = "corps", reaction 
   const p = e.root.position;
   feedback(e.root, e.hp, amount, false, partie, e.pvMax);
   e.corps.toucher(e.boss ? amount * 0.4 : amount, Math.random() < 0.5 ? -1 : 1);
-  if (e.boss && !e.renfort && e.hp > 0 && e.hp < e.pvMax / 2) {
-    e.renfort = true;
-    convier(distribution.slice(0, 3), 0.8);
+  // The guard is called back at two thirds, then at one third of his strength.
+  if (e.boss && e.hp > 0 && e.renfort < 2 && e.hp < (e.pvMax * (2 - e.renfort)) / 3) {
+    e.renfort++;
+    total += escorter(e.boss, 0.4);
     file.sort((a, b) => a.t - b.t);
     reserve = file.length;
-    notify(e.boss.nom + " appelle du renfort !");
+    notify(e.boss.nom + " appelle ses " + e.boss.mignons.toLowerCase() + " !");
     crier(voixDe(e), "attaque", p, 1.3, grave(e));
   }
   if (e.hp <= 0) {
     kills++;
     const f = fiches[e.kind];
     gagner(
-      (e.boss ? 1500 : f.points) * (partie === "tete" ? 1.5 : 1),
-      e.boss ? e.boss.nom : f.nom + (partie === "tete" ? " · en pleine tête" : ""),
+      (e.boss ? 1500 : f.points * (e.mini ? MIGNON.points : 1)) * (partie === "tete" ? 1.5 : 1),
+      e.boss ? e.boss.nom : (e.mini ? "Mignon · " : "") + f.nom + (partie === "tete" ? " · en pleine tête" : ""),
       partie === "tete" || !!e.boss,
     );
     abattre(e);
     enemies.splice(enemies.indexOf(e), 1);
+    if (e.boss) {
+      // Without him, those who had not come in yet stay at home.
+      for (let i = file.length - 1; i >= 0; i--) if (file[i].mini) file.splice(i, 1);
+      reserve = file.length;
+    }
     if (!enemies.length && !file.length) {
       nextWave = 5;
       notify("Vague repoussée ! Prochaine vague dans 5 s.");
@@ -1854,6 +2057,7 @@ async function vegetation() {
     [bush, software ? 12 : mobile ? 40 : 130],
   ] as const) {
     for (let i = 0; i < n; i++) {
+      if (essouffle()) await souffler();
       const a = rng(0, Math.PI * 2),
         r = rng(4, list === grass ? 46 : 62),
         x = r * Math.sin(a),
@@ -2586,7 +2790,7 @@ const versLui = ({ rotation: r }: TransformNode) =>
 /** First box met by a segment, in the creature's own axes. */
 function percuter(a: Vector3, b: Vector3, e: Enemy, r: number) {
   const o = e.root.position,
-    k = e.boss?.echelle ?? 1,
+    k = taille(e),
     rot = versLui(e.root);
   const de = Vector3.TransformCoordinates(a.subtract(o), rot),
     vers = Vector3.TransformCoordinates(b.subtract(o), rot);
@@ -3292,6 +3496,7 @@ function sync() {
       e.boss ? e.boss.nom : 0,
       e.corps.espece === "dossard24",
       e.odeur === "munster" ? 2 : e.odeur ? 1 : 0,
+      e.mini,
     ]),
     loot: supplies.map((s) => [
       ...s.root.position.asArray(),
@@ -3346,18 +3551,14 @@ function readFrame(m: any) {
   total = m.total;
   reserve = m.reserve;
   points = m.points;
-  niveau = niveaux.find((n) => n.id === m.niveau) ?? niveau;
+  imposerNiveau(m.niveau);
   $("bait").textContent = String(m.bait);
   const seen = new Set<Enemy>();
-  for (const [id, k, x, y, z, rot, life, coups, geste, max, nom, dossard, odeur] of m.foes) {
+  for (const [id, k, x, y, z, rot, life, coups, geste, max, nom, dossard, odeur, mini] of m.foes) {
     let e = enemies.find((q) => q.net === id);
     if (!e) {
-      const boss = nom
-        ? [1, 2]
-            .flatMap((n) => niveaux.map((v) => patron(n * v.boss, v)))
-            .find((b) => b?.nom === nom)
-        : undefined;
-      e = installer({ kind: k, t: 0, x, z, boss, dossard: !!dossard });
+      const boss = nom ? patrons.find((b) => b.nom === nom) : undefined;
+      e = installer({ kind: k, x, z, boss, dossard: !!dossard, mini: !!mini });
       e.pvMax = max;
       e.net = id;
       e.coups = coups;
@@ -3514,36 +3715,42 @@ function duelBlast(p: Vector3, w: number, tireur: number) {
 
 /**
  * Rivals always end up reaching the player. One that marks time takes the way cell
- * by cell; one that is lost or left far behind comes out of the forest closer by.
+ * by cell; one that no longer gets any closer comes out of the woods nearby.
  */
-function veiller(e: Enemy, dt: number, but: Vector3, dist: number) {
+function veiller(e: Enemy, dt: number, j: Joueur, chemin: number) {
   const p = e.root.position;
   e.bloque = Math.max(0, e.bloque - dt);
   if (Math.hypot(p.x - e.jalon.x, p.z - e.jalon.z) > 1.1) {
     e.jalon.copyFrom(p);
-    e.sur = dist > 95 ? e.sur + dt : 0;
+    e.sur = 0;
   } else e.sur += dt;
   if (e.sur > 0.9 && !e.bloque) e.bloque = 1.6;
-  if (e.sur < 6 || dist < 12) return;
-  e.sur = 0;
-  // Never under the player's eyes.
-  const vers = p.subtract(cam.position);
-  if (
-    vers.length() < 70 &&
-    Vector3.Dot(vers.normalize(), cam.getForwardRay().direction) > 0.45 &&
-    wallHit(cam.position, p.add(V(0, 1, 0))) === Infinity
-  )
+  // Time spent without gaining any ground on the player.
+  if (chemin < e.record - 1.5) {
+    e.record = chemin;
+    e.traine = 0;
+  } else e.traine += dt * (chemin > 48 ? 2 : 1);
+  if (chemin < 14) {
+    e.record = 14;
+    e.traine = 0;
     return;
-  const [x, z] = lisiere(but);
+  }
+  if (e.traine < 3.5) return;
+  e.traine = 2.5; // looked at: try again in a second
+  // Never under a player's eyes.
+  if (expose(p.x, p.z)) return;
+  const [x, z] = cachette(j);
   p.set(x, walk(x, z), z);
   e.jalon.copyFrom(p);
-  e.root.rotation.y = Math.atan2(but.x - x, but.z - z);
+  e.record = Infinity;
+  e.traine = e.sur = 0;
+  e.root.rotation.y = Math.atan2(j.pos.x - x, j.pos.z - z);
 }
 /** Drive one rival for a frame. True when it follows a bait. */
 function conduire(e: Enemy, dt: number, baits: Zone[]) {
   const f = fiches[e.kind],
     p = e.root.position,
-    k = e.boss?.echelle ?? 1,
+    k = taille(e),
     r = e.boss || f.charge ? 0.32 : 0.25;
   // Always the nearest player still standing.
   let cible = soi,
@@ -3557,7 +3764,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
   }
   const pos = cible.pos;
   const degats = (n: number) =>
-    Math.max(1, Math.round((n * (e.boss?.degats ?? 1) + wave - 1) * niveau.degats));
+    Math.max(1, Math.round((n * (e.boss?.degats ?? (e.mini ? MIGNON.degats : 1)) + (wave - 1) * (e.mini ? 0.5 : 1)) * niveau.degats));
   e.slow = Math.max(0, e.slow - dt);
   if (e.kind === 6) son("vtt_roue", { p, volume: 0.5, repos: 1.5, portee: 26 });
   const avancer = (mx: number, mz: number) => {
@@ -3662,8 +3869,11 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
       dz = suite[1] - p.z;
     }
   }
-  if (!bait && !arrive) veiller(e, dt, pos, dist);
-  else e.sur = 0;
+  // What is left to walk, round the obstacles.
+  const trajet = champs[cible.place].distance(p.x, p.z),
+    chemin = Number.isFinite(trajet) ? Math.max(dist, trajet) : dist;
+  if (!bait && !arrive) veiller(e, dt, cible, chemin);
+  else e.sur = e.traine = 0;
   const inZone = zones.some(
       (z) =>
         (z.kind === 1 || z.kind === 3) &&
@@ -3674,10 +3884,10 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
       (z) => z.kind === 5 && Vector3.Distance(z.pos, pos) < z.radius,
     );
   let vitesse =
-    (f.vitesse * (e.boss?.vitesse ?? 1) + Math.min(2.4, wave * 0.12)) *
+    (f.vitesse * (e.boss?.vitesse ?? (e.mini ? MIGNON.vitesse : 1)) + Math.min(2.4, wave * 0.12)) *
     niveau.vitesse;
-  // Newcomers hurry until they reach the clearing.
-  if (dist > 20 && e.kind !== 6) vitesse *= dist > 32 ? 2 : 1.55;
+  // Whoever is far runs flat out, and only falls back to its own pace in the fight.
+  if (chemin > 12 && !bait) vitesse = Math.max(vitesse, Math.min(7.4, 3 + (chemin - 12) * 0.34));
   // Rush: straight ahead, so a side step avoids it.
   const rue = !!f.charge && e.charge > 2.45;
   if (f.charge) {
@@ -3792,12 +4002,13 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
       return false;
     }
   }
-  const avant = e.attack;
+  const tir = e.boss?.salve ? 22 : 15,
+    avant = e.attack;
   e.attack -= dt;
   // Start the wind-up early, so that the blow lands with its damage.
   if (avant > f.elan && e.attack <= f.elan) {
     e.arme =
-      e.kind === 1 && dist >= 2.8 && dist < 15 && !conceal && Math.random() < 0.65;
+      e.kind === 1 && dist >= 2.8 && dist < tir && !conceal && Math.random() < (e.boss ? 0.9 : 0.65);
     if (e.arme) frapper(e, 2);
     else if (dist < portee + (e.kind === 6 ? 2.6 : 0.6)) frapper(e, 1);
   }
@@ -3809,9 +4020,17 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
         e.passe = 1.1;
         son("vtt_sonnette", { p, volume: 0.7, repos: 2 });
       }
-    } else if (e.arme && dist < 15 && !conceal) {
-      const from = p.add(V(0, 1.62, 0));
-      createProjectile(0, from, pos.subtract(from).normalize(), true);
+    } else if (e.arme && dist < tir && !conceal) {
+      const from = p.add(V(0, 1.62 * k, 0)),
+        vers = pos.subtract(from).normalize(),
+        n = e.boss?.salve ?? 1;
+      // A volley opens like a fan: there is room to slip between two potatoes.
+      for (let i = 0; i < n; i++) {
+        const a = (i - (n - 1) / 2) * 0.15,
+          c = Math.cos(a),
+          q = Math.sin(a);
+        createProjectile(0, from, V(vers.x * c + vers.z * q, vers.y, vers.z * c - vers.x * q), true);
+      }
       e.attack = 2.6;
     } else e.attack = e.kind === 6 ? f.elan + 0.1 : 0.8;
   }
@@ -3991,27 +4210,13 @@ function tableau() {
     $("bossVie").style.width = Math.max(0, (100 * b.hp) / b.pvMax) + "%";
   }
 }
-function afficherRecords() {
-  for (const a of $("maps").querySelectorAll("a")) {
-    const r = record(a.dataset.id);
-    a.querySelector("small")!.textContent = r
-      ? "Record " + nombre(r.points)
-      : "";
-  }
-}
-function choisirNiveau(n: Niveau) {
-  const change = n !== niveau;
-  niveau = n;
-  retenir(n);
-  for (const b of $("niveaux").querySelectorAll("button"))
-    b.setAttribute("aria-checked", String(b.dataset.id === n.id));
-  // Mid-game, another level means another game.
-  if (change && started && !gameover && !online) {
-    reset();
-    $("loadstatus").textContent = n.nom;
-    $("start").textContent = "JOUER";
-  }
-}
+// Mid-game, another level means another game.
+surNiveau((n) => {
+  if (!started || gameover || online) return;
+  reset();
+  $("loadstatus").textContent = n.nom;
+  $("start").textContent = "JOUER";
+});
 function showOverlay(title: string, desc: string, button: string) {
   $("overlay").hidden = false;
   // In a game, the title makes way for what has just happened.
@@ -4102,14 +4307,11 @@ function quality() {
   pipeline.bloomEnabled = q === "high";
   pipeline.samples = q === "high" ? 2 : 1;
 }
-function start() {
-  if (online) localReady();
-  else begin();
-}
 function begin() {
   couperVoix();
   $("modes").hidden = $("plusieurs").hidden = true;
-  if (online && !mobile && !navigator.userActivation.isActive)
+  // The game may start by itself, once the world is loaded.
+  if (!mobile && !navigator.userActivation.isActive)
     notify("Clique dans le jeu pour activer la souris");
   if (!started || gameover) {
     reset();
@@ -4121,7 +4323,7 @@ function begin() {
   $("overlay").hidden = true;
   $("hud").hidden = false;
   quality();
-  if (!mobile && (!online || navigator.userActivation.isActive))
+  if (!mobile && navigator.userActivation.isActive)
     void canvas.requestPointerLock?.()?.catch?.(() => {});
   reveiller();
   silence(false);
@@ -4233,7 +4435,6 @@ function controls() {
     { passive: false },
   );
   window.addEventListener("blur", () => pause());
-  $("start").onclick = start;
   $("restart").onclick = () => {
     reset();
     start();
@@ -4286,9 +4487,12 @@ function controls() {
     }
   };
   window.addEventListener("resize", () => engine.resize());
-  $<HTMLSelectElement>("quality").onchange = quality;
+  $("quality").addEventListener("change", quality);
 }
-async function init() {
+export async function init() {
+  avancement(0.12);
+  suivreProgression((p) => avancement(0.25 + 0.6 * p));
+  guide();
   try {
     if (!mobile && (await WebGPUEngine.IsSupportedAsync)) {
       const gpu = new WebGPUEngine(canvas, { antialias: true });
@@ -4305,6 +4509,9 @@ async function init() {
       stencil: true,
     });
   }
+  // Pictures are decoded away from the main thread, as WebGPU already does.
+  const traits = engine._features;
+  traits.forceBitmapOverHTMLImageElement = traits.needsInvertingBitmap = true;
   scene = new Scene(engine);
   scene.clearColor = new Color4(0.64, 0.73, 0.75, 1);
   scene.fogMode = Scene.FOGMODE_EXP2;
@@ -4363,15 +4570,18 @@ async function init() {
   pipeline.bloomEnabled = false;
   pipeline.bloomThreshold = 0.85;
   pipeline.bloomWeight = 0.073;
-  if (!mobile) $<HTMLSelectElement>("quality").value = "high";
-  if (software) $<HTMLSelectElement>("quality").value = "low";
+  const choix = $<HTMLSelectElement>("quality");
+  if (software && !("choisi" in choix.dataset)) choix.value = "low";
   shade = contact(scene);
   effets = new Effets(scene, walk, software || mobile);
-  groundMesh();
+  await groundMesh();
+  await souffler();
   if (meadow) farm();
   else landmarks();
   batiment();
   eparpiller();
+  avancement(0.25);
+  await souffler();
   try {
     const hk = await Havok({ locateFile: () => havokWasm });
     scene.enablePhysics(V(0, -9.81, 0), new HavokPlugin(true, hk));
@@ -4389,7 +4599,7 @@ async function init() {
   }
   await Promise.all([
     chargerVivants(scene, assets + "vivants/", [
-      ...population.map(([k]) => fiches[k].espece),
+      ...new Set([...population.map(([k]) => k), ...patrons.map((b) => b.kind)].map((k) => fiches[k].espece)),
       ...(population.some(([k]) => k === 5) ? ["dossard24"] : []),
       "allie",
       "porc",
@@ -4399,15 +4609,18 @@ async function init() {
     forest(),
     vegetation(),
   ]);
+  await souffler();
   environment();
   riviere?.refleter(
     scene.meshes.filter(
       (m) => m !== riviere!.eau && !/^(Occlusion|Contact|Prairie|Herbier|Fourré|Fougère|Semis|Projectile)/.test(m.name),
     ),
   );
+  await souffler();
   etancher();
   ranger();
-  cartographier(
+  avancement(0.88);
+  await cartographier(
     (x, z) =>
       blocked(x, z, RAYON)
         ? 1
@@ -4416,17 +4629,41 @@ async function init() {
           : 0,
     blocked,
   );
-  guide();
+  avancement(0.93);
   heldObject(0);
   gesture(0, 0);
   controls();
   quality();
+  // Compile the shaders now, in the background, rather than on the first steps.
+  // One at a time: all at once, they would freeze the menu.
+  const effets3D = () => Object.keys((engine as any)._compiledEffects ?? {}).length;
+  let connus = effets3D();
+  for (const m of [...scene.meshes]) {
+    if (!m.isEnabled() || !m.subMeshes) continue;
+    m.isReady(true);
+    const n = effets3D();
+    await souffler(n !== connus);
+    connus = n;
+  }
+  await Promise.race([
+    scene.whenReadyAsync(true),
+    new Promise((r) => setTimeout(r, 12000)),
+  ]);
+  avancement(0.98);
+  await souffler(true);
+  let fini = 0,
+    cout = 0;
   engine.runRenderLoop(() => {
+    const debut = performance.now();
+    // Behind the menu, a slow machine draws less often so that the menu stays lively.
+    if (!active && debut - fini < Math.min(1000, (cout - 12) * 2)) return;
     const frameSeconds = Math.min(engine.getDeltaTime() / 1000, 1);
     update(Math.min(frameSeconds, 0.1), frameSeconds);
     scene.physicsEnabled = active;
     scene.animationsEnabled = active;
     scene.render();
+    fini = performance.now();
+    cout = fini - debut;
   });
   $("renderer").textContent =
     (engine instanceof WebGPUEngine
@@ -4434,10 +4671,7 @@ async function init() {
       : "WebGL " + (engine as Engine).webGLVersion) +
     " · " +
     (physics ? "Havok" : "balistique");
-  $("loadstatus").textContent = "";
-  $<HTMLButtonElement>("start").disabled = false;
-  $("start").textContent = "JEU SOLO";
-  initRoom(
+  brancher(
     begin,
     () => {
       active = false;
@@ -4499,13 +4733,16 @@ async function init() {
       pitch = hauteur;
     },
     /** Place a rival at once, for tests and captures. */
-    convoquer(kind: number, x: number, z: number, boss = false) {
+    convoquer(kind: number, x: number, z: number, boss = false, mini = false) {
       return installer({
         kind,
-        t: 0,
         x,
         z,
-        boss: boss ? { kind, nom: "ESSAI", echelle: 1.5, pv: 8, degats: 1.4, vitesse: 1 } : undefined,
+        mini,
+        boss: boss
+          ? patrons.find((b) => b.kind === kind) ??
+            { kind, nom: "ESSAI", echelle: 1.5, pv: 8, degats: 1.4, vitesse: 1, mignons: "MIGNONS" }
+          : undefined,
       });
     },
     /** Replace the current wave by this exact cast, spread far away. */
@@ -4516,7 +4753,7 @@ async function init() {
       nextWave = 0;
       dossardParti = false;
       total = kinds.length;
-      kinds.forEach((k, i) => installer({ kind: k, t: 0, x: 26 + i, z: -12 }));
+      kinds.forEach((k, i) => installer({ kind: k, x: 26 + i, z: -12 }));
     },
     file,
     get restants() {
@@ -4537,6 +4774,8 @@ async function init() {
       return niveau;
     },
     composer,
+    patrons,
+    newWave,
     damageEnemy,
     effets,
     poison,
@@ -4560,39 +4799,5 @@ async function init() {
     zone,
     zones,
   };
+  mondePret(begin);
 }
-document.querySelector(".brand small")!.textContent = level.name;
-document.querySelector("#objective b")!.textContent = level.goal;
-for (const map of maps) {
-  const a = document.createElement("a");
-  const url = new URL(location.href);
-  url.hash = "";
-  url.searchParams.set("carte", map.id);
-  a.href = url.href;
-  a.append(map.short, document.createElement("small"));
-  a.dataset.id = map.id;
-  if (map === level) {
-    a.setAttribute("aria-current", "page");
-    a.onclick = (e) => e.preventDefault();
-  }
-  $("maps").append(a);
-}
-for (const n of niveaux) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.role = "radio";
-  b.dataset.id = n.id;
-  b.textContent = n.nom;
-  b.title = n.detail;
-  b.onclick = () => choisirNiveau(n);
-  $("niveaux").append(b);
-}
-choisirNiveau(niveau);
-afficherRecords();
-reglerVoix();
-init().catch((e) => {
-  console.error(e);
-  $("loadstatus").textContent =
-    "Impossible de lancer le moteur 3D : " + String(e);
-  $("start").textContent = "ERREUR DE CHARGEMENT";
-});
