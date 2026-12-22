@@ -12,13 +12,15 @@ export const maps = [
     ],
     loot: [
       [4, -3, -2],
-      [4, 7, -11],
-      [4, -11, 2],
-      [5, 4, 0],
-      [5, -7, -9],
+      [4, 13, -16],
+      [4, -17, -6],
+      [4, 22, 8],
+      [5, 8, 0],
+      [5, -11, -13],
+      [5, 19, -9],
       [1, 0, 13],
-      [2, -9, 4],
-      [3, 7, 9],
+      [2, -18, 4],
+      [3, 17, 12],
     ],
   },
   {
@@ -34,13 +36,15 @@ export const maps = [
     ],
     loot: [
       [4, -4, -1],
-      [4, 4, 10],
-      [4, 13, -8],
-      [5, 5, -4],
-      [5, -8, 11],
+      [4, 4, 13],
+      [4, 20, -10],
+      [4, -21, -9],
+      [5, 8, -7],
+      [5, -11, 15],
+      [5, 24, 16],
       [1, 9, 12],
-      [2, -14, 10],
-      [3, 17, -2],
+      [2, -20, 14],
+      [3, 25, -4],
     ],
   },
   {
@@ -56,13 +60,15 @@ export const maps = [
     ],
     loot: [
       [4, -3, -3],
-      [4, 6, 9],
-      [4, -9, -14],
-      [5, 5, -9],
-      [5, -8, 7],
+      [4, 9, 14],
+      [4, -13, -20],
+      [4, 17, -8],
+      [5, 8, -13],
+      [5, -12, 9],
+      [5, -9, 33],
       [1, 2, 27],
-      [2, -18, -12],
-      [3, 14, 12],
+      [2, -22, -14],
+      [3, 20, 14],
     ],
   },
 ];
@@ -80,9 +86,20 @@ export function trail(z: number) {
       ? 0.9 * Math.sin(z * 0.32)
       : 0;
 }
+/** The refuge stands on a levelled terrace. */
+const terrasse = { x: 27, z: -21, r: 7, h: 0 };
+if (mountain) terrasse.h = relief(terrasse.x, terrasse.z);
 export function terrain(x: number, z: number) {
+  const h = relief(x, z);
+  if (!mountain) return h;
+  const d = Math.hypot(x - terrasse.x, z - terrasse.z);
+  if (d > terrasse.r + 9) return h;
+  const u = Math.max(0, Math.min(1, 1 - (d - terrasse.r) / 9));
+  return h + (terrasse.h - h) * u * u * (3 - 2 * u);
+}
+function relief(x: number, z: number) {
   const r = Math.hypot(x, z),
-    far = Math.max(0, Math.min(1, (r - 33) / 100));
+    far = Math.max(0, Math.min(1, (r - 52) / 100));
   if (mountain) {
     const hills =
       10 * Math.sin((z + 7) * 0.041) * Math.cos(0.029 * x) +
@@ -90,7 +107,7 @@ export function terrain(x: number, z: number) {
     const crest =
       8 * bell((x - 8) / 21, (z - 25) / 18) -
       7 * bell((x + 22) / 18, (z + 12) / 17);
-    const ridges = Math.max(0, Math.min(1, (r - 45) / 95));
+    const ridges = Math.max(0, Math.min(1, (r - 64) / 95));
     return (
       hills +
       crest +
@@ -115,11 +132,12 @@ export function terrain(x: number, z: number) {
     Math.max(0, Math.abs(x) - 100) * 0.018
   );
 }
+export const ponts = [0, -14, 24];
 export function bridge(x: number, z: number) {
   return (
     mill &&
     Math.abs(z - 4) <= 5.3 &&
-    (Math.abs(x) < 1.76 || Math.abs(x + 14) < 1.76)
+    ponts.some((p) => Math.abs(x - p) < 1.76)
   );
 }
 export function floor(x: number, z: number) {
@@ -133,7 +151,20 @@ export function clear(x: number, z: number) {
     (mountain &&
       (Math.abs(x - trail(z)) < 3 ||
         (x > -48 && x < 14 && z > 0 && z < 95) ||
-        Math.hypot(x, z) > 102)) ||
+        Math.hypot(x, z) > 118)) ||
+    portes.some(([a, b]) => Math.hypot(x - a, z - b) < 8.5) ||
+    bouts.some(([a, b]) => Math.hypot(x - a, z - b) < 6) ||
+    (Math.abs(x - trail(z)) < 2.6 && Math.abs(z) < 66 && !(meadow && z > 6 && z < 16)) ||
     level.loot.some(([, a, b]) => Math.hypot(x - a, z - b) < 2.4)
   );
 }
+/** Doors rivals walk out of, and the ends of the trail. */
+export const portes: [number, number][] = meadow
+  ? [[-31, 13]]
+  : mill
+    ? [[-30, 21]]
+    : [[27, -21]];
+export const bouts: [number, number][] = [-60, 62].map((z) => [
+  meadow || mountain ? trail(z) : 0.6,
+  z,
+]);

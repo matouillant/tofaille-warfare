@@ -18,15 +18,13 @@ export type Espece =
   | "bucheron"
   | "chamois"
   | "allie"
-  | "porc";
-// Index = the game's enemy kind. The last one is the other player.
-export const especes: Espece[] = [
-  "marcaire",
-  "lanceur",
-  "bucheron",
-  "chamois",
-  "allie",
-];
+  | "porc"
+  | "traileur"
+  | "vtt"
+  | "tetras"
+  | "cerf"
+  | "lynx"
+  | "sanglier";
 type Allure = { clip: string; vitesse: number; jusque: number };
 // Ground speed of each recorded gait, in metres per second at scale 1.
 const fiches: Record<
@@ -79,6 +77,63 @@ const fiches: Record<
       { clip: "charge", vitesse: 5.13, jusque: Infinity },
     ],
   },
+  traileur: {
+    taille: 1.06,
+    repos: "attente",
+    buste: "Bip01 Spine1",
+    allures: [
+      { clip: "marche", vitesse: 1.348, jusque: 2.1 },
+      { clip: "course", vitesse: 2.88, jusque: Infinity },
+    ],
+  },
+  vtt: {
+    taille: 1.06,
+    repos: "attente",
+    buste: "Bip01 Spine1",
+    allures: [
+      { clip: "marche", vitesse: 2.31, jusque: 4.2 },
+      { clip: "course", vitesse: 7.7, jusque: Infinity },
+    ],
+  },
+  tetras: {
+    taille: 1.6,
+    repos: "attente",
+    buste: "rooster Neck",
+    allures: [
+      { clip: "marche", vitesse: 0.57, jusque: 1.5 },
+      { clip: "course", vitesse: 1.55, jusque: Infinity },
+    ],
+  },
+  cerf: {
+    taille: 1.6,
+    repos: "attente",
+    buste: "roe_deer Spine2",
+    allures: [
+      { clip: "marche", vitesse: 0.77, jusque: 2 },
+      { clip: "trot", vitesse: 2.38, jusque: 5.6 },
+      { clip: "charge", vitesse: 5.71, jusque: Infinity },
+    ],
+  },
+  lynx: {
+    taille: 1.05,
+    repos: "attente",
+    buste: "dog Spine2",
+    allures: [
+      { clip: "marche", vitesse: 0.645, jusque: 1.2 },
+      { clip: "trot", vitesse: 1.93, jusque: 3 },
+      { clip: "charge", vitesse: 5.05, jusque: Infinity },
+    ],
+  },
+  sanglier: {
+    taille: 1.35,
+    repos: "attente",
+    buste: "pig Spine2",
+    allures: [
+      { clip: "marche", vitesse: 0.61, jusque: 1.5 },
+      { clip: "trot", vitesse: 2.24, jusque: 4.6 },
+      { clip: "charge", vitesse: 5, jusque: Infinity },
+    ],
+  },
   porc: {
     taille: 1.2,
     repos: "fouille",
@@ -94,6 +149,11 @@ const nuances = [
   [1, 1, 1],
   [0.74, 0.77, 0.84],
   [0.93, 0.8, 0.66],
+];
+const couleurs = [
+  [1, 1, 1],
+  [0.42, 0.035, 0.03],
+  [0.05, 0.16, 0.34],
 ];
 const sources = new Map<Espece, AssetContainer>();
 let teintes: Map<string, PBRMaterial>;
@@ -117,13 +177,19 @@ function regler(m: PBRMaterial) {
     m.twoSidedLighting = true;
   } else {
     m.transparencyMode = PBRMaterial.PBRMATERIAL_OPAQUE;
-    m.backFaceCulling = true;
+    m.backFaceCulling = !/plumes|chrome|gilet/.test(m.name);
+    m.twoSidedLighting = !m.backFaceCulling;
   }
 }
-export async function chargerVivants(scene: Scene, dossier: string) {
+/** Only the species that live on this map are downloaded. */
+export async function chargerVivants(
+  scene: Scene,
+  dossier: string,
+  liste: Espece[],
+) {
   teintes = new Map();
   await Promise.all([
-    ...([...especes, "porc"] as Espece[]).map(async (nom) => {
+    ...liste.map(async (nom) => {
       const c = await SceneLoader.LoadAssetContainerAsync(
         dossier,
         nom + ".glb",
@@ -206,11 +272,14 @@ export class Vivant {
   private sens = 1;
   mort = false;
   accroupi = false;
+  /** Airborne: wings beat whatever the ground speed. */
+  enVol = false;
 
   constructor(
     readonly espece: Espece,
     readonly root: TransformNode,
     scene: Scene,
+    readonly echelle = 1,
   ) {
     const fiche = fiches[espece];
     const copie = sources
@@ -218,7 +287,9 @@ export class Vivant {
       .instantiateModelsToScene((n) => n, false, { doNotInstantiate: true });
     const corps = new TransformNode("Corps", scene);
     corps.parent = root;
-    corps.scaling.setAll(fiche.taille * (0.97 + Math.random() * 0.055));
+    corps.scaling.setAll(
+      fiche.taille * echelle * (echelle > 1 ? 1 : 0.97 + Math.random() * 0.055),
+    );
     for (const n of copie.rootNodes) n.parent = corps;
     this.meshes = root
       .getChildMeshes()
@@ -228,12 +299,15 @@ export class Vivant {
       m.receiveShadows = true;
       m.isPickable = false;
       const mat = m.material as PBRMaterial;
-      if (nuance && espece !== "allie" && /body|pelage|peau/.test(mat.name)) {
+      if (nuance && espece !== "allie" && /body|pelage|peau|soies|casque|gilet|cadre/.test(mat.name)) {
         const cle = mat.name + nuance;
         let t = teintes.get(cle);
         if (!t) {
           t = mat.clone(cle)!;
-          t.albedoColor = Color3.FromArray(nuances[nuance]);
+          // Plain sports gear changes hue; photographic textures are only shaded.
+          t.albedoColor = Color3.FromArray(
+            mat.albedoTexture ? nuances[nuance] : couleurs[nuance],
+          );
           teintes.set(cle, t);
         }
         m.material = t;
@@ -383,7 +457,11 @@ export class Vivant {
       this.action = "";
     }
     const fiche = fiches[this.espece],
-      echelle = fiche.taille;
+      echelle = fiche.taille * this.echelle;
+    if (this.enVol) {
+      this.jouer("vol", true, 1.15, 0.12);
+      return;
+    }
     if (this.accroupi) {
       if (this.allure > 0.25)
         this.jouer("approche", true, clampRythme(this.allure / (1.012 * echelle)));
@@ -397,7 +475,8 @@ export class Vivant {
     const enCours = this.pile.at(-1)?.groupe.name;
     const a = fiche.allures.find(
       // A little hysteresis avoids flickering between two gaits.
-      (g) => this.allure < g.jusque * (g.clip === enCours ? 1.1 : 1),
+      (g) =>
+        this.allure < g.jusque * this.echelle * (g.clip === enCours ? 1.1 : 1),
     )!;
     this.jouer(a.clip, true, clampRythme(this.allure / (a.vitesse * echelle)), 0.22);
   }

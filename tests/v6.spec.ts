@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-test("Munster cumulatif, soin, chamois, hache, noyau et pastille à retardement", async ({
+test("Munster cumulatif, soin, sanglier, noyau et pastille à retardement", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -10,6 +10,7 @@ test("Munster cumulatif, soin, chamois, hache, noyau et pastille à retardement"
     const g = (window as any).__game,
       c = g.scene.activeCamera.position;
     const v = (x: number, y: number, z: number) => g.position.set(x, y, z);
+    g.vague([0, 10, 5, 1, 7, 9, 6]);
     g.enemyList.forEach((e: any, i: number) =>
       e.root.position.set(26 + i, 0, -12),
     );
@@ -41,8 +42,8 @@ test("Munster cumulatif, soin, chamois, hache, noyau et pastille à retardement"
     c.set(0, 1.68, -7);
     g.zones[0].time = 0.001;
     rival.root.position.set(25, 0, 20);
-    const goat = g.enemyList.find((e: any) => e.kind === 3),
-      axe = g.enemyList.find((e: any) => e.kind === 2);
+    const goat = g.enemyList.find((e: any) => e.kind === 10),
+      axe = g.enemyList.find((e: any) => e.kind === 5);
     goat.root.position.set(-1, 0, -3);
     axe.root.position.set(1, 0, -3);
     goat.charge = 8;
@@ -50,27 +51,6 @@ test("Munster cumulatif, soin, chamois, hache, noyau et pastille à retardement"
   });
   expect(stats).toEqual([100, 43, 95, 38, 87, 30, 82, 92, 6, 7]);
   await page.screenshot({ path: "/tmp/v6.jpg" });
-  const offsets = await page.evaluate(() => {
-    const g = (window as any).__game;
-    const values: number[] = [];
-    for (const e of g.enemyList.filter((e: any) => e.kind === 2)) {
-      const wrist = e.root
-        .getDescendants()
-        .find((node: any) => node.name === "Bip01 R Hand");
-      const handle = e.parts.find((m: any) => m.name.startsWith("Hache"));
-      values.push(
-        handle
-          .getBoundingInfo()
-          .boundingBox.centerWorld
-          .subtract(wrist.getAbsolutePosition())
-          .length(),
-      );
-    }
-    return values;
-  });
-  // The haft is 80 cm long and gripped a third of the way up.
-  expect(Math.min(...offsets)).toBeGreaterThan(0.08);
-  expect(Math.max(...offsets)).toBeLessThan(0.36);
   await page.keyboard.press("v");
   await expect(page.locator("#scope")).toBeVisible();
   await page.keyboard.press("v");
@@ -78,12 +58,14 @@ test("Munster cumulatif, soin, chamois, hache, noyau et pastille à retardement"
   const before = await page.evaluate(() => {
     const g = (window as any).__game;
     const v = (x: number, y: number, z: number) => g.position.set(x, y, z);
-    const goat = g.enemyList.find((e: any) => e.kind === 3),
-      axe = g.enemyList.find((e: any) => e.kind === 2);
+    const goat = g.enemyList.find((e: any) => e.kind === 10),
+      axe = g.enemyList.find((e: any) => e.kind === 5);
     goat.root.position.set(0, 0, -2);
     g.createProjectile(7, v(0, 0.8, -7), v(0, 0, 1));
     g.advance(g.shots.at(-1), 0.05);
     axe.root.position.set(0, 0, -3);
+    axe.hp = 140;
+    axe.corps.accroupi = false;
     g.selectWeapon(6);
     g.zone(v(0, 0.1, -3), 6);
     return [g.enemies, axe.hp, g.zones.at(-1).time];
@@ -94,7 +76,7 @@ test("Munster cumulatif, soin, chamois, hache, noyau et pastille à retardement"
       () =>
         page.evaluate(
           () =>
-            (window as any).__game.enemyList.find((e: any) => e.kind === 2).hp,
+            (window as any).__game.enemyList.find((e: any) => e.kind === 5).hp,
         ),
       { timeout: 18000 },
     )

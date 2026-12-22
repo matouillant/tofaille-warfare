@@ -9,6 +9,7 @@ class Quad(Rig):
                 n=[f'{s.sp}{side} {c}' for c in ch]; r=[s.rest[k].translation for k in n]
                 v=r[2]-r[3]; s.legs[('F' if fore else 'H')+side]=dict(n=n,home=r[3].copy(),L=math.hypot(v.y,v.z),a0=math.atan2(-v.y,v.z),dx=v.x,fore=fore,reach=r[0].z-r[3].z)
     def t(s,P,b,pitch=0,yaw=0,roll=0):
+        if s.sp+b not in s.names: return
         if pitch:s.turn(P,s.sp+b,(1,0,0),pitch)
         if yaw:s.turn(P,s.sp+b,(0,0,1),yaw)
         if roll:s.turn(P,s.sp+b,(0,1,0),roll)

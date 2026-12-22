@@ -59,7 +59,7 @@ export class GroundCover extends MaterialPluginBase {
     float edge = sin(loc.y*2.7+loc.x)*0.12 + (rockRGB.g-0.42)*2.1;
     float verge = smoothstep(0.65,2.4,abs(loc.x-(${line}))+edge);
     float broad = sin(loc.x*0.32+sin(loc.y*0.36)*2.0)*sin(0.21*loc.y+0.38*loc.x);
-    float crag = ${mountain ? "smoothstep(32.0,65.0,length(loc)+broad*7.0)" : mill ? "1.0-smoothstep(3.0,6.1,abs(loc.y-4.0)+edge)" : "0.0"};
+    float crag = ${mountain ? "smoothstep(48.0,84.0,length(loc)+broad*7.0)" : mill ? "1.0-smoothstep(3.0,6.1,abs(loc.y-4.0)+edge)" : "0.0"};
     vec3 field = sodRGB*sodRGB*vec3(0.78,1.03,0.63)*(0.94+broad*0.24);
     surfaceAlbedo = mix(mix(surfaceAlbedo,field,verge*0.91),rockRGB*rockRGB*vec3(0.62,0.68,0.71),crag);
     surfaceAlbedo = surfaceAlbedo*(0.91+0.28*broad+0.18*edge);
@@ -142,14 +142,14 @@ export function distantForest(scene: Scene, rng: Random, small: boolean) {
   const grove = batch(scene, "Forêt des ballons", m);
   for (let i = 0; i < (small ? 550 : 2300); i++) {
     const a = rng(0, Math.PI * 2),
-      r = rng(39, 169),
+      r = rng(56, 178),
       x = r * Math.cos(a),
       z = r * Math.sin(a);
     if (mill && Math.abs(z - 4) < 5) continue;
     const height = rng(11, 30) * (mountain ? Math.max(0.32, 1 - r / 245) : 1);
     const id = Math.floor(rng(0, 4)),
       lit = rng(0.65, 1.16);
-    if (mountain && r > 60 && Math.sin(x * 0.11) + Math.cos(z * 0.13) > 0.98)
+    if (mountain && r > 76 && Math.sin(x * 0.11) + Math.cos(z * 0.13) > 0.98)
       continue;
     const y = terrain(x, z) - height * 0.12;
     for (let j = 0; j < 2; j++)
@@ -177,9 +177,9 @@ export function meadowGrass(scene: Scene, rng: Random, small: boolean) {
     indices: number[] = [],
     colors: number[] = [],
     normals: number[] = [];
-  for (let i = 0; i < (small ? 3550 : 21500); i++) {
+  for (let i = 0; i < (small ? 5200 : 31000); i++) {
     const a = rng(-3.142, 3.142),
-      r = Math.sqrt(rng(0, 1)) * (i % 3 === 0 ? 12 : 34);
+      r = Math.sqrt(rng(0, 1)) * (i % 3 === 0 ? 14 : 50);
     const x = r * Math.cos(a),
       z = r * Math.sin(a) - 4;
     if (

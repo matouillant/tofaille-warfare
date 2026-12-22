@@ -17,7 +17,7 @@ for (const id of ["cretes", "scierie", "ferme"])
       const g = (window as any).__game;
       return [
         g.level.id,
-        g.scene.meshes.filter((m: any) => m.name === "Chapeau vosgien_primitive0").length,
+        g.population.length,
         g.supplies.every(
           (s: any) =>
             Math.abs(
@@ -28,19 +28,17 @@ for (const id of ["cretes", "scierie", "ferme"])
         g.walk(0, 4) - g.walk(4, 4),
       ];
     });
-    expect(result.slice(0, 3)).toEqual([id, 2, true]);
+    expect(result.slice(0, 3)).toEqual([id, id === "scierie" ? 6 : 7, true]);
     expect(
       await page.evaluate(() => {
         const g = (window as any).__game;
         return [
-          g.enemyList.filter((e: any) => e.kind === 2).length,
-          g.enemyList.filter((e: any) => e.kind === 3).length,
           ...[6, 7, 8].map(
             (w) => g.supplies.filter((s: any) => s.w === w).length,
           ),
         ];
       }),
-    ).toEqual([2, 1, 1, 1, 3]);
+    ).toEqual([1, 1, 3]);
     if (id === "cretes") expect(result[3]).toBeGreaterThan(15);
     if (id === "scierie") expect(result[4]).toBeGreaterThan(0.9);
     await page.waitForTimeout(500);
@@ -78,7 +76,7 @@ for (const id of ["cretes", "scierie", "ferme"])
       await page.evaluate(() => {
         const g = (window as any).__game;
         g.engine.setHardwareScalingLevel(1);
-        g.enemyList[0].root.position.set(-0.42, 0, -5.27);
+        g.convoquer(0, -0.42, -5.27);
       });
       await page.waitForTimeout(400);
       await page.screenshot({ path: "/tmp/hat4.jpg" });

@@ -11,11 +11,12 @@ test("Nouveaux départs, végétation et lard jeté à l’opposé du joueur", a
     const g = (window as any).__game;
     const homes = () => g.supplies.map((s: any) => s.home.clone());
     const old = homes(),
-      first = g.enemyList[0].root.position.clone();
+      first = g.file.map((a: any) => a.x);
     g.reset();
     const v = (x: number, y: number, z: number) => g.position.set(x, y, z);
-    const e = g.enemyList[0],
-      change = e.root.position.subtract(first).length();
+    const change = g.file.filter((a: any, i: number) => a.x !== first[i]).length;
+    g.vague([1, 0, 0]);
+    const e = g.enemyList[0];
     g.enemyList.forEach((e: any, i: number) =>
       e.root.position.set(24 + i, 0, -12),
     );

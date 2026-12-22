@@ -1,4 +1,36 @@
-import { Vivant, chargerVivants, doigts, especes, tenir, vivre } from "./vivants";
+import {
+  Vivant,
+  chargerVivants,
+  doigts,
+  tenir,
+  vivre,
+  type Espece,
+} from "./vivants";
+import {
+  composer,
+  effet,
+  fiches,
+  niveaux,
+  oublier,
+  patron,
+  population,
+  type Boite,
+  type Niveau,
+  type Partie,
+  type Patron,
+} from "./bestiaire";
+import { Champ, cartographier, direct, praticable } from "./navigation";
+import { Effets, type Matiere } from "./effets";
+import {
+  crier,
+  ecouter,
+  nappe,
+  prechauffer,
+  reveiller,
+  silence,
+  son,
+} from "./sons";
+import { inscrire, niveauChoisi, nombre, record, retenir } from "./records";
 import { GroundCover, meadowGrass, distantForest, contact } from "./biome";
 import {
   online,
@@ -20,9 +52,12 @@ import {
   floor as walk,
   clear,
   trail,
+  portes,
+  ponts,
+  bouts,
   bridge,
 } from "./maps";
-import { entry, body, floorHit, type Bounds } from "./contacts";
+import { entry, body, floorHit, type Bounds as Volume } from "./contacts";
 import "./style.css";
 import {
   HDRCubeTexture,
@@ -83,6 +118,10 @@ let engine: Engine | WebGPUEngine,
   sun: DirectionalLight,
   shadow: ShadowGenerator,
   pipeline: DefaultRenderingPipeline;
+type Bounds = Volume & { m?: Matiere };
+let effets: Effets;
+let niveau = niveauChoisi(),
+  points = 0;
 let physics = false,
   active = false,
   started = false,
@@ -236,7 +275,19 @@ type Enemy = {
   hp: number;
   attack: number;
   slow: number;
-  // Number of blows started, and the last one: 1 = strike, 2 = throw.
+  boss?: Patron;
+  pvMax: number;
+  cap: number; // heading of a rush or of the bike
+  passe: number; // seconds left before turning back
+  cri: number;
+  pousse: Vector3;
+  vol?: Vector3; // landing spot while airborne
+  alt: number;
+  bond?: { t: number; de: Vector3; a: Vector3 };
+  choc: number;
+  renfort: boolean;
+  pas: number;
+  // Number of blows started, and the last one: 1 = strike, 2 = throw, 3 = leap.
   coups: number;
   geste: number;
   arme: boolean;
@@ -272,32 +323,6 @@ type Zone = {
 };
 const zones: Zone[] = [];
 const mats: Record<string, StandardMaterial | PBRMaterial> = {};
-let audio: AudioContext | undefined;
-function sound(
-  freq: number,
-  dur = 0.1,
-  type: OscillatorType = "sine",
-  volume = 0.07,
-) {
-  try {
-    audio ??= new AudioContext();
-    if (audio.state === "suspended") void audio.resume();
-    const o = audio.createOscillator(),
-      g = audio.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, audio.currentTime);
-    o.frequency.exponentialRampToValueAtTime(
-      freq * 0.45,
-      audio.currentTime + dur,
-    );
-    g.gain.setValueAtTime(volume, audio.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur);
-    o.connect(g);
-    g.connect(audio.destination);
-    o.start();
-    o.stop(audio.currentTime + dur);
-  } catch {}
-}
 function material(name: string, hex: string) {
   if (mats[name]) return mats[name] as StandardMaterial;
   const m = new StandardMaterial(name, scene);
@@ -473,7 +498,7 @@ function landmarks() {
         shadow.addShadowCaster(rock);
       }
     }
-    for (let i = -6; i < 11; i++) {
+    for (let i = -9; i < 13; i++) {
       const z = i * 6 + 2,
         x = trail(z) + (i % 2 === 0 ? 2.45 : -2.45),
         y = terrain(x, z);
@@ -500,20 +525,20 @@ function landmarks() {
   water.material = glass;
   const foam = material("Écume", "#d2eef0");
   foam.alpha = 0.13;
-  const waves = Array.from({ length: 105 }, () => {
+  const waves = Array.from({ length: 128 }, () => {
     const f = box(
       "Reflet",
       rng(0.32, 1.9),
       0.012,
       rng(0.015, 0.065),
-      rng(-52, 52),
+      rng(-64, 64),
       -0.228,
       rng(0.95, 7.05),
       foam,
     );
     return f;
   });
-  for (const x of [0, -14]) {
+  for (const x of ponts) {
     for (let i = 0; i < 26; i++)
       beam(x, 0.02, 4 + (i - 12.5) * 0.41, 3.54, 0.2, 0.39, wood);
     for (const s of [-1, 1]) {
@@ -545,7 +570,10 @@ function landmarks() {
     [13, -4],
     [-6, 13],
     [19, 12],
-    [-22, 0],
+    [-22, -5],
+    [31, 13],
+    [16, 24],
+    [-24, 27],
   ])
     logs(x, z);
   const wheel = new TransformNode("Roue à aubes", scene);
@@ -588,7 +616,7 @@ function landmarks() {
     tex.uOffset -= dt * 0.15;
     for (const f of waves) {
       f.position.x += dt * 1.33;
-      if (f.position.x > 52) f.position.x = -52;
+      if (f.position.x > 64) f.position.x = -64;
     }
   });
 }
@@ -827,6 +855,55 @@ function farm() {
       if (i < 8) wall("Clôture", 1.4, 0.13, 0.11, xx + s * 0.7, 0.86, 6, wood);
     }
 }
+/** Barn, loggers' cabin or refuge: some rivals come out of its open door. */
+function batiment() {
+  const [x, z] = portes[0],
+    vers = x < 0 ? 1 : -1,
+    y = terrain(x, z),
+    w = 8.4,
+    d = 7.2,
+    h = 2.9;
+  const stone = mats.stone ?? textured("stone", "rustic_stone_wall", 2),
+    wood = mats.wood ?? textured("wood", "weathered_planks", 2),
+    roof = mats.roof ?? textured("roof", "roof_tiles_14", 2),
+    trim = material("poutre", "#4c3226"),
+    noir = material("Pénombre", "#0b0907");
+  const mur = (cx: number, cz: number, lx: number, lz: number) => {
+    const a = box("Soubassement", lx + 0.1, 1, lz + 0.1, cx, y + 0.35, cz, stone),
+      b = box("Mur en planches", lx, h - 0.7, lz, cx, y + 0.8 + (h - 0.7) / 2, cz, wood);
+    for (const m of [a, b]) shadow.addShadowCaster(m);
+    obstacle(cx, cz, lx / 2, lz / 2);
+  };
+  mur(x, z - d / 2, w, 0.3);
+  mur(x, z + d / 2, w, 0.3);
+  mur(x - (vers * w) / 2, z, 0.3, d);
+  const face = x + (vers * w) / 2;
+  for (const s of [-1, 1]) mur(face, z + s * (d / 4 + 0.62), 0.3, d / 2 - 1.24);
+  box("Linteau", 0.36, 0.5, 2.7, face, y + h - 0.12, z, trim);
+  box("Plancher", w - 0.2, 0.08, d - 0.2, x, y + 0.02, z, wood).receiveShadows = true;
+  box("Fond", 0.05, h, d - 0.4, x - vers * (w / 2 - 0.25), y + h / 2, z, noir);
+  const pente = 0.52,
+    rampant = d / 2 / Math.cos(pente) + 0.75;
+  for (const s of [-1, 1]) {
+    const r = box("Toit", w + 1.3, 0.18, rampant, x, 0, 0, roof);
+    r.rotation.x = s * pente;
+    r.position.y = y + h + 0.05 + Math.tan(pente) * (d / 4) - 0.02;
+    r.position.z = z + s * (d / 4 + 0.16);
+    shadow.addShadowCaster(r);
+  }
+  // Gable boards follow the pitch of the roof.
+  for (const s of [-1, 1])
+    for (let i = -9; i <= 9; i++) {
+      const cz = i * (d / 19),
+        haut = Math.max(0.05, (d / 2 - Math.abs(cz)) * Math.tan(pente));
+      box("Pignon", 0.14, haut, d / 19 + 0.01, x + s * (w / 2), y + h + haut / 2, z + cz, wood);
+    }
+  box("Faîtage", w + 1.4, 0.16, 0.26, x, y + h + 0.16 + Math.tan(pente) * (d / 2), z, trim);
+  // One leaf of the door stands open.
+  const battant = box("Battant", 0.08, h - 0.55, 1.2, face + vers * 0.62, y + (h - 0.4) / 2, z - 1.45, wood);
+  battant.rotation.y = vers * 1.02;
+  shadow.addShadowCaster(battant);
+}
 // Merge small static details by material to avoid a draw per nail or board.
 function architecture() {
   const start = scene.meshes.length,
@@ -963,7 +1040,7 @@ function architecture() {
     for (let j = 0; j < 35; j++)
       beam(-5.17 + 0.304 * j, 1.45, 14.67, 0.297, 2.94, 0.11, 0, oak);
   } else if (mill) {
-    for (const x of [-14, 0]) {
+    for (const x of ponts) {
       for (let i = 0; i < 26; i++) {
         const z = 4 + (i - 12.5) * 0.41;
         for (const side of [-1, 1])
@@ -1041,7 +1118,7 @@ function architecture() {
       size = rand(0.046, 0.22);
     if (mill) {
       z = 4 + (i % 2 ? 1 : -1) * rand(2.35, 4.29);
-      if (Math.abs(x) < 2.06 || Math.abs(x + 14) < 2.05) continue;
+      if (ponts.some((q) => Math.abs(x - q) < 2.06)) continue;
       size = rand(0.13, 0.74);
     } else if (mountain) {
       z = rand(-30, 43);
@@ -1183,9 +1260,10 @@ function addForestBackdrop() {
     mesh.material = leaves;
     mesh.isVisible = false;
     const layout = seeded(833 + variant * 1547);
-    for (let i = 0; i < 53; i++) {
+    const fourre = mobile || software ? 44 : 66;
+    for (let i = 0; i < fourre + 14; i++) {
       const a = layout(0, 6.283),
-        r = i < 40 ? layout(21, 70) : layout(54, 225),
+        r = i < fourre ? layout(31, 92) : layout(74, 230),
         x = Math.sin(a) * r,
         z = Math.cos(a) * r;
       if (
@@ -1204,9 +1282,10 @@ function addForestBackdrop() {
         t.rotation.y = rot;
         t.isVisible = true;
         t.freezeWorldMatrix();
-        if (r < 32) shadow.addShadowCaster(t);
+        if (r < 44) shadow.addShadowCaster(t);
       }
       obstacle(x, z, 0.015 * h);
+      if (r > 34 && r < 74 && x * x + z * z > 1100) troncs.push([x, z]);
     }
   }
   meadowGrass(scene, rng, software || mobile);
@@ -1253,9 +1332,9 @@ async function details() {
     src.isVisible = false;
     src.receiveShadows = true;
     const radius = src.getBoundingInfo().boundingSphere.radius || 1;
-    for (let i = 0; i < (software ? 24 : mobile ? 100 : 370); i++) {
-      const x = rng(-32, 32),
-        z = rng(-32, 32);
+    for (let i = 0; i < (software ? 24 : mobile ? 130 : 620); i++) {
+      const x = rng(-46, 46),
+        z = rng(-46, 46);
       if (
         clear(x, z) ||
         Math.abs(x) < 3 ||
@@ -1351,12 +1430,12 @@ async function forest() {
       -Infinity,
     );
     const ht = max - min || 1;
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < 92; i++) {
       let x = rng(-220, 220),
         z = rng(-220, 220);
       if (i < 105) {
         const a = rng(0, 6.283),
-          r = rng(20, 66);
+          r = rng(27, 88);
         x = Math.sin(a) * r;
         z = Math.cos(a) * r;
       }
@@ -1375,7 +1454,7 @@ async function forest() {
         inst.position.set(x, y, z);
         inst.scaling.setAll(s);
         inst.rotation.y = rot;
-        if (Math.hypot(x, z) < 35) shadow.addShadowCaster(inst);
+        if (Math.hypot(x, z) < 44) shadow.addShadowCaster(inst);
       }
       if (Math.hypot(x, z) < 90) obstacle(x, z, 0.35);
     }
@@ -1393,9 +1472,9 @@ async function forest() {
   const rocks = rock.filter(
     (m) => m instanceof Mesh && m.getTotalVertices() > 0,
   ) as Mesh[];
-  for (let i = 0; i < 48; i++) {
-    const x = rng(-72, 72),
-      z = rng(-72, 72);
+  for (let i = 0; i < 64; i++) {
+    const x = rng(-84, 84),
+      z = rng(-84, 84);
     if (clear(x, z) || Math.hypot(x, z) < 17) continue;
     const s = rng(0.5, 1.8);
     if (rocks.length) {
@@ -1466,8 +1545,15 @@ function gesture(dt: number, bob: number) {
     lancers++;
     if (guest) send({ t: "shoot", ...pose(), dir: forward.asArray(), w });
     else createProjectile(w, from, forward);
-    if (w === 7) sound(79, 0.23, "sawtooth", 0.13);
-    sound(w === 4 ? 470 : 180, 0.12, "triangle", 0.07);
+    if (w === 7) {
+      son("tir");
+      son("verrou", { delai: 0.42, volume: 0.8 });
+      effets.coup(
+        from.add(forward.scale(1.15)).addInPlaceFromFloats(0, -0.13, 0),
+        forward,
+      );
+      effets.secousse = Math.max(effets.secousse, 0.34);
+    } else son(["lancer1", "lancer2"], { volume: w === 4 ? 0.35 : 0.7 });
   }
   food.setEnabled(progress < 0.33 || progress > 0.84);
   const taille = portions[weapon];
@@ -1542,7 +1628,7 @@ function scope(on: boolean) {
   cam.fov = zoomed ? 2 * Math.atan(Math.tan(0.52) / 4) : 1.04;
   $("scope").hidden = !zoomed;
   $("zoom").hidden = weapon !== 7;
-  $("zoom").textContent = zoomed ? "×1" : "×4";
+  $("zoomTexte").textContent = zoomed ? "×1" : "×4";
   held.setEnabled(!zoomed);
 }
 function updateInventory() {
@@ -1559,12 +1645,21 @@ function updateInventory() {
       (i + 1) +
       "</i><u>" +
       (!ammo[i] ? "◇" : isFinite(ammo[i]) ? ammo[i] : "∞") +
-      "</u><span>" +
-      v.icon +
-      "</span><b>" +
+      '</u><span class="vivre" style="background-image:url(' +
+      assets +
+      "vivres/" +
+      i +
+      ".webp)\"></span><b>" +
       v.short +
       "</b>";
-    b.onclick = () => selectWeapon(i);
+    b.type = "button";
+    b.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      selectWeapon(i);
+    });
+    b.onclick = (e) => {
+      if (!e.detail) selectWeapon(i);
+    };
     el.appendChild(b);
   });
   $("weaponName").textContent = data[weapon].name;
@@ -1587,44 +1682,63 @@ function selectWeapon(i: number) {
   heldObject(weapon);
   scope(false);
   updateInventory();
-  sound(230, 0.06, "triangle", 0.025);
+  son("declic", { volume: 0.5 });
 }
-// Seconds between the start of a blow and its impact, for each kind of rival.
-const elan = [0.52, 0.52, 0.71, 0.5];
-function acteur(kind: number, root: TransformNode): Enemy {
-  const corps = new Vivant(especes[kind], root, scene);
+function acteur(kind: number, root: TransformNode, boss?: Patron): Enemy {
+  const f = fiches[kind];
+  const corps = new Vivant(f.espece, root, scene, boss?.echelle);
   for (const m of corps.meshes) shadow.addShadowCaster(m);
+  const hp = Math.round(
+    (f.pv + f.gain * wave) * niveau.pv * (boss?.pv ?? 1),
+  );
   return {
     root,
     corps,
     parts: corps.meshes,
-    hp:
-      kind === 3
-        ? 44 + wave * 6
-        : kind === 2
-          ? 128 + wave * 12
-          : kind
-            ? 86 + wave * 8
-            : 62 + wave * 5,
+    hp,
+    pvMax: hp,
+    boss,
     exposure: 0,
-    charge: 0,
-    attack: kind === 3 ? 1 : rng(0.7, 2),
+    charge: rng(0, 1.5),
+    attack: rng(0.7, 2),
     slow: 0,
     coups: 0,
     geste: 0,
     arme: false,
+    cap: 0,
+    passe: 0,
+    cri: rng(0.3, 7),
+    pousse: V(),
+    alt: 0,
+    choc: 4,
+    renfort: false,
+    pas: 0,
     kind,
   };
 }
+const voixDe = (e: Enemy) =>
+  e.boss && e.kind === 2 ? "patron" : fiches[e.kind].espece;
+const grave = (e: Enemy) => (e.boss ? (e.kind === 2 ? 1 : 0.8) : 1);
 function frapper(e: Enemy, geste: number) {
   e.coups++;
   e.geste = geste;
-  e.corps.agir(geste === 2 ? "lancer" : "attaque");
+  e.corps.agir(
+    geste === 2 ? "lancer" : geste === 3 ? "bond" : "attaque",
+    geste === 3 ? 1.25 : 1,
+  );
+  const p = e.root.position;
+  if (e.kind === 2) son("hache", { p, delai: 0.42, volume: 0.9 });
+  else if (geste === 2) son("lancer2", { p, delai: 0.4 });
+  if (Math.random() < 0.45) crier(voixDe(e), "attaque", p, 1, grave(e));
 }
 // The fallen stay on the ground for a while, then sink out of sight.
 const chutes: { e: Enemy; t: number }[] = [];
 function abattre(e: Enemy) {
+  const p = e.root.position;
+  if (e.alt > 0.2 || p.y > walk(p.x, p.z) + 0.2) e.alt = 0.01;
   e.corps.tomber(walk);
+  crier(voixDe(e), "fin", p, 1, grave(e));
+  son(["corps1", "corps2"], { p, delai: 0.62, volume: 0.8 });
   chutes.push({ e, t: 6.5 });
   if (chutes.length > (software ? 3 : mobile ? 6 : 14)) enterrer(chutes.shift()!);
 }
@@ -1638,6 +1752,13 @@ function animerVivants(dt: number) {
   for (const c of [...chutes]) {
     c.t -= dt;
     c.e.corps.animer(dt);
+    // What is shot in flight drops to the ground.
+    const q = c.e.root.position,
+      sol = walk(q.x, q.z);
+    if (c.t >= 1.2 && q.y > sol) {
+      c.e.alt += dt * 9.8;
+      q.y = Math.max(sol, q.y - c.e.alt * dt);
+    }
     if (c.t < 1.2) c.e.root.position.y -= dt * 0.36;
     if (c.t <= 0) {
       chutes.splice(chutes.indexOf(c), 1);
@@ -1645,33 +1766,129 @@ function animerVivants(dt: number) {
     }
   }
 }
-function spawnEnemy(forced?: number) {
-  let x = 0,
-    z = 0;
-  for (let i = 0; i < 40; i++) {
-    const theta = rng(0, Math.PI * 2),
-      dist = rng(14, 32);
-    x = cam.position.x + Math.sin(theta + yaw) * dist;
-    z = cam.position.z + Math.cos(theta + yaw) * dist;
-    if (
-      !blocked(x, z, 0.6) &&
-      Math.max(Math.abs(x), Math.abs(z)) < 246 &&
-      !enemies.some(
-        (e) => Math.hypot(e.root.position.x - x, e.root.position.z - z) < 3,
-      ) &&
-      !supplies.some((s) => Math.hypot(s.home.x - x, s.home.z - z) < 2.4)
-    )
-      break;
+// ---- Arrivals --------------------------------------------------------------
+// Nobody appears out of thin air: rivals walk out of the forest, up the trail,
+// through a barn door, or glide down from the treetops, in small parties.
+type Arrivee = { kind: number; t: number; x: number; z: number; ciel?: boolean; boss?: Patron };
+const file: Arrivee[] = [];
+const troncs: [number, number][] = [];
+const loinDe = (x: number, z: number) =>
+  Math.min(
+    Math.hypot(x - cam.position.x, z - cam.position.z),
+    online && otherHP ? Math.hypot(x - remote.x, z - remote.z) : Infinity,
+  );
+let caches: [number, number][] = [];
+function lisiere(): [number, number] {
+  // Behind a trunk, on the side away from the player.
+  caches = caches.length ? caches : [...troncs];
+  let mieux: [number, number] = [0, -58],
+    note = -Infinity;
+  for (let i = 0; i < 26 && caches.length; i++) {
+    const [tx, tz] = caches[Math.floor(Math.random() * caches.length)];
+    const a = Math.atan2(tx - cam.position.x, tz - cam.position.z);
+    const x = tx + Math.sin(a) * 1.5,
+      z = tz + Math.cos(a) * 1.5,
+      d = loinDe(x, z),
+      chemin = champs[0].distance(x, z);
+    if (blocked(x, z, 0.5) || !praticable(x, z) || !Number.isFinite(chemin))
+      continue;
+    const n = -Math.abs(d - 40) - (d < 26 ? 200 : 0) - chemin * 0.12 + rng(0, 14);
+    if (n > note) {
+      note = n;
+      mieux = [x, z];
+    }
   }
-  const root = new TransformNode("Brigade", scene);
-  root.position.set(x, walk(x, z), z);
-  const kind =
-    forced ??
-    (enemies.length === 23 ? total - reserve - 1 : enemies.length) % 4;
-  shade(root, kind === 3 ? 1.35 : 0.95, kind === 3 ? 1.03 : 0.85);
-  root.name = ["Marcaire", "Lanceur", "Bûcheron", "Chamois"][kind];
-  enemies.push(acteur(kind, root));
+  return mieux;
 }
+function entree(kind: number): Omit<Arrivee, "kind" | "t"> {
+  const par = fiches[kind].par[Math.floor(Math.random() * fiches[kind].par.length)];
+  if (par === "ciel") {
+    const a = rng(0, Math.PI * 2),
+      r = rng(38, 48);
+    return { x: Math.sin(a) * r, z: Math.cos(a) * r, ciel: true };
+  }
+  const choix = (par === "porte" ? portes : par === "sentier" ? bouts : []).filter(
+    ([x, z]) => loinDe(x, z) > 17,
+  );
+  if (choix.length) {
+    const [x, z] = choix[Math.floor(Math.random() * choix.length)];
+    return { x, z };
+  }
+  const [x, z] = lisiere();
+  return { x, z };
+}
+function installer(a: Arrivee) {
+  let { x, z } = a;
+  for (let i = 0; i < 40; i++) {
+    const u = a.x + rng(-1, 1) * Math.min(6, i * 0.35),
+      v = a.z + rng(-1, 1) * Math.min(6, i * 0.35);
+    if (
+      !blocked(u, v, 0.45) &&
+      !enemies.some((e) => Math.hypot(e.root.position.x - u, e.root.position.z - v) < 1.1)
+    ) {
+      x = u;
+      z = v;
+      break;
+    }
+  }
+  const f = fiches[a.kind],
+    k = a.boss?.echelle ?? 1;
+  const root = new TransformNode(f.nom, scene);
+  root.position.set(x, walk(x, z), z);
+  root.rotation.y = Math.atan2(-x, -7 - z);
+  shade(root, f.ombre[0] * k, f.ombre[1] * k);
+  const e = acteur(a.kind, root, a.boss);
+  e.cap = root.rotation.y;
+  if (a.ciel) {
+    e.alt = rng(9, 12);
+    e.corps.enVol = true;
+    const t = rng(0, 6.28);
+    e.vol = V(cam.position.x + Math.sin(t) * 8, 0, cam.position.z + Math.cos(t) * 8);
+    root.position.y += e.alt;
+    son("tetras_vol", { p: root.position, repos: 0.6 });
+  } else if (f.par.includes("lisiere") && Math.hypot(x, z) > 30)
+    effets.feuillage(root.position);
+  if (a.boss) {
+    son("boss");
+    effets.secousse = 0.5;
+    notify("☠ " + a.boss.nom + " ENTRE EN SCÈNE");
+    crier(voixDe(e), "repos", root.position, 1.3, grave(e));
+  }
+  enemies.push(e);
+  return e;
+}
+const affluence = software ? 14 : mobile ? 15 : 24;
+function arriver(dt: number) {
+  for (const a of file) a.t -= dt;
+  while (file.length && file[0].t <= 0 && enemies.length < affluence) {
+    const a = file.shift()!;
+    if (portes.some(([x, z]) => x === a.x && z === a.z))
+      son("porte", { p: V(a.x, 1, a.z), volume: 0.7, repos: 5 });
+    installer(a);
+  }
+  reserve = file.length;
+}
+function convier(distribution: number[], premier = 0.4) {
+  // The same species travel together; parties are spaced out.
+  let t = premier;
+  const restants = [...distribution].sort((a, b) => a - b);
+  const groupes: number[][] = [];
+  while (restants.length) {
+    const k = restants[0],
+      n = Math.min(1 + Math.floor(Math.random() * 3), restants.filter((q) => q === k).length);
+    groupes.push(restants.splice(0, n));
+  }
+  groupes.sort(() => Math.random() - 0.5);
+  for (const g of groupes) {
+    const lieu = entree(g[0]);
+    for (const kind of g) {
+      file.push({ kind, t, ...lieu });
+      t += rng(0.35, 0.9);
+    }
+    t += rng(0.8, 2.6) * (g.length > 1 ? 1 : 0.6);
+  }
+}
+const champs = [new Champ(), new Champ()];
 function retire(e: Enemy) {
   e.corps.dispose();
   e.root.dispose();
@@ -1680,37 +1897,83 @@ function notify(text: string) {
   $("toast").textContent = text;
   toastTime = 2.7;
 }
+let distribution: number[] = [];
 function newWave() {
   wave++;
-  total = 5 + wave * 2;
-  reserve = Math.max(0, total - 24);
-  for (let i = 0; i < total - reserve; i++) spawnEnemy();
+  const effectif = Math.max(3, Math.round((5 + wave * 2) * niveau.nombre));
+  const chef = patron(wave, niveau);
+  champs[0].tout(cam.position.x, cam.position.z);
+  if (online) champs[1].tout(remote.x, remote.z);
+  caches = [];
+  distribution = composer(wave, chef ? Math.ceil(effectif * 0.6) : effectif);
+  convier(distribution);
+  if (chef) file.push({ kind: chef.kind, t: file.at(-1)!.t * 0.45 + 2, boss: chef, ...entree(chef.kind), ciel: false });
+  file.sort((a, b) => a.t - b.t);
+  total = file.length;
+  reserve = file.length;
   if (wave > 1) {
     if (hp) hp = Math.min(100, hp + 20);
     if (online && otherHP) otherHP = Math.min(100, otherHP + 20);
     updateInventory();
   }
-  notify("VAGUE " + String(wave).padStart(2, "0") + " — À TABLE !");
-  sound(250, 0.3, "triangle");
+  if (wave > 1) gagner(100 * (wave - 1), "Vague repoussée");
+  const noms = [...new Set(distribution)].map((k) => fiches[k].nom.toLowerCase());
+  notify(
+    "VAGUE " +
+      String(wave).padStart(2, "0") +
+      (chef ? " — UN BOSS APPROCHE" : " — " + noms.join(", ")),
+  );
+  son("vague", { volume: 0.55 });
   nextWave = 0;
 }
-function damageEnemy(e: Enemy, amount: number) {
+/** Points go to the team, whoever fires. */
+function gagner(n: number, motif: string, fort = false) {
+  n = Math.round(n * niveau.points);
+  points += n;
+  annoncer(n, motif, fort);
+  if (online && !guest) send({ t: "gain", n, motif, fort });
+}
+function annoncer(n: number, motif: string, fort: boolean) {
+  const el = document.createElement("div");
+  el.textContent = "+" + nombre(n) + " · " + motif;
+  if (fort) el.className = "fort";
+  $("gains").append(el);
+  while ($("gains").childElementCount > 4) $("gains").firstElementChild!.remove();
+  setTimeout(() => el.remove(), 1900);
+}
+function damageEnemy(e: Enemy, base: number, partie: Partie = "corps") {
   if (e.hp <= 0) return;
+  const amount = Math.round(
+    base * (partie === "tete" && e.boss ? 1.7 : effet[partie]),
+  );
+  points += Math.round(Math.min(amount, e.hp) * niveau.points);
   e.hp -= amount;
-  feedback(e.root, e.hp, amount);
-  e.corps.toucher(amount, Math.random() < 0.5 ? -1 : 1);
+  const p = e.root.position;
+  feedback(e.root, e.hp, amount, false, partie, e.pvMax);
+  e.corps.toucher(e.boss ? amount * 0.4 : amount, Math.random() < 0.5 ? -1 : 1);
+  if (e.boss && !e.renfort && e.hp > 0 && e.hp < e.pvMax / 2) {
+    e.renfort = true;
+    convier(distribution.slice(0, 3), 0.8);
+    file.sort((a, b) => a.t - b.t);
+    reserve = file.length;
+    notify(e.boss.nom + " appelle du renfort !");
+    crier(voixDe(e), "attaque", p, 1.3, grave(e));
+  }
   if (e.hp <= 0) {
     kills++;
+    const f = fiches[e.kind];
+    gagner(
+      (e.boss ? 1500 : f.points) * (partie === "tete" ? 1.5 : 1),
+      e.boss ? e.boss.nom : f.nom + (partie === "tete" ? " · en pleine tête" : ""),
+      partie === "tete" || !!e.boss,
+    );
     abattre(e);
     enemies.splice(enemies.indexOf(e), 1);
-    if (reserve > 0) {
-      reserve--;
-      spawnEnemy();
-    } else if (enemies.length === 0) {
+    if (!enemies.length && !file.length) {
       nextWave = 5;
       notify("Vague repoussée ! Prochaine vague dans 5 s.");
     }
-  }
+  } else if (Math.random() < 0.6) crier(voixDe(e), "mal", p, 1, grave(e));
 }
 function createProjectile(
   w: number,
@@ -1820,11 +2083,15 @@ function poison(dt: number) {
     if (d) damageEnemy(e, d);
   }
 }
+function boum(p: Vector3, r: number) {
+  const d = Vector3.Distance(p, cam.position);
+  effets.explosion(p, r, d);
+  son(["explosion1", "explosion2"], { p, volume: 1.5, portee: 200 });
+}
 function detonate(z: Zone) {
   const center = z.pos.add(V(0, 0.52, 0));
   if (guest) {
-    splash(center, true, true);
-    sound(56, 0.43, "sawtooth", 0.15);
+    boum(center, z.radius);
     return;
   }
   remoteFire = !!z.byGuest;
@@ -1834,8 +2101,15 @@ function detonate(z: Zone) {
     if (
       Vector3.Distance(center, p) <= z.radius &&
       wallHit(center, p) === Infinity
-    )
+    ) {
+      // The blast throws back whoever it does not kill.
+      const d = p.subtract(center);
+      d.y = 0;
+      e.pousse.addInPlace(
+        d.normalize().scale((e.boss ? 3 : 9) * (1 - d.length() / (z.radius * 2))),
+      );
       damageEnemy(e, data[6].damage);
+    }
   }
   for (const s of supplies)
     if (
@@ -1844,11 +2118,12 @@ function detonate(z: Zone) {
       wallHit(center, s.root.position.add(V(0, 0.4, 0))) === Infinity
     )
       hurtPig(s, 135);
-  splash(center, true, true);
-  sound(56, 0.43, "sawtooth", 0.15);
+  boum(center, z.radius);
   notify("Ça sent le sapin !");
 }
 function zone(p: Vector3, w: number, byGuest = false) {
+  if (w !== 6)
+    son(w === 1 ? "marmite" : w === 3 ? "munster" : "ecrase1", { p, volume: 1.1 });
   if (online && !guest) send({ t: "zone", p: p.asArray(), w });
   const root = new TransformNode("Effet culinaire", scene);
   root.position.copyFrom(p);
@@ -1875,7 +2150,7 @@ function zone(p: Vector3, w: number, byGuest = false) {
   }
   mesh.material = m;
   const zmat = m.clone("zone mat");
-  zmat.alpha = w === 1 ? 0.45 : 0.17;
+  zmat.alpha = w === 1 ? 0.3 : w === 6 ? 0.17 : 0.05;
   mesh.material = zmat;
   if (w === 6) {
     zmat.emissiveColor = Color3.FromHexString("#73fbae");
@@ -1893,37 +2168,14 @@ function zone(p: Vector3, w: number, byGuest = false) {
       kind: w,
       pos: root.position.clone(),
     });
-    sound(810, 0.12);
+    for (let i = 0; i < 6; i++)
+      son("declic", { p: root.position, delai: i * (0.24 - i * 0.017), volume: 1.4, repos: 0 });
     return;
   }
-  for (let i = 0; i < 14; i++) {
-    const r = ball(
-      "Particule",
-      rng(0.35, 1.4),
-      V(
-        rng(-1, 1) * data[w].radius * 0.65,
-        rng(0.1, w === 1 ? 0.2 : 2.5),
-        rng(-1, 1) * data[w].radius * 0.65,
-      ),
-      V(1.4, 0.7, 1.4),
-      zmat,
-      root,
-    );
-    r.isPickable = false;
-  }
   if (w === 5) {
-    for (let i = 0; i < 5; i++)
-      box(
-        "Appât",
-        0.55,
-        0.058,
-        0.31,
-        0,
-        0.1 + i * 0.054,
-        0,
-        i % 2 ? material("gras", "#ffe2bd") : darkMeat(),
-        root,
-      );
+    const appat = vivre(5, root);
+    appat.position.y = 0.1;
+    appat.scaling.setAll(1.3);
     notify("À table ! Le lard attire les rivaux pendant 8 s");
   }
   zones.push({
@@ -1951,18 +2203,34 @@ function zone(p: Vector3, w: number, byGuest = false) {
       wallHit(p, pig.root.position.add(V(0, 0.5, 0))) === Infinity
     )
       hurtPig(pig, data[w].damage);
-  sound(75, 0.3, "triangle", 0.13);
 }
 function removeProjectile(p: Projectile) {
   p.agg?.dispose();
   p.mesh.dispose();
   projectiles.splice(projectiles.indexOf(p), 1);
 }
+function bilan() {
+  const ancien = record()?.points ?? 0,
+    neuf = inscrire(points, wave, niveau.id);
+  afficherRecords();
+  if (neuf) son("record", { volume: 0.7 });
+  return (
+    "Score : " +
+    nombre(points) +
+    " points (" +
+    niveau.nom.toLowerCase() +
+    "). " +
+    (neuf
+      ? "Nouveau record sur cette carte" + (ancien ? ", l’ancien était de " + nombre(ancien) : "") + " !"
+      : "Record de la carte : " + nombre(ancien) + ".")
+  );
+}
 function damagePlayer(n: number) {
   if (gameover) return;
   hp = Math.max(0, hp - n);
   damageTime = 0.24;
-  sound(60, 0.12, "sine", 0.09);
+  son(["corps1", "corps2"], { volume: 0.9 });
+  effets.secousse = Math.max(effets.secousse, 0.22);
   if (hp <= 0) {
     gameover = true;
     scope(false);
@@ -1970,11 +2238,12 @@ function damagePlayer(n: number) {
     document.exitPointerLock?.();
     showOverlay(
       "TERMINÉ",
-      "Tu as repoussé " +
+      bilan() +
+        " Tu as repoussé " +
         Math.max(0, wave - 1) +
         " vagues et renvoyé " +
         kills +
-        " rivaux en cuisine.",
+        " rivaux.",
       "REJOUER",
     );
   }
@@ -2148,12 +2417,12 @@ async function vegetation() {
   );
   bilberry = berryPlant();
   for (const [list, n] of [
-    [grass, software ? 180 : mobile ? 420 : 1400],
-    [bush, software ? 16 : mobile ? 42 : 115],
+    [grass, software ? 180 : mobile ? 520 : 2300],
+    [bush, software ? 16 : mobile ? 50 : 165],
   ] as const) {
     for (let i = 0; i < n; i++) {
       const a = rng(0, Math.PI * 2),
-        r = rng(4, list === grass ? 33 : 51),
+        r = rng(4, list === grass ? 46 : 62),
         x = r * Math.sin(a),
         z = r * Math.cos(a) - 3;
       if (
@@ -2161,6 +2430,7 @@ async function vegetation() {
         Math.abs(x - trail(z)) < 1.6 ||
         (mill && Math.abs(z - 4) < 4.4) ||
         (meadow && Math.abs(x) < 6 && z > 6 && z < 16) ||
+        portes.some(([u, v]) => Math.hypot(x - u, z - v) < 5.2) ||
         level.loot.some(([, u, v]) => Math.hypot(x - u, z - v) < 1)
       )
         continue;
@@ -2470,24 +2740,6 @@ function resetSupplies() {
     model(s);
   }
 }
-function goatHit(a: Vector3, b: Vector3, e: Enemy, r: number) {
-  const local = (v: Vector3) =>
-    Vector3.TransformCoordinates(
-      v.subtract(e.root.position),
-      Matrix.RotationY(-e.root.rotation.y),
-    );
-  const start = local(a),
-    end = local(b);
-  return Math.min(
-    entry(start, end, { min: V(-0.22, 0.04, -0.6), max: V(0.22, 0.98, 0.45) }, r),
-    entry(
-      start,
-      end,
-      { min: V(-0.15, 0.75, 0.34), max: V(0.15, 1.5, 0.98) },
-      r,
-    ),
-  );
-}
 function pigHit(a: Vector3, b: Vector3, p: Supply, r: number) {
   const o = p.root.position;
   const rot = Matrix.RotationY(-p.root.rotation.y);
@@ -2502,6 +2754,7 @@ function hurtPig(s: Supply, n: number) {
   s.hp = Math.max(0, s.hp - n);
   feedback(s.root, s.hp, n, true);
   s.corps?.toucher(n);
+  crier("porc", s.hp ? "mal" : "fin", s.root.position);
   s.peur = elapsed + 3.2;
   if (!s.hp) {
     model(s);
@@ -2543,6 +2796,7 @@ function gather() {
       root.rotation.y = Math.atan2(dx, dz);
       root.position.y = walk(root.position.x, root.position.z);
     }
+    if (s.hp && Math.random() < 0.0022) crier("porc", "repos", root.position, 0.7);
     const p = root.position,
       dist = Math.hypot(pos.x - p.x, pos.z - p.z);
     if (
@@ -2557,7 +2811,7 @@ function gather() {
         const heal = Math.min(35, 100 - hp);
         hp += heal;
         notify("Tarte aux brimbelles · +" + heal + " PV");
-        sound(880, 0.3);
+        son("tarte");
         root.setEnabled(false);
         s.ready = elapsed + 30;
         continue;
@@ -2574,7 +2828,7 @@ function gather() {
           " · " +
           specs[w],
       );
-      sound(690, 0.28);
+      son("ramasse");
       if (tracked === w)
         tracked = [4, 5, 1, 2, 3, 6, 7].find((i) => !ammo[i]) ?? 0;
       continue;
@@ -2700,7 +2954,7 @@ const solids: Bounds[] = [];
 function environment() {
   for (const mesh of scene.meshes) {
     if (
-      !/^(Décor|Rondin|Cairn|Grès arrière|Mur latéral|Façade|Linteau|Table en bois|Pied table|Piquet|Clôture|Cheminée|Bûches|Poutre|Traverse|Bardage|Enseigne|Rocher|Sapin tronc)$/.test(
+      !/^(Décor|Rondin|Cairn|Grès arrière|Mur latéral|Façade|Linteau|Table en bois|Pied table|Piquet|Clôture|Cheminée|Bûches|Poutre|Traverse|Bardage|Enseigne|Rocher|Sapin tronc|Soubassement|Mur en planches)$/.test(
         mesh.name,
       ) &&
       !(mesh.name === "Sapin" && mesh.material?.name === "pine bark")
@@ -2711,6 +2965,11 @@ function environment() {
     solids.push({
       min: box.minimumWorld.clone(),
       max: box.maximumWorld.clone(),
+      m: /^(Grès|Mur|Façade|Linteau|Cheminée|Cairn|Rocher|Soubassement)/.test(
+        mesh.name,
+      )
+        ? "pierre"
+        : "bois",
     });
   }
   if (!meadow) return;
@@ -2763,29 +3022,45 @@ const labels = new Map<
   TransformNode,
   { el: HTMLElement; until: number; max: number }
 >();
-function feedback(root: TransformNode, life: number, n: number, pig = false) {
+function feedback(
+  root: TransformNode,
+  life: number,
+  n: number,
+  pig = false,
+  partie: Partie = "corps",
+  max = life + n,
+) {
   if (online && remoteFire) {
-    send({ t: "hit", life, n });
+    send({ t: "hit", life, n, z: partie });
     return;
   }
   const dead = life <= 0;
   hitTime = 0.32;
-  const color = dead ? "#ffbf57" : "#edffc3";
+  const tete = partie === "tete";
+  const color = dead ? "#ffbf57" : tete ? "#ff9d5c" : "#edffc3";
+  $("hitmarker").classList.toggle("tete", tete);
   $("hitmarker").style.color = color;
   $("result").textContent = dead
     ? pig
       ? "LARD À RAMASSER"
-      : "ÉLIMINÉ"
-    : "−" + n + " PV  ·  " + life + " PV restants";
+      : tete
+        ? "EN PLEINE TÊTE !"
+        : "ÉLIMINÉ"
+    : (tete ? "TÊTE ! " : partie === "membres" ? "Jambe · " : "") +
+      "−" +
+      n +
+      " PV  ·  " +
+      life +
+      " PV restants";
   $("result").style.color = color;
   resultUntil = elapsed + 0.9;
-  sound(dead ? 780 : 370, 0.18, "triangle", 0.13);
+  if (tete) son(["tete1", "tete2"], { volume: 0.9 });
   let bar = labels.get(root);
   if (!bar) {
     const el = document.createElement("div");
     el.className = "life";
     $("hud").append(el);
-    bar = { el, until: 0, max: life + n };
+    bar = { el, until: 0, max };
     labels.set(root, bar);
   }
   bar.until = elapsed + 2;
@@ -2845,7 +3120,7 @@ function markers() {
     const top = root.position.add(
       V(
         0,
-        root.name === "Cochon" ? 1.2 : root.name === "Chamois" ? 1.8 : 2.17,
+        ({ Cochon: 1.2, Chamois: 1.8, Cerf: 2.4, Lynx: 1.2, Sanglier: 1.4, "Grand tétras": 1.1 } as Record<string, number>)[root.name] ?? 2.17,
         0,
       ),
     );
@@ -2853,35 +3128,82 @@ function markers() {
       project(b.el, top);
   }
 }
-function splash(pos: Vector3, hit: boolean, sugar = false) {
-  const m = material(hit ? "éclat" : "poussière", hit ? "#ffb935" : "#eedcbb");
-  m.emissiveColor = m.diffuseColor.scale(0.6);
-  const pieces = Array.from({ length: sugar ? 42 : hit ? 8 : 4 }, () => ({
-    mesh: box(
-      "Miette",
-      0.046,
-      0.06,
-      0.044,
-      pos.x,
-      pos.y,
-      pos.z,
-      sugar ? material("Sucre", "#9bffcb") : m,
-    ),
-    dir: sugar
-      ? V(rng(-14, 14), rng(1, 6), rng(-14, 14))
-      : V(rng(-1.7, 1.7), rng(0.4, 2.4), rng(-1.7, 1.7)),
-  }));
-  let age = 0;
-  const obs = scene.onBeforeRenderObservable.add(() => {
-    age += Math.min(0.08, engine.getDeltaTime() / 1000);
-    for (const p of pieces) {
-      p.mesh.position.copyFrom(pos.add(p.dir.scale(age)));
-      p.mesh.position.y -= age * age * 5;
-      p.mesh.scaling.setAll(Math.max(0, 1 - age * 3));
-      if (age > 0.34) p.mesh.dispose();
+/** Matter and outward normal where a throw has just been stopped. */
+function surface(p: Vector3, solMin: boolean): { n: Vector3; m: Matiere } {
+  if (solMin) {
+    const e = 0.4,
+      n = V(
+        terrain(p.x - e, p.z) - terrain(p.x + e, p.z),
+        2 * e,
+        terrain(p.x, p.z - e) - terrain(p.x, p.z + e),
+      ).normalize();
+    return {
+      n,
+      m:
+        mill && Math.abs(p.z - 4) < 4.6 && !bridge(p.x, p.z)
+          ? "eau"
+          : (meadow && Math.abs(p.x) < 5.5 && p.z > 7 && p.z < 15) || bridge(p.x, p.z)
+            ? "bois"
+            : "terre",
+    };
+  }
+  let n = V(0, 1, 0),
+    m: Matiere = "bois",
+    d = 0.6;
+  for (const s of solids) {
+    const g = 0.35;
+    if (
+      p.x < s.min.x - g || p.x > s.max.x + g ||
+      p.y < s.min.y - g || p.y > s.max.y + g ||
+      p.z < s.min.z - g || p.z > s.max.z + g
+    )
+      continue;
+    for (const [e, u] of [
+      [Math.abs(p.x - s.min.x), V(-1, 0, 0)],
+      [Math.abs(p.x - s.max.x), V(1, 0, 0)],
+      [Math.abs(p.y - s.max.y), V(0, 1, 0)],
+      [Math.abs(p.y - s.min.y), V(0, -1, 0)],
+      [Math.abs(p.z - s.min.z), V(0, 0, -1)],
+      [Math.abs(p.z - s.max.z), V(0, 0, 1)],
+    ] as [number, Vector3][])
+      if (e < d) {
+        d = e;
+        n = u;
+        m = s.m ?? "bois";
+      }
+  }
+  return { n, m };
+}
+function heurter(p: Vector3, n: Vector3, m: Matiere, w: number, tete = false) {
+  effets.impact(p, n, m, w, w === 7);
+  if (m === "eau") son("eau", { p, volume: 1.1 });
+  else son([m + "1", m + "2"], { p, volume: w === 7 ? 1.2 : w === 4 ? 0.35 : 0.85 });
+  if (w < 2 || w === 3 || w === 4)
+    son(["ecrase1", "ecrase2"], { p, volume: w === 4 ? 0.25 : 0.7 });
+  if (tete) son(["tete1", "tete2"], { p, volume: 0.6 });
+}
+/** First box met by a segment, in the creature's own axes. */
+function percuter(a: Vector3, b: Vector3, e: Enemy, r: number) {
+  const o = e.root.position,
+    k = e.boss?.echelle ?? 1,
+    rot = Matrix.RotationY(-e.root.rotation.y);
+  const de = Vector3.TransformCoordinates(a.subtract(o), rot),
+    vers = Vector3.TransformCoordinates(b.subtract(o), rot);
+  let t = Infinity,
+    partie: Partie = "corps";
+  for (const [z, x0, y0, z0, x1, y1, z1] of fiches[e.kind].boites as Boite[]) {
+    const u = entry(
+      de,
+      vers,
+      { min: V(x0 * k, y0 * k, z0 * k), max: V(x1 * k, y1 * k, z1 * k) },
+      r * (z === "tete" ? 0.6 : 1),
+    );
+    if (u < t || (u === t && z === "tete" && u < Infinity)) {
+      t = u;
+      partie = z;
     }
-    if (age > 0.34) scene.onBeforeRenderObservable.remove(obs);
-  });
+  }
+  return { t, partie };
 }
 function advance(p: Projectile, dt: number) {
   remoteFire = !!p.byGuest;
@@ -2907,10 +3229,13 @@ function advance(p: Projectile, dt: number) {
     r = p.w === 7 ? 0.029 : p.w === 4 ? 0.055 : p.w === 2 ? 0.14 : 0.11;
   if (d.radius && Vector3.DistanceSquared(p.from, b) > 0.1)
     m.getChildMeshes().forEach((x) => (x.isVisible = true));
-  const block = Math.min(floorHit(a, b, r, terrain), wallHit(a, b, r));
+  const auSol = floorHit(a, b, r, terrain),
+    auMur = wallHit(a, b, r),
+    block = Math.min(auSol, auMur);
   const hits: {
     t: number;
     e?: Enemy;
+    partie?: Partie;
     pig?: Supply;
     player?: boolean;
     second?: boolean;
@@ -2947,11 +3272,7 @@ function advance(p: Projectile, dt: number) {
       });
     for (const e of enemies)
       if (!p.hit.has(e))
-        hits.push({
-          t:
-            e.kind === 3 ? goatHit(a, b, e, r) : body(a, b, e.root.position, r),
-          e,
-        });
+        hits.push({ ...percuter(a, b, e, r), e });
     for (const pig of supplies)
       if (pig.hp > 0 && !p.hit.has(pig))
         hits.push({ t: pigHit(a, b, pig, r), pig });
@@ -2962,16 +3283,20 @@ function advance(p: Projectile, dt: number) {
       removeProjectile(p);
       return;
     }
-    splash(at, true);
-    if (online) send({ t: "impact", p: at.asArray(), hit: true });
-    if (p.hostile) hurt(!!hit.second, 5 + wave);
+    const n = a.subtract(b).normalize();
+    if (!hit.player || hit.second)
+      heurter(at, n, "corps", p.w, hit.partie === "tete");
+    if (online)
+      send({ t: "impact", p: at.asArray(), n: n.asArray(), m: "corps", w: p.w });
+    if (p.hostile)
+      hurt(!!hit.second, Math.round((5 + wave) * niveau.degats));
     else if (d.radius) zone(at, p.w, p.byGuest);
     else if (hit.player) {
       p.tagged = true;
       duelHit(!!hit.second, d.damage);
     } else if (hit.e) {
       p.hit.add(hit.e);
-      damageEnemy(hit.e, d.damage);
+      damageEnemy(hit.e, d.damage, hit.partie);
     } else if (hit.pig) {
       p.hit.add(hit.pig);
       hurtPig(hit.pig, d.damage);
@@ -2983,10 +3308,10 @@ function advance(p: Projectile, dt: number) {
   }
   if (block <= 1) {
     const at = Vector3.Lerp(a, b, block);
-    splash(at, false);
+    const { n, m } = surface(at, auSol <= auMur);
+    heurter(at, n, m, p.w);
+    if (online) send({ t: "impact", p: at.asArray(), n: n.asArray(), m, w: p.w });
     if (!p.hostile) {
-      sound(92, 0.07, "triangle", 0.045);
-      if (online) send({ t: "impact", p: at.asArray(), hit: false });
       if (d.radius) zone(at, p.w, p.byGuest);
     }
     removeProjectile(p);
@@ -3089,7 +3414,7 @@ function setupPair() {
 }
 function finish(winner: number) {
   if (gameover) return;
-  if (!guest) send({ t: "end", winner, wave, kills, score, remaining });
+  if (!guest) send({ t: "end", winner, wave, kills, score, remaining, points });
   gameover = true;
   active = false;
   fireHeld = runHeld = false;
@@ -3109,7 +3434,7 @@ function finish(winner: number) {
       ? scoreText() +
           " · " +
           (timed ? "Temps écoulé" : "Objectif de 10 atteint")
-      : "Vague " + wave + " · " + kills + " adversaires repoussés à deux.",
+      : bilan() + " Vague " + wave + " · " + kills + " adversaires repoussés à deux.",
     "REVANCHE",
   );
   $("roomStatus").textContent = "Rejouez quand vous êtes prêts tous les deux.";
@@ -3124,7 +3449,8 @@ function hurt(second: boolean, n: number) {
   else {
     hp = Math.max(0, hp - n);
     damageTime = 0.24;
-    sound(60, 0.12);
+    son(["corps1", "corps2"], { volume: 0.9 });
+    effets.secousse = Math.max(effets.secousse, 0.22);
   }
   if (second ? otherHP : hp) return;
   if (duel) {
@@ -3280,6 +3606,8 @@ function sync() {
     otherTimer,
     wave,
     kills,
+    points,
+    niveau: niveau.id,
     total,
     reserve,
     elapsed,
@@ -3293,6 +3621,8 @@ function sync() {
       e.hp,
       e.coups,
       e.geste,
+      e.pvMax,
+      e.boss ? e.boss.nom : 0,
     ]),
     loot: supplies.map((s) => [
       ...s.root.position.asArray(),
@@ -3312,7 +3642,8 @@ function readFrame(m: any) {
   remaining = m.remaining;
   if (m.otherHP < hp) {
     damageTime = 0.24;
-    sound(60, 0.12);
+    son(["corps1", "corps2"], { volume: 0.9 });
+    effets.secousse = Math.max(effets.secousse, 0.22);
   }
   if (!m.otherHP && hp) {
     pending = -1;
@@ -3326,6 +3657,8 @@ function readFrame(m: any) {
   kills = m.kills;
   total = m.total;
   reserve = m.reserve;
+  points = m.points;
+  niveau = niveaux.find((n) => n.id === m.niveau) ?? niveau;
   $("poison").textContent = m.warning
     ? "☣ MUNSTER · Sors vite ! −" +
       (5 + 3 * Math.floor(m.warning)) +
@@ -3333,11 +3666,16 @@ function readFrame(m: any) {
     : "";
   $("bait").textContent = String(m.bait);
   const seen = new Set<Enemy>();
-  for (const [id, k, x, y, z, rot, life, coups, geste] of m.foes) {
+  for (const [id, k, x, y, z, rot, life, coups, geste, max, nom] of m.foes) {
     let e = enemies.find((q) => q.net === id);
     if (!e) {
-      spawnEnemy(k);
-      e = enemies.at(-1)!;
+      const boss = nom
+        ? [1, 2]
+            .flatMap((n) => niveaux.map((v) => patron(n * v.boss, v)))
+            .find((b) => b?.nom === nom)
+        : undefined;
+      e = installer({ kind: k, t: 0, x, z, boss });
+      e.pvMax = max;
       e.net = id;
       e.coups = coups;
       e.hp = life;
@@ -3345,6 +3683,7 @@ function readFrame(m: any) {
     seen.add(e);
     e.root.position.set(x, y, z);
     e.root.rotation.y = rot;
+    if (k === 7) e.corps.enVol = y > walk(x, z) + 0.25;
     if (life < e.hp) e.corps.toucher(e.hp - life);
     e.hp = life;
     if (coups !== e.coups) frapper(e, geste);
@@ -3395,6 +3734,7 @@ function receive(m: any) {
   if (guest && m.t === "end") {
     wave = m.wave;
     kills = m.kills;
+    points = m.points;
     score = m.score;
     remaining = m.remaining;
     finish(m.winner);
@@ -3464,16 +3804,19 @@ function receive(m: any) {
       if (tracked === w) tracked = 0;
       notify(data[w].name + " · " + specs[w]);
     }
-    sound(690, 0.28);
+    son(m.w === 8 ? "tarte" : "ramasse");
   }
   if (m.t === "zone") zone(Vector3.FromArray(m.p), m.w);
-  if (m.t === "impact") splash(Vector3.FromArray(m.p), m.hit);
+  if (m.t === "impact")
+    heurter(Vector3.FromArray(m.p), Vector3.FromArray(m.n), m.m, m.w);
+  if (m.t === "choc") secouer(Vector3.FromArray(m.p));
+  if (m.t === "gain") annoncer(m.n, m.motif, m.fort);
   if (m.t === "hit") {
     hitTime = 0.32;
     resultUntil = elapsed + 0.9;
     $("result").textContent =
       m.life > 0 ? "−" + m.n + " PV · " + m.life + " PV restants" : "K.-O.";
-    sound(470, 0.15);
+    if (m.z === "tete") son(["tete1", "tete2"]);
   }
 }
 function duelHit(second: boolean, amount: number) {
@@ -3491,6 +3834,298 @@ function duelBlast(p: Vector3, w: number, byGuest: boolean) {
     duelHit(!byGuest, data[w].damage);
 }
 
+/** Drive one rival for a frame. True when it follows a bait. */
+function conduire(e: Enemy, dt: number, baits: Zone[]) {
+  const f = fiches[e.kind],
+    p = e.root.position,
+    k = e.boss?.echelle ?? 1,
+    r = e.boss ? 0.42 : f.charge ? 0.32 : 0.25;
+  const aimGuest =
+    online &&
+    otherHP > 0 &&
+    (!hp ||
+      Vector3.DistanceSquared(remote, p) <
+        Vector3.DistanceSquared(cam.position, p));
+  const pos = aimGuest ? remote : cam.position;
+  const degats = (n: number) =>
+    Math.max(1, Math.round((n * (e.boss?.degats ?? 1) + wave - 1) * niveau.degats));
+  e.slow = Math.max(0, e.slow - dt);
+  e.cri -= dt;
+  if (e.cri < 0) {
+    e.cri = rng(6, 16);
+    crier(voixDe(e), "repos", p, e.boss ? 1.4 : 1, grave(e));
+  }
+  if (e.kind === 6) son("vtt_roue", { p, volume: 0.5, repos: 1.5, portee: 26 });
+  const avancer = (mx: number, mz: number) => {
+    // Whoever has been pushed into an obstacle may always walk out of it.
+    if (blocked(p.x, p.z, r)) {
+      p.x += mx;
+      p.z += mz;
+      return true;
+    }
+    const a = !blocked(p.x + mx, p.z, r),
+      b = !blocked(p.x, p.z + mz, r);
+    if (a) p.x += mx;
+    if (b) p.z += mz;
+    const x = Math.abs(mx),
+      z = Math.abs(mz);
+    return Number(a) * x + Number(b) * z > 0.4 * (x + z);
+  };
+  if (e.pousse.lengthSquared() > 0.04) {
+    avancer(e.pousse.x * dt, e.pousse.z * dt);
+    e.pousse.scaleInPlace(Math.exp(-dt * 5));
+  }
+  const tourner = (but: number, vite: number) => {
+    const d = Math.atan2(
+      Math.sin(but - e.root.rotation.y),
+      Math.cos(but - e.root.rotation.y),
+    );
+    e.root.rotation.y += clamp(d, -vite * dt, vite * dt);
+  };
+  // Gliding in from the treetops.
+  if (e.vol) {
+    const dx = e.vol.x - p.x,
+      dz = e.vol.z - p.z,
+      d = Math.hypot(dx, dz),
+      pas = Math.min(d, 9.5 * dt);
+    if (d > 0.01) {
+      p.x += (dx / d) * pas;
+      p.z += (dz / d) * pas;
+      e.root.rotation.y = Math.atan2(dx, dz);
+    }
+    e.alt = Math.min(e.alt, d * 0.42);
+    if (blocked(e.vol.x, e.vol.z, 0.5)) e.vol.x += 0.8;
+    p.y = walk(p.x, p.z) + e.alt;
+    son("tetras_vol", { p, volume: 0.8, repos: 1.1 });
+    if (d < 0.6) {
+      e.vol = undefined;
+      e.alt = 0;
+      p.y = walk(p.x, p.z);
+      e.corps.enVol = false;
+      effets.foulee(p, 0.4);
+      crier("tetras", "attaque", p);
+    }
+    return false;
+  }
+  // The lynx's pounce follows an arc fixed at take-off.
+  if (e.bond) {
+    const b = e.bond;
+    b.t += dt / 0.66;
+    const u = clamp((b.t - 0.24) / 0.62, 0, 1);
+    const x = b.de.x + (b.a.x - b.de.x) * u,
+      z = b.de.z + (b.a.z - b.de.z) * u;
+    if (!blocked(x, z, 0.2)) {
+      p.x = x;
+      p.z = z;
+    }
+    p.y = walk(p.x, p.z) + 1.05 * k * Math.sin(Math.PI * u);
+    if (b.t >= 1) {
+      e.bond = undefined;
+      p.y = walk(p.x, p.z);
+      effets.foulee(p, 0.6);
+      if (Math.hypot(pos.x - p.x, pos.z - p.z) < 1.75 * k)
+        hurt(aimGuest, degats(f.degats));
+      e.attack = f.recharge;
+    }
+    return false;
+  }
+  let bait: Zone | undefined,
+    but: Vector3 = pos;
+  for (const zone of baits) {
+    const goal = zone.scent!(p);
+    if (goal) {
+      but = goal;
+      bait = zone;
+      break;
+    }
+  }
+  const dist = Math.hypot(pos.x - p.x, pos.z - p.z);
+  const portee = f.portee * (e.boss ? 1 + (k - 1) * 0.6 : 1),
+    stop = bait ? (but === bait.pos ? 1.18 : 0.09) : portee * 0.72;
+  let dx = but.x - p.x,
+    dz = but.z - p.z;
+  const reste = Math.hypot(dx, dz);
+  const vue = !bait && dist < 26 && direct(p.x, p.z, pos.x, pos.z);
+  if (!bait && !vue && dist > stop) {
+    const suite = champs[aimGuest ? 1 : 0].suivre(p.x, p.z);
+    if (suite) {
+      dx = suite[0] - p.x;
+      dz = suite[1] - p.z;
+    }
+  }
+  const inZone = zones.some(
+      (z) =>
+        (z.kind === 1 || z.kind === 3) &&
+        Vector3.Distance(z.pos, p) < z.radius &&
+        wallHit(z.pos.add(V(0, 0.35, 0)), p.add(V(0, 1, 0))) === Infinity,
+    ),
+    conceal = zones.some(
+      (z) => z.kind === 5 && Vector3.Distance(z.pos, pos) < z.radius,
+    );
+  let vitesse =
+    (f.vitesse * (e.boss?.vitesse ?? 1) + Math.min(2.4, wave * 0.12)) *
+    niveau.vitesse;
+  // Newcomers hurry until they reach the clearing.
+  if (dist > 20 && e.kind !== 6) vitesse *= dist > 32 ? 2 : 1.55;
+  // Rush: straight ahead, so a side step avoids it.
+  const rue = !!f.charge && e.charge > 2.45;
+  if (f.charge) {
+    if (bait) e.charge = Math.min(e.charge, 1);
+    else if (dist < 11 * Math.min(1.3, k) && dist > 3.4 && e.charge <= 0 && vue) {
+      e.charge = 3.75;
+      e.cap = Math.atan2(pos.x - p.x, pos.z - p.z);
+      if (e.boss || Math.random() < 0.5)
+        notify((e.boss?.nom ?? f.nom) + " en charge !");
+      crier(voixDe(e), "attaque", p, 1.3, grave(e));
+    }
+    e.charge = Math.max(0, e.charge - dt);
+  }
+  const frein = e.slow > 0 || inZone ? 0.38 : 1;
+  const mesure = Math.hypot(dx, dz) || 1;
+  if (rue) {
+    const v = f.charge! * niveau.vitesse * frein * dt;
+    e.root.rotation.y = e.cap;
+    if (!avancer(Math.sin(e.cap) * v, Math.cos(e.cap) * v)) e.charge = 2.4;
+    if ((e.pas += dt) > 0.16) {
+      e.pas = 0;
+      effets.foulee(p, 0.7);
+      son(["terre1", "terre2"], { p, volume: 0.45, repos: 0.12 });
+    }
+    if (dist < 1.75 * Math.max(1, k * 0.85)) {
+      frapper(e, 1);
+      hurt(aimGuest, degats(f.degats * (e.kind === 3 ? 2 : 1.2)));
+      e.charge = 2.4;
+      e.attack = f.recharge;
+    }
+  } else if (e.kind === 6) {
+    // A bike cannot turn on the spot: it sweeps past, then comes round again.
+    e.passe = Math.max(0, e.passe - dt);
+    if (!e.passe) tourner(Math.atan2(dx, dz), 2.5);
+    const v = vitesse * frein * dt,
+      c = e.root.rotation.y;
+    if (bait && reste < 1.6) tourner(c + 1, 3);
+    else if (!avancer(Math.sin(c) * v, Math.cos(c) * v)) {
+      e.passe = 0.45;
+      e.root.rotation.y += 5 * dt;
+    }
+  } else {
+    tourner(
+      vue && dist < 9 ? Math.atan2(pos.x - p.x, pos.z - p.z) : Math.atan2(dx, dz),
+      e.boss ? 4 : 8,
+    );
+    if (bait ? reste > stop : dist > stop) {
+      const step = vitesse * frein * dt;
+      let mx = (dx / mesure) * step,
+        mz = (dz / mesure) * step;
+      // Trail runners weave between the shots.
+      if (e.kind === 5 && vue && dist > 4) {
+        const w = Math.sin(elapsed * 3.1 + e.root.uniqueId) * 0.75;
+        mx += (-dz / mesure) * step * w;
+        mz += (dx / mesure) * step * w;
+      }
+      for (const other of enemies)
+        if (other !== e) {
+          const away = p.subtract(other.root.position),
+            n = Math.hypot(away.x, away.z);
+          if (n < 1.1 * k && n > 0.01) {
+            mx += (away.x / n) * step * 0.4;
+            mz += (away.z / n) * step * 0.4;
+          }
+        }
+      if (!avancer(mx, mz)) {
+        // Slide around the trunk, changing sides if that leads nowhere.
+        const cote = Math.sin(elapsed * 0.9 + e.root.uniqueId) > 0 ? 1.2 : -1.2;
+        avancer(-mz * cote, mx * cote);
+      }
+    }
+  }
+  p.y = walk(p.x, p.z);
+  if (bait) {
+    e.attack = Math.max(f.elan + 0.05, e.attack);
+    e.arme = false;
+    return true;
+  }
+  if (e.kind === 9 && vue && dist > 3.2 * k && dist < 8 * Math.min(1.25, k) && e.charge <= 0) {
+    e.charge = rng(3, 5.5);
+    const u = 1 - (0.9 * k) / dist;
+    e.bond = {
+      t: 0,
+      de: p.clone(),
+      a: V(p.x + (pos.x - p.x) * u, 0, p.z + (pos.z - p.z) * u),
+    };
+    e.root.rotation.y = Math.atan2(pos.x - p.x, pos.z - p.z);
+    frapper(e, 3);
+    return false;
+  }
+  if (e.kind === 9) e.charge -= dt;
+  // Human bosses stamp the ground: jump over the shock wave.
+  if (e.boss && !f.charge && e.kind !== 9) {
+    const avant = e.choc;
+    e.choc -= dt;
+    if (avant > f.elan && e.choc <= f.elan) {
+      if (dist < 7.5) frapper(e, 1);
+      else e.choc += 1;
+    }
+    if (e.choc <= 0) {
+      e.choc = rng(5, 7);
+      const q = p.add(V(Math.sin(e.root.rotation.y) * 1.3, 0.1, Math.cos(e.root.rotation.y) * 1.3));
+      secouer(q);
+      if (online) send({ t: "choc", p: q.asArray() });
+      for (const second of [false, true]) {
+        if (second ? !online || !otherHP : !hp) continue;
+        const o = second ? remote : cam.position,
+          sol = walk(o.x, o.z) + 1.68;
+        if (Math.hypot(o.x - q.x, o.z - q.z) < 5 && o.y < sol + 0.35)
+          hurt(second, degats(15));
+      }
+      e.attack = f.recharge;
+      return false;
+    }
+  }
+  const avant = e.attack;
+  e.attack -= dt;
+  // Start the wind-up early, so that the blow lands with its damage.
+  if (avant > f.elan && e.attack <= f.elan) {
+    e.arme =
+      e.kind === 1 && dist >= 2.8 && dist < 15 && !conceal && Math.random() < 0.65;
+    if (e.arme) frapper(e, 2);
+    else if (dist < portee + (e.kind === 6 ? 2.6 : 0.6)) frapper(e, 1);
+  }
+  if (e.attack <= 0) {
+    if (dist < portee && wallHit(p.add(V(0, 0.9, 0)), pos) === Infinity) {
+      hurt(aimGuest, degats(f.degats));
+      e.attack = f.recharge;
+      if (e.kind === 6) {
+        e.passe = 1.1;
+        son("vtt_sonnette", { p, volume: 0.7, repos: 2 });
+      }
+    } else if (e.arme && dist < 15 && !conceal) {
+      const from = p.add(V(0, 1.62, 0));
+      createProjectile(0, from, pos.subtract(from).normalize(), true);
+      e.attack = 2.6;
+    } else e.attack = e.kind === 6 ? f.elan + 0.1 : 0.8;
+  }
+  return false;
+}
+function secouer(p: Vector3) {
+  effets.onde(p, 5);
+  effets.foulee(p, 2.4);
+  effets.foulee(p.add(V(0.6, 0, 0.5)), 2);
+  effets.secousse = Math.max(effets.secousse, 0.6);
+  son("terre1", { p, volume: 1.6, rythme: 0.6 });
+  son("pierre1", { p, volume: 0.8, rythme: 0.6 });
+}
+let marche = 0;
+function pasDuJoueur(d: number) {
+  if (!grounded) return;
+  marche += d;
+  if (marche < 1.9) return;
+  marche = 0;
+  const eau =
+    mill && terrain(cam.position.x, cam.position.z) < -0.3 && !bridge(cam.position.x, cam.position.z);
+  if (eau) son("eau", { volume: 0.28, rythme: 1.3 });
+  else son(["pas1", "pas2", "pas3", "pas4"], { volume: 0.32 });
+}
 function update(dt: number, realDt = dt) {
   if (!active) return;
   elapsed += dt;
@@ -3534,7 +4169,14 @@ function update(dt: number, realDt = dt) {
     vertical = 0;
     grounded = true;
   }
-  cam.rotation.set(pitch, yaw, 0);
+  pasDuJoueur(Math.hypot(dx, dz) * Number(len > 0.1));
+  const onde = effets.secousse ** 2 * 0.05;
+  cam.rotation.set(
+    pitch + onde * Math.sin(elapsed * 61),
+    yaw + onde * Math.sin(elapsed * 47 + 1),
+    onde * 1.4 * Math.sin(elapsed * 53 + 2),
+  );
+  ecouter(pos, yaw);
   gesture(
     dt,
     Math.sin(elapsed * (sprint ? 13 : 8)) * 0.013 * Math.min(1, len) +
@@ -3546,116 +4188,12 @@ function update(dt: number, realDt = dt) {
     if (!active) return;
     const baits = zones.filter((z) => z.scent).reverse();
     let lured = 0;
+    champs[0].avancer(cam.position.x, cam.position.z, dt);
+    if (online) champs[1].avancer(remote.x, remote.z, dt);
+    arriver(dt);
     for (const e of [...enemies]) {
-      const p = e.root.position;
-      const aimGuest =
-        online &&
-        otherHP > 0 &&
-        (!hp ||
-          Vector3.DistanceSquared(remote, p) <
-            Vector3.DistanceSquared(cam.position, p));
-      const pos = aimGuest ? remote : cam.position;
-      let target = pos,
-        bait: Zone | undefined;
-      for (const zone of baits) {
-        const goal = zone.scent!(p);
-        if (goal) {
-          target = goal;
-          bait = zone;
-          lured++;
-          break;
-        }
-      }
-      const stop = bait ? (target === bait.pos ? 1.18 : 0.09) : 2;
-      let dx = target.x - p.x,
-        dz = target.z - p.z,
-        dist = Math.hypot(dx, dz);
-      e.root.rotation.y = Math.atan2(dx, dz);
-      e.slow = Math.max(0, e.slow - dt);
-      const inZone = zones.some(
-          (z) =>
-            (z.kind === 1 || z.kind === 3) &&
-            Vector3.Distance(z.pos, p) < z.radius &&
-            wallHit(z.pos.add(V(0, 0.35, 0)), p.add(V(0, 1, 0))) === Infinity,
-        ),
-        conceal = zones.some(
-          (z) => z.kind === 5 && Vector3.Distance(z.pos, pos) < z.radius,
-        );
-      if (e.kind === 3) {
-        if (bait) e.charge = 0;
-        else if (
-          dist < 10 &&
-          dist > 3 &&
-          e.charge <= 0 &&
-          wallHit(p.add(V(0, 0.85, 0)), pos) === Infinity
-        ) {
-          e.charge = 3.7;
-          notify("Chamois en charge !");
-          sound(325, 0.19);
-        }
-        e.charge = Math.max(0, e.charge - dt);
-      }
-      const speed =
-        [2.55, 1.65, 2.1, e.charge > 2.65 ? 8 : 3.26][e.kind] +
-        Math.min(2.4, wave * 0.12);
-      const step = speed * dt * (e.slow > 0 || inZone ? 0.38 : 1);
-      if (dist > stop) {
-        let mx = (dx / dist) * step,
-          mz = (dz / dist) * step;
-        for (const other of enemies)
-          if (other !== e) {
-            const away = p.subtract(other.root.position),
-              n = Math.hypot(away.x, away.z);
-            if (n < 1.1 && n > 0.01) {
-              mx += (away.x / n) * step * 0.4;
-              mz += (away.z / n) * step * 0.4;
-            }
-          }
-        if (
-          mill &&
-          Math.abs(p.z - 4) < 5.65 &&
-          blocked(p.x + mx, p.z, 0.25) &&
-          Math.abs(dz) < 6
-        ) {
-          mz = (p.z < 4 ? -1 : 1) * step;
-        } else if (
-          blocked(p.x + mx, p.z, 0.25) &&
-          blocked(p.x, p.z + mz, 0.25)
-        ) {
-          mx = (-dz / dist) * step;
-          mz = (dx / dist) * step;
-        }
-        if (!blocked(p.x + mx, p.z, 0.25)) p.x += mx;
-        if (!blocked(p.x, p.z + mz, 0.25)) p.z += mz;
-        p.y = walk(p.x, p.z);
-      }
-      if (bait) {
-        e.attack = Math.max(elan[e.kind] + 0.05, e.attack);
-        e.arme = false;
-        continue;
-      }
-      const avant = e.attack;
-      e.attack -= dt;
-      // Start the wind-up early, so that the blow lands with its damage.
-      if (avant > elan[e.kind] && e.attack <= elan[e.kind]) {
-        e.arme =
-          e.kind === 1 && dist >= 2.8 && dist < 14 && !conceal && Math.random() < 0.65;
-        if (e.arme) frapper(e, 2);
-        else if (dist < 3.4) frapper(e, 1);
-      }
-      if (e.attack <= 0) {
-        if (dist < 2.8 && wallHit(p.add(V(0, 1, 0)), pos) === Infinity) {
-          hurt(
-            aimGuest,
-            [8, 10, 19, e.charge > 2.55 ? 18 : 9][e.kind] + wave - 1,
-          );
-          e.attack = e.kind === 2 ? 1.85 : 1.2;
-        } else if (e.arme && dist < 14 && !conceal) {
-          const from = p.add(V(0, 1.62, 0));
-          createProjectile(0, from, pos.subtract(from).normalize(), true);
-          e.attack = 2.6;
-        } else e.attack = 0.8;
-      }
+      if (!active) return;
+      if (conduire(e, dt, baits)) lured++;
     }
     $("bait").textContent = baits.length
       ? "🥓 " +
@@ -3680,6 +4218,7 @@ function update(dt: number, realDt = dt) {
   markers();
   for (const z of [...zones]) {
     z.time -= dt;
+    if (z.kind !== 6 && z.time > 0.8) effets.nuee(z.pos, z.radius, z.kind, dt);
     if (z.kind === 6)
       (z.mesh.material as StandardMaterial).alpha =
         0.24 + 0.21 * Math.sin(z.time * 24);
@@ -3701,13 +4240,17 @@ function update(dt: number, realDt = dt) {
   $("hpbar").style.width = hp + "%";
   $("stambar").style.width = stamina + "%";
   $("wave").textContent = "VAGUE " + String(wave).padStart(2, "0");
-  $("remaining").textContent = enemies.length + reserve + " rivaux restants";
+  $("remaining").textContent = enemies.length +
+    reserve +
+    (enemies.length + reserve > 1 ? " rivaux restants" : " rival restant");
   $("progress").style.width = ((enemies.length + reserve) / total) * 100 + "%";
   if (online && active) {
     displayPair(dt);
     sync();
   }
   animerVivants(dt);
+  effets.tick(dt);
+  tableau();
   $("cooldown").style.width = (1 - cool / data[weapon].delay) * 100 + "%";
   const deg = ((Math.round((yaw * 180) / Math.PI) % 360) + 360) % 360;
   $("direction").textContent =
@@ -3721,6 +4264,51 @@ function update(dt: number, realDt = dt) {
   $("hitmarker").classList.toggle("hit", hitTime > 0);
   damageTime -= dt;
   $("vignette").classList.toggle("damage", damageTime > 0);
+}
+function tableau() {
+  if (duel) {
+    $("score").textContent = "";
+    $("boss").hidden = true;
+    return;
+  }
+  $("score").textContent = nombre(points) + " pts";
+  const b = enemies.find((e) => e.boss);
+  $("boss").hidden = !b;
+  if (b) {
+    $("bossNom").textContent = b.boss!.nom;
+    $("bossVie").style.width = Math.max(0, (100 * b.hp) / b.pvMax) + "%";
+  }
+}
+function afficherRecords() {
+  for (const a of $("maps").querySelectorAll("a")) {
+    const r = record(a.dataset.id);
+    a.querySelector("small")!.textContent = r
+      ? "Record " + nombre(r.points)
+      : "Pas encore de record";
+  }
+  const r = record();
+  $("recordCarte").textContent = r
+    ? "Record sur cette carte : " +
+      nombre(r.points) +
+      " points · vague " +
+      r.vague +
+      " · " +
+      (niveaux.find((n) => n.id === r.niveau)?.nom ?? "")
+    : "Aucun record sur cette carte. À toi de jouer !";
+}
+function choisirNiveau(n: Niveau) {
+  const change = n !== niveau;
+  niveau = n;
+  retenir(n);
+  for (const b of $("niveaux").querySelectorAll("button"))
+    b.setAttribute("aria-checked", String(b.dataset.id === n.id));
+  $("niveauDetail").textContent = n.detail;
+  // Mid-game, another level means another game.
+  if (change && started && !gameover && !online) {
+    reset();
+    $("loadstatus").textContent = "NIVEAU " + n.nom.toUpperCase();
+    $("start").textContent = "JOUER";
+  }
 }
 function showOverlay(title: string, desc: string, button: string) {
   $("overlay").hidden = false;
@@ -3741,6 +4329,7 @@ function pause(fromPeer = false) {
     suspend();
   }
   active = false;
+  silence(true);
   runHeld = false;
   fireHeld = false;
   keys.clear();
@@ -3759,6 +4348,11 @@ function reset() {
   for (const c of chutes) enterrer(c);
   chutes.length = 0;
   enemies.length = 0;
+  file.length = 0;
+  reserve = points = 0;
+  oublier();
+  effets.vider();
+  $("gains").innerHTML = "";
   for (const p of [...projectiles]) removeProjectile(p);
   for (const z of zones) {
     z.mesh.material?.dispose();
@@ -3790,7 +4384,7 @@ function jump() {
   if (hp && active && grounded) {
     grounded = false;
     vertical = 5.1;
-    sound(100, 0.05, "sine", 0.025);
+    son(["pas1", "pas2"], { volume: 0.4 });
   }
 }
 let ao: SSAO2RenderingPipeline | undefined;
@@ -3828,9 +4422,46 @@ function begin() {
   quality();
   if (!mobile && (!online || navigator.userActivation.isActive))
     void canvas.requestPointerLock?.()?.catch?.(() => {});
-  sound(220, 0.15, "triangle", 0.03);
+  reveiller();
+  silence(false);
+  prechauffer(
+    "tir verrou explosion1 explosion2 corps1 corps2 tete1 tete2 terre1 terre2 bois1 bois2 pierre1 ecrase1 ecrase2 lancer1 lancer2 pas1 pas2 pas3 pas4 vague boss".split(" "),
+  );
+  nappe("ambiance_foret", 0.32);
+  if (mill) nappe("ambiance_eau", 0.2);
+}
+/** Nothing on the playfield can be selected, copied, dragged or long-pressed. */
+function empecherSelection() {
+  const saisie = (t: EventTarget | null) =>
+    t instanceof HTMLElement && !!t.closest("input, #token");
+  for (const type of ["contextmenu", "selectstart", "dragstart"] as const)
+    document.addEventListener(type, (e) => {
+      if (!saisie(e.target)) e.preventDefault();
+    });
+  // iOS opens its callout from the touch itself: stop it on the playfield.
+  $("hud").addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.cancelable) e.preventDefault();
+    },
+    { passive: false },
+  );
+  document.addEventListener("dblclick", (e) => {
+    if (!saisie(e.target)) e.preventDefault();
+  });
+}
+/** A press that acts on touch, without waiting for a click. Enter still works. */
+function appui(id: string, action: () => void) {
+  $(id).addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    action();
+  });
+  $(id).addEventListener("click", (e) => {
+    if (!e.detail) action();
+  });
 }
 function controls() {
+  empecherSelection();
   const look = (dx: number, dy: number, s = 0.0024) => {
     if (zoomed) s *= 0.25;
     yaw += dx * s;
@@ -3870,7 +4501,7 @@ function controls() {
   document.addEventListener("pointerlockchange", () => {
     if (!mobile && active && document.pointerLockElement !== canvas) pause();
   });
-  $("zoom").onclick = () => scope(!zoomed);
+  appui("zoom", () => scope(!zoomed));
   canvas.oncontextmenu = (e) => e.preventDefault();
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button === 2 && active && weapon === 7) scope(!zoomed);
@@ -3906,8 +4537,8 @@ function controls() {
     reset();
     start();
   };
-  $("pause").onclick = () => pause();
-  $("jump").onpointerdown = jump;
+  appui("pause", () => pause());
+  appui("jump", jump);
   $("run").onpointerdown = (e) => {
     e.currentTarget && $("run").setPointerCapture(e.pointerId);
     runHeld = true;
@@ -4029,9 +4660,11 @@ async function init() {
   if (!mobile) $<HTMLSelectElement>("quality").value = "high";
   if (software) $<HTMLSelectElement>("quality").value = "low";
   shade = contact(scene);
+  effets = new Effets(scene, walk, software || mobile);
   groundMesh();
   if (meadow) farm();
   else landmarks();
+  batiment();
   architecture();
   try {
     const hk = await Havok({ locateFile: () => havokWasm });
@@ -4050,12 +4683,23 @@ async function init() {
   }
   $("loadstatus").textContent = "Chargement de la forêt et des textures…";
   await Promise.all([
-    chargerVivants(scene, assets + "vivants/"),
+    chargerVivants(scene, assets + "vivants/", [
+      ...population.map(([k]) => fiches[k].espece),
+      "allie",
+      "porc",
+    ] as Espece[]),
     details(),
     forest(),
     vegetation(),
   ]);
   environment();
+  cartographier((x, z) =>
+    blocked(x, z, 0.36)
+      ? 1
+      : mill && terrain(x, z) < -0.3 && !bridge(x, z)
+        ? 2
+        : 0,
+  );
   guide();
   heldObject(0);
   gesture(0, 0);
@@ -4128,10 +4772,46 @@ async function init() {
     },
     fire,
     pas: (dt: number) => update(dt),
+    /** Place a rival at once, for tests and captures. */
+    convoquer(kind: number, x: number, z: number, boss = false) {
+      return installer({
+        kind,
+        t: 0,
+        x,
+        z,
+        boss: boss ? { kind, nom: "ESSAI", echelle: 1.5, pv: 8, degats: 1.4, vitesse: 1 } : undefined,
+      });
+    },
+    /** Replace the current wave by this exact cast, spread far away. */
+    vague(kinds: number[]) {
+      for (const e of enemies) enterrer({ e });
+      enemies.length = file.length = 0;
+      reserve = 0;
+      nextWave = 0;
+      total = kinds.length;
+      kinds.forEach((k, i) => installer({ kind: k, t: 0, x: 26 + i, z: -12 }));
+    },
+    file,
+    get restants() {
+      return enemies.length + reserve;
+    },
+    population: population.map(([k]) => k),
+    fiches,
+    percuter,
+    inscrire,
+    record,
+    get points() {
+      return points;
+    },
+    get niveau() {
+      return niveau;
+    },
+    composer,
+    damageEnemy,
+    effets,
     poison,
     damagePlayer,
     gather,
-    damageEnemy,
     reset,
     selectWeapon,
     get enemyList() {
@@ -4161,7 +4841,7 @@ for (const map of maps) {
   url.hash = "";
   url.searchParams.set("carte", map.id);
   a.href = url.href;
-  a.textContent = map.short;
+  a.append(map.short, document.createElement("small"));
   a.dataset.id = map.id;
   if (map === level) {
     a.setAttribute("aria-current", "page");
@@ -4170,6 +4850,17 @@ for (const map of maps) {
   $("maps").append(a);
 }
 $("mapdesc").textContent = level.detail;
+for (const n of niveaux) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.role = "radio";
+  b.dataset.id = n.id;
+  b.textContent = n.nom;
+  b.onclick = () => choisirNiveau(n);
+  $("niveaux").append(b);
+}
+choisirNiveau(niveau);
+afficherRecords();
 init().catch((e) => {
   console.error(e);
   $("loadstatus").textContent =

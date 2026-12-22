@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou à deux. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.10.
+FPS 3D humoristique en solo ou à deux. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.11.
 
 ## Jouer
 
@@ -23,7 +23,27 @@ L’hôte calcule les impacts, la vie, les ressources et les vagues. Garde son o
 
 ## Survie et équipement
  
-Les bûcherons casqués frappent fort à la hache et les chamois chargent à moins de 10 m. Les vagues comptent 7, 9, 11 adversaires et ainsi de suite. Les PV et les dégâts augmentent à chaque vague. Au-delà de 24 adversaires simultanés, les renforts entrent à chaque élimination.
+Choisis **Facile**, **Moyen** ou **Difficile** dans le menu. Le niveau change le nombre d’adversaires, leur résistance, leurs dégâts, leur vitesse et le multiplicateur de points. En coop, c’est celui de l’hôte.
+
+Les vagues comptent 7, 9, 11 adversaires et ainsi de suite en Moyen. Chaque carte a sa propre population, et chaque vague n’en réunit que quelques espèces :
+
+| Adversaire | Comportement |
+| --- | --- |
+| Marcaire, lanceur de patates | Au contact, ou à distance |
+| Bûcheron casqué | Lent, frappe fort à la hache |
+| Traileur | Rapide, pique avec ses bâtons |
+| Vététiste | Fonce, passe et revient |
+| Chamois, cerf, sanglier | Chargent tête baissée |
+| Lynx | S’approche ramassé, puis bondit |
+| Grand tétras | Arrive en vol et pique |
+
+Personne n’apparaît sous tes yeux. Les adversaires sortent de la forêt, remontent le sentier, poussent la porte d’un bâtiment ou descendent des arbres, par petits groupes. Un boss arrive toutes les 5, 4 ou 3 vagues selon la difficulté, avec sa barre de vie.
+
+### Zones d’impact et points
+
+- Tête : dégâts × 2,2 (× 1,7 sur un boss). Corps : × 1. Bras, jambes et pattes : × 0,7.
+- Chaque point de dégât rapporte un point, chaque adversaire éliminé une prime, plus élevée pour les espèces difficiles et les boss. Le tout est multiplié par la difficulté.
+- Le meilleur score de chaque carte est enregistré dans le navigateur et affiché dans le menu.
 
 Trois tartes aux brimbelles par carte rendent chacune jusqu’à 35 PV par proximité, sans dépasser 100. Elles reviennent après 30 s. Suis la flèche verte dès que tu es blessé.
  
@@ -54,13 +74,17 @@ Départ avec les patates uniquement. Une arme grisée sert de balise. Sélection
 
 La fumée empêche les nouveaux tirs à distance quand tu es dedans. Le cercle jaune estime le premier impact sur le décor sans prévoir les mouvements ennemis. Les ressources reviennent en 25 secondes de jeu, les cochons en 35 secondes. Chaque vague rend 20 PV.
 
-## Rendu de la V0.10
+## Rendu et sons
 
 Sur un PC équipé d’une carte graphique dédiée, sélectionner **Ultra PC**. Le jeu utilise des ombres de 4 096 pixels, des reflets calculés à partir d’un environnement HDR et une occlusion ambiante sur les appareils compatibles. Le ciel panoramique est indépendant de l’éclairage. Les modes allégés réduisent la résolution du rendu et les effets.
 
 Les personnages et les animaux sont de vrais modèles 3D riggés, issus de la bibliothèque Microsoft Rocketbox : visages et vêtements en haute définition, relief et rugosité, trois nuances de tenue par rôle. La marche, la course et l’attente des humains viennent de captures de mouvement. L’allure suit la distance réellement parcourue, avec un fondu entre chaque animation. Les coups partent avant l’impact pour que la hache touche au moment des dégâts, le buste encaisse les tirs et les corps tombent en suivant la pente.
 
 Le chamois marche, trotte, galope en charge et donne un coup de tête. Le cochon fouille le sol, se promène et détale quand il est touché. Le bras du joueur, les vivres et la carabine ont aussi été refaits.
+
+Le cerf, le lynx, le sanglier, le tétras, le traileur et la vététiste suivent la même chaîne de fabrication. Les roues et le pédalier du VTT tournent avec la distance parcourue.
+
+Les explosions combinent boule de feu, fumée, débris, onde de choc et trace au sol. Chaque impact dépend de la surface : bois, pierre, terre, eau, feuillage. Les cris d’animaux viennent d’enregistrements réels sous CC0, les voix sont synthétiques et les tirs sont synthétisés. Tous les sons sont placés dans l’espace.
 
 Les sapins proches ont un tronc et des branches en volume. Au loin, des silhouettes de sapins entrecroisées permettent de couvrir les versants en limitant le nombre de triangles.
 
@@ -79,7 +103,7 @@ Les modèles et textures sont versionnés dans `public/assets`. La compilation a
 
 ## Technique et licences
 
-Babylon.js, TypeScript, Vite, WebGPU, WebGL 2 et Havok. Modèles et textures de [Poly Haven](https://polyhaven.com/license) sous CC0. Personnages, animaux et captures de mouvement adaptés de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) © 2020 Microsoft sous licence MIT. `scripts/vivants/construire.sh` les reconstruit avec Blender (module Python `bpy`). Voir public/CREDITS.txt.
+Babylon.js, TypeScript, Vite, WebGPU, WebGL 2 et Havok. Modèles et textures de [Poly Haven](https://polyhaven.com/license) sous CC0. Personnages, animaux et captures de mouvement adaptés de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) © 2020 Microsoft sous licence MIT. `scripts/vivants/construire.sh` les reconstruit avec Blender (module Python `bpy`), ainsi que les sons. Les voix masculines sont publiées sous CC BY-SA 4.0. Voir public/CREDITS.txt.
 
 
 ## Tests

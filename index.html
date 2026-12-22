@@ -19,13 +19,22 @@
         </div>
         <div class="mission">
           <small>SURVIE · SOLO</small><strong id="wave">VAGUE 01</strong
-          ><span id="remaining">0 rivaux</span>
+          ><span id="remaining">0 rivaux</span><span id="score">0 pts</span>
           <div class="wavebar"><i id="progress"></i></div>
         </div>
-        <button id="pause" class="icon" aria-label="Pause">Ⅱ</button>
+        <button type="button" id="pause" class="icon" aria-label="Pause">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z"/></svg>
+        </button>
       </header>
+      <div id="boss" hidden role="status">
+        <b id="bossNom"></b>
+        <div class="wavebar"><i id="bossVie"></i></div>
+      </div>
+      <div id="gains" aria-live="off"></div>
       <div hidden id="scope"></div>
-      <button hidden id="zoom">×4</button>
+      <button type="button" hidden id="zoom" aria-label="Lunette">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 1 1-4.7 13.3L2.6 19.5 1.2 18l3.2-3.2A7.5 7.5 0 0 1 10.5 3zm0 2.2a5.3 5.3 0 1 0 0 10.6 5.3 5.3 0 0 0 0-10.6zM9.5 7.6h2v2h2v2h-2v2h-2v-2h-2v-2h2z"/></svg><span id="zoomTexte">×4</span>
+      </button>
       <div id="poison"></div>
       <div id="heal"></div>
       <div id="reticle"><i></i><i></i><i></i><i></i><b></b></div>
@@ -67,9 +76,15 @@
         <div id="joystick"><div id="stick"></div></div>
         <div id="lookzone"></div>
         <div class="touchbuttons">
-          <button id="jump" aria-label="Sauter">↑</button
-          ><button id="run" aria-label="Courir">»</button
-          ><button id="fire" aria-label="Lancer">LANCER</button>
+          <button type="button" id="jump" aria-label="Sauter">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l7 8h-4.4v8H9.4v-8H5z"/></svg>
+          </button>
+          <button type="button" id="run" aria-label="Courir">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l7 7-7 7V5zm9 0l7 7-7 7V5z"/></svg>
+          </button>
+          <button type="button" id="fire" aria-label="Lancer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 1.5h2v5h-2zM11 17.5h2v5h-2zM1.5 11h5v2h-5zM17.5 11h5v2h-5z"/><circle cx="12" cy="12" r="1.9"/></svg>
+          </button>
         </div>
       </div>
     </div>
@@ -82,10 +97,17 @@
         <p class="lead">La bataille des Vosges.</p>
         <p id="description">
           Suis une arme grisée pour la trouver. Évite le munster, même le tien !
-          Les tartes rendent 35 PV. Gare aux haches et aux charges des chamois.
+          Les tartes rendent 35 PV. Vise la tête : les dégâts sont plus que
+          doublés.
         </p>
         <nav id="maps" aria-label="Choisir la carte"></nav>
         <div id="mapdesc"></div>
+        <div id="recordCarte"></div>
+        <section id="difficulte">
+          <span id="niveauTitre">Difficulté</span>
+          <div id="niveaux" role="radiogroup" aria-labelledby="niveauTitre"></div>
+          <small id="niveauDetail"></small>
+        </section>
         <div id="loadstatus">
           <span class="dot"></span> Initialisation du monde 3D…
         </div>
@@ -99,16 +121,16 @@
         </div>
         <section id="modes" hidden>
           <div class="duo">
-            <button id="coop">Coop · 2 vs PNJ</button
-            ><button id="duel" aria-controls="formats" aria-expanded="false">
+            <button type="button" id="coop">Coop · 2 vs PNJ</button
+            ><button type="button" id="duel" aria-controls="formats" aria-expanded="false">
               Duel · 1 vs 1
             </button>
           </div>
           <section hidden id="formats">
             <small>FORMAT DU DUEL</small>
             <div class="duo">
-              <button id="timed">3 minutes<span>Meilleur score</span></button
-              ><button id="race">
+              <button type="button" id="timed">3 minutes<span>Meilleur score</span></button
+              ><button type="button" id="race">
                 10 éliminations<span>Premier à 10</span>
               </button>
             </div>
@@ -119,19 +141,19 @@
               aria-label="Code ou lien du salon"
               placeholder="Code ou lien du salon"
               autocomplete="off"
-            /><button id="join">Rejoindre</button>
+            /><button type="button" id="join">Rejoindre</button>
           </div>
         </section>
         <section id="room" hidden>
           <div id="roomStatus" role="status"></div>
           <div class="duo" id="sharing" hidden>
             <strong id="token"></strong
-            ><button id="copy">Copier le lien</button>
+            ><button type="button" id="copy">Copier le lien</button>
           </div>
-          <button id="leave">Quitter le salon</button>
+          <button type="button" id="leave">Quitter le salon</button>
         </section>
-        <button id="start" disabled>CHARGEMENT…</button
-        ><button id="restart" hidden>RECOMMENCER</button>
+        <button type="button" id="start" disabled>CHARGEMENT…</button
+        ><button type="button" id="restart" hidden>RECOMMENCER</button>
         <details id="manual">
           <summary>Guide des armes · G</summary>
           <p>Choisis une arme pour jouer avec elle ou suivre sa piste.</p>
@@ -145,7 +167,7 @@
           </div>
         </div>
         <footer>
-          <span id="renderer">Rendu 3D</span><span>V0.10 · Hautes-Vosges</span>
+          <span id="renderer">Rendu 3D</span><span>V0.11 · Hautes-Vosges</span>
         </footer>
       </div>
     </div>

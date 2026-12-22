@@ -1199,3 +1199,289 @@ summary {
   font-weight: 500;
   margin-top: 3px;
 }
+/* ---- V0.11 : real buttons, never selectable text ------------------------- */
+html,
+body,
+#hud,
+#hud *,
+button,
+#maps a,
+canvas {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+input,
+#token {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+#hud svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  fill: currentColor;
+  pointer-events: none;
+}
+#pause {
+  width: 46px;
+  height: 46px;
+  padding: 11px;
+  display: grid;
+  place-items: center;
+}
+.touchbuttons button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: linear-gradient(#24402ce6, #14261ae6);
+  border: 2px solid #dce8c5a8;
+  box-shadow:
+    0 4px 0 #07100acc,
+    0 7px 14px #0007;
+  transition: transform 0.05s;
+}
+.touchbuttons button svg {
+  width: 52%;
+  height: 52%;
+}
+.touchbuttons button:active {
+  transform: translateY(3px) scale(0.96);
+  box-shadow: 0 1px 0 #07100acc;
+  background: #4d7a52;
+}
+.touchbuttons #fire {
+  background: linear-gradient(#e0f5b4, #a9cd72);
+  border-color: #f4ffdd;
+}
+.touchbuttons #fire svg {
+  width: 62%;
+  height: 62%;
+}
+.touchbuttons #jump,
+.touchbuttons #run {
+  width: 54px;
+  height: 54px;
+}
+.touchbuttons {
+  grid-template-columns: 54px 54px;
+}
+#zoom {
+  display: grid;
+  grid-template-columns: 20px auto;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  height: 46px;
+  padding: 6px 11px;
+  border: 2px solid #caff8890;
+}
+#zoom svg {
+  width: 20px;
+  height: 20px;
+}
+.slot {
+  overflow: hidden;
+}
+.slot .vivre {
+  width: 40px;
+  height: 34px;
+  margin: 1px auto -1px;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.slot.locked .vivre {
+  filter: grayscale(1) brightness(1.15);
+  opacity: 0.75;
+}
+.slot b,
+.slot i,
+.slot u {
+  pointer-events: none;
+}
+#score {
+  display: block;
+  font-weight: 800;
+  font-size: 14px !important;
+  color: #ffd98a !important;
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+#boss {
+  position: absolute;
+  top: 118px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, 62vw);
+  text-align: center;
+  pointer-events: none;
+}
+#boss b {
+  font-family: Impact, "Arial Narrow", sans-serif;
+  letter-spacing: 2px;
+  font-weight: 400;
+  font-size: 19px;
+  color: #ffd2b0;
+  text-shadow: 0 2px 5px #000;
+}
+#boss .wavebar {
+  height: 9px;
+  margin-top: 4px;
+  background: #1d0c08c9;
+  border: 1px solid #ffb48a70;
+}
+#boss .wavebar i {
+  background: linear-gradient(#e8683c, #a32c14);
+  transition: width 0.15s;
+}
+#gains {
+  position: absolute;
+  top: 43%;
+  left: calc(50% + 74px);
+  pointer-events: none;
+  display: grid;
+  gap: 3px;
+}
+#gains div {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f3ecc9;
+  text-shadow: 0 1px 3px #000;
+  animation: gain 1.9s ease-out both;
+  white-space: nowrap;
+}
+#gains .fort {
+  color: #ffb561;
+  font-size: 15px;
+}
+@keyframes gain {
+  0% {
+    opacity: 0;
+    transform: translateX(-9px);
+  }
+  9%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-13px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #gains div {
+    animation: none;
+  }
+}
+#hitmarker.tete {
+  color: #ff9d5c;
+  font-size: 1.5em;
+}
+#maps a small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0;
+  font-weight: 500;
+  color: inherit;
+  opacity: 0.8;
+  margin-top: 2px;
+}
+#recordCarte {
+  font-size: 12px;
+  color: #ffd98a;
+  margin-top: 4px;
+}
+#difficulte {
+  margin: 14px 0 4px;
+  font-size: 13px;
+}
+#niveaux {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 7px 0 5px;
+}
+#niveaux button {
+  background: #0d211ee0;
+  color: #e8f0db;
+  border: 1px solid #dfeccd55;
+  border-radius: 5px;
+  padding: 10px 4px;
+  min-height: 42px;
+  font-weight: 700;
+}
+#niveaux button[aria-checked="true"] {
+  background: #c9e69e;
+  color: #172818;
+  border-color: #eaffc8;
+}
+#niveaux button:focus-visible,
+#maps a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+#niveauDetail {
+  letter-spacing: 0;
+  font-weight: 500;
+}
+@media (pointer: coarse) {
+  .slot .vivre {
+    width: 30px;
+    height: 24px;
+  }
+  .slot b {
+    display: none;
+  }
+  #boss {
+    top: 84px;
+  }
+  #boss b {
+    font-size: 14px;
+  }
+  #gains {
+    left: calc(50% + 34px);
+    top: 36%;
+  }
+  #gains div {
+    font-size: 11px;
+  }
+}
+@media (max-height: 500px) {
+  .touchbuttons #jump,
+  .touchbuttons #run {
+    width: 46px;
+    height: 46px;
+  }
+  .touchbuttons {
+    grid-template-columns: 46px 46px;
+  }
+  #boss {
+    top: 14px;
+    left: 34%;
+    width: 25vw;
+  }
+  #difficulte {
+    margin: 6px 0 2px;
+  }
+  #niveaux button {
+    min-height: 36px;
+    padding: 5px;
+  }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .slot .vivre {
+    width: 34px;
+    height: 30px;
+  }
+  #boss {
+    top: 118px;
+  }
+  #toast {
+    top: 172px;
+  }
+}

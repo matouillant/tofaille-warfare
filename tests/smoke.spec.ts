@@ -26,10 +26,12 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
   await expect(page.locator(".locked")).toHaveCount(7);
   await page.evaluate(() => {
     const g = (window as any).__game;
+    g.vague([1, 0, 0, 0, 0]);
     g.enemyList[0].root.position.set(0, 0, -2);
+    g.enemyList[0].hp = 300;
   });
   await page.mouse.click(640, 360);
-  await expect(page.locator("#result")).toContainText("34");
+  await expect(page.locator("#result")).toContainText("−34 PV");
   await page.keyboard.press("6");
   await expect(page.locator("#guide")).toContainText("Cochon");
   await page.screenshot({ path: "/tmp/v3.jpg" });
@@ -47,10 +49,10 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
     const e = g.enemyList[0],
       hp = e.hp;
     e.root.position.set(3, 0, 8.5);
-    shoot(v(3, 1.68, 5), v(3, 1.68, 9));
+    shoot(v(3, 1.3, 5), v(3, 1.3, 9));
     const wall = hp - e.hp;
     e.root.position.set(0, 0, 8.5);
-    shoot(v(0, 1.68, 5), v(0, 1.68, 9));
+    shoot(v(0, 1.3, 5), v(0, 1.3, 9));
     const door = hp - e.hp;
     const pig = g.supplies.find((s: any) => s.hp),
       p = pig.root.position;
@@ -97,7 +99,7 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
   expect(
     await page.evaluate(() => {
       const g = (window as any).__game;
-      return [g.enemies, g.enemyList[0].hp];
+      return [g.restants, g.convoquer(0, 30, 0).hp];
     }),
   ).toEqual([9, 72]);
   await page.keyboard.press("g");

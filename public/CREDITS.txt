@@ -1,12 +1,28 @@
-Tofaille Warfare 0.10
+Tofaille Warfare 0.11
 Characters, animals, first-person arm and motion capture: adapted from the Microsoft Rocketbox
 Avatar Library, Copyright (c) 2020 Microsoft, MIT License (full text at the end of this file).
 https://github.com/microsoft/Microsoft-Rocketbox
 Models: Gardener_Male_01, Delivery_Male_01, Construction_Male_01, Wood_Male_01, Male_Adult_05,
-Goat_Brown_01 (reshaped and repainted as a chamois), Pig_Pink_01.
+Goat_Brown_01 (reshaped and repainted as a chamois), Pig_Pink_01 (also reshaped as a wild boar),
+Sports_Male_04, Female_Adult_12, Dog_GermanShepard_01 (reshaped and repainted as a lynx),
+Deer_Roe_Tabby_01 (reshaped as a red stag), Bird_Rooster_Brown_01 (reshaped as a capercaillie).
 Modifications: expressions, grips, combined skeletons, web textures, felt hat, axe, combat and fall
 animations, all quadruped gaits. Sources in scripts/vivants.
-Food and rifle modelled for this game (scripts/vivants/vivres.py).
+Food and rifle modelled for this game (scripts/vivants/vivres.py), as are the mountain bike, the
+trail-running vest, the poles and the antlers.
+
+Sounds (scripts/vivants/sons.py)
+Animal calls, footsteps, door and ambience: clips released under CC0 on Freesound by tompallant,
+felix.blume, TheAcidRomance, JarredGibb, zwier, lolamadeus, Oneirophile, aminut, temawas,
+RutgerMuller, Ryding, dwareing, urupin and toiletrolltube, picked from the ESC-50 collection
+(https://github.com/karolpiczak/ESC-50), then trimmed, filtered and pitch-shifted.
+Shots, explosions and impacts are synthesised for this game.
+Spoken lines are synthetic voices made with Piper, then pitched, compressed and filtered:
+- female lines (vtt_dit, vtt_mal, vtt_fin): voice "siwis", trained on the SIWIS French Speech Synthesis Database,
+  University of Edinburgh, CC BY 4.0, https://datashare.is.ed.ac.uk/handle/10283/2353
+- all other lines (*_dit, *_mal, *_fin): voice "upmc" (speaker pierre), trained on upmc-pierre-data, MaryTTS / UPMC, CC BY-SA 4.0,
+  https://github.com/marytts/upmc-pierre-data. These audio files are shared under the same licence,
+  https://creativecommons.org/licenses/by-sa/4.0/
 Environment and food scans, CC0, https://polyhaven.com/license
 kloofendal_48d_partly_cloudy_puresky, fern_02, fir_tree_01 (branch), pine_sapling_small, rock_moss_set_01, sweet_potato, forest_ground_04, rustic_stone_wall, weathered_planks, roof_tiles_14, pine_bark.
 Additional Poly Haven CC0 assets, resized for the web:

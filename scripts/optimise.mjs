@@ -11,7 +11,8 @@ for (const f of fs.readdirSync(src).filter((f) => f.endsWith(".glb"))) {
   for (const a of doc.getRoot().listAnimations())
     for (const c of a.listChannels()) {
       const path = c.getTargetPath(), name = c.getTargetNode()?.getName() ?? "";
-      if (path === "scale" || (path === "translation" && !/Pelvis/.test(name))) c.dispose();
+      const os = /Pelvis|Velo/.test(name) ;
+      if ((path === "scale" && !/^rooster . UpperArm/.test(name)) || (path === "translation" && !os)) c.dispose();
     }
   await doc.transform(
     resample({ tolerance: 0.0004 }),

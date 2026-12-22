@@ -58,15 +58,17 @@ def export(arm,ms,rig,A,name,scale=1):
 def cyc(c): return c+[copy(c[0])]
 def cut(frames,a,b,k):
     f=frames; n=b-a-k; return f[a:b],n,k
-def person(fbx,name,walk,run,idle,attack,grips,hatted=False,axed=False,jaw=0,extra=None):
-    reset(); src={k:sample(find(f'm_{k}.max.fbx'),r) for k,r in((walk,None),(run,None),(idle[0],range(idle[1],idle[2])))}
-    arm,ms=load_avatar(find(fbx+'.fbx')); dress(ms,name); rig=Rig(arm)
-    P=rig.pose()
-    for s in 'RL': curl(rig,P,s,grips[s=='L'],thumb=1 if grips[s=='L']>.8 else .3)
-    HR,HL=handframe(rig,P,'R'),handframe(rig,P,'L')
+def frown(rig,arm):
     # a hard frown, from the facial bones
     for n,v in {'RInnerEyebrow':(.004,-.001,-.0065),'LInnerEyebrow':(-.004,-.001,-.0065),'MMiddleEyebrow':(0,-.002,-.006),'ROuterEyebrow':(0,0,.0025),'LOuterEyebrow':(0,0,.0025),'REyeBlinkTop':(0,0,-.0018),'LEyeBlinkTop':(0,0,-.0018),'RMouthCorner':(0,.001,-.004),'LMouthCorner':(0,.001,-.004),'MUpperLip':(0,0,.0015)}.items():
         if B+n in rig.names: arm.pose.bones[B+n].location=rig.rest[B+n].to_3x3().inverted()@Vector(v)
+def person(fbx,name,walk,run,idle,attack,grips,hatted=False,axed=False,jaw=0,extra=None,custom=None):
+    reset(); src={k:sample(find(f'm_{k}.max.fbx'),r) for k,r in((walk,None),(run,None),(idle[0],range(idle[1],idle[2])))}
+    arm,ms=load_avatar(find(fbx+'.fbx')); (custom['skin'] if custom else dress)(ms,name); rig=Rig(arm)
+    P=rig.pose()
+    for s in 'RL': curl(rig,P,s,grips[s=='L'],thumb=1 if grips[s=='L']>.8 else .3)
+    HR,HL=handframe(rig,P,'R'),handframe(rig,P,'L')
+    frown(rig,arm)
     keep=[n for n in rig.names if not isface(n) and 'Finger' not in n]
     if hatted:
         for o in ms:
@@ -94,7 +96,9 @@ def person(fbx,name,walk,run,idle,attack,grips,hatted=False,axed=False,jaw=0,ext
         rig.turn(P,B+'Pelvis',(0,0,1),-math.degrees(math.atan2(f.x,-f.y))*.8)
         for s,(p,q) in feet.items(): 
             hip=rig.fk(P)[B+s+' Thigh'].translation; rig.ik(P,B+s+' Thigh',B+s+' Calf',B+s+' Foot',p,(p+hip)/2+Vector((.12 if s=='L' else -.12,-1,.2))); rig.setworld(P,B+s+' Foot',q)
-    base=copy(idl[len(idl)//3]); A['attente']=cyc(idl); A['marche']=moving(walk); A['course']=moving(run)
+    if custom: A['attente']=idl; A['marche']=moving(walk); A['course']=moving(run); custom['poles'](rig,A,{'R':HR,'L':HL}); idl=A['attente']
+    base=copy(idl[len(idl)//3]); A['attente']=cyc(idl)
+    if not custom: A['marche']=moving(walk); A['course']=moving(run)
     if axed:
         # right wrist keeps the haft level with the ground while the arm swings
         for key in('attente','marche','course'):
@@ -107,6 +111,7 @@ def person(fbx,name,walk,run,idle,attack,grips,hatted=False,axed=False,jaw=0,ext
     A['chute']=fall_back(rig,base); A['effondrement']=fall_front(rig,base)
     if hatted: ms.append(hat(arm,(0,-.012,1.752)))
     if axed: ax=axe(); hold(arm,rig,ax,HR); ms.append(ax)
+    if custom: ms+=custom['extra'](ms[0],arm,rig,HR,HL)
     export(arm,ms,rig,A,name); INFO[name]['v']=[round(v,3) for v in meta.values()]
     return arm,ms,rig,A
 THROW=lambda r,b,*a:fling(r,b,[(.32,(-.46,.26,1.64),(.22,-.46,1.42),-8,38,.03,.5),(.42,(-.44,.08,1.78),(.3,-.3,1.3),0,14,.04,.9),(.52,(-.2,-.62,1.68),(.36,-.02,1.12),16,-26,.06,1),(.68,(.12,-.42,.92),(.4,.1,1.05),32,-38,.09,1)],34,.42)

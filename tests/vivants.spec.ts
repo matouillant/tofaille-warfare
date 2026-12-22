@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 test("Allures, coups, chutes et corps retirés", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/?carte=ferme");
+  await page.goto("/?carte=cretes");
   await expect(page.locator("#start")).toBeEnabled({ timeout: 60000 });
   const seen = await page.evaluate(() => {
     const g = (window as any).__game;
@@ -10,11 +10,11 @@ test("Allures, coups, chutes et corps retirés", async ({ page }) => {
     (document.querySelector("#quality") as HTMLSelectElement).value = "low";
     (document.querySelector("#start") as HTMLElement).click();
     g.scene.animationsEnabled = true;
+    // Nobody else may walk in while the nodes are counted.
+    g.vague([]);
     const playing = (e: any) => e.corps.clip;
     const out: any = { clips: [] };
-    const first = [0, 1, 2, 3].map((k) =>
-      g.enemyList.find((e: any) => e.kind === k),
-    );
+    const first = [0, 5, 8, 3].map((k, i) => g.convoquer(k, 10 + i * 2, 0));
     // Rest, walk, run: the clip follows the ground covered.
     for (const speed of [0, 1.2, 4])
       for (const e of first) {
@@ -43,7 +43,7 @@ test("Allures, coups, chutes et corps retirés", async ({ page }) => {
   expect(seen.clips).toEqual([
     ...["attente", "attente", "attente", "attente"],
     ...["marche", "marche", "marche", "marche"],
-    ...["course", "course", "course", "trot"],
+    ...["course", "course", "trot", "trot"],
     "attaque",
   ]);
   expect(seen.left).toBe(1);

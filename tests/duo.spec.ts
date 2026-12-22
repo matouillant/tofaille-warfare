@@ -49,7 +49,7 @@ for (const mode of ["duel", "chrono", "coop"])
     const game = (p: typeof a) =>
       p.evaluate(() => {
         const g = (window as any).__game;
-        return [g.enemies, g.hp, g.net.otherHP, g.wave];
+        return [g.restants, g.hp, g.net.otherHP, g.wave];
       });
     await expect
       .poll(() => game(b), { timeout: 18000 })
@@ -136,10 +136,11 @@ for (const mode of ["duel", "chrono", "coop"])
     } else {
       await a.evaluate(() => {
         const g = (window as any).__game;
-        g.enemyList.forEach((e: any, i: number) =>
-          e.root.position.set(30 + i, 0, 20),
-        );
-        g.enemyList[0].root.position.set(2, 0, -3);
+        g.vague([1, 0]);
+        const e = g.enemyList[0];
+        e.root.position.set(2, 0, -3);
+        e.hp = 200;
+        e.attack = 60;
       });
       await b.evaluate(() => {
         (window as any).__game.selectWeapon(0);
@@ -151,7 +152,7 @@ for (const mode of ["duel", "chrono", "coop"])
             () => p.evaluate(() => (window as any).__game.enemyList[0].hp),
             { timeout: 12000 },
           )
-          .toBe(33);
+          .toBe(166);
       await a.evaluate(() => {
         const g = (window as any).__game;
         g.supplies.find((s: any) => s.w === 7).root.position.set(2, 0, -7);
@@ -161,6 +162,7 @@ for (const mode of ["duel", "chrono", "coop"])
       });
       await a.evaluate(() => {
         const g = (window as any).__game;
+        g.file.length = 0;
         for (const e of [...g.enemyList]) g.damageEnemy(e, 1000);
       });
       await expect
@@ -168,9 +170,8 @@ for (const mode of ["duel", "chrono", "coop"])
         .toEqual([9, 100, 100, 2]);
       await a.evaluate(() => {
         const g = (window as any).__game;
-        g.enemyList.forEach((e: any, i: number) =>
-          e.root.position.set(65 + i, 0, 45),
-        );
+        g.vague([0]);
+        g.enemyList[0].root.position.set(90, 0, 90);
         g.scene.activeCamera.position.x = -11;
         g.zone(g.net.remote.clone(), 3);
       });
