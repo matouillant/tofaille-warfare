@@ -191,12 +191,6 @@ test("Coop à trois sur quatre places : vagues, cibles et K.-O.", async ({ brows
   await expect(a.locator("#force")).toHaveText("Commencer à 3", { timeout: 9000 });
   await a.locator("#force").click();
   for (const p of pages) await expect(p.locator("#overlay")).toBeHidden({ timeout: 20000 });
-  // The fourth comes too late.
-  const e = await browser.newPage();
-  await e.goto("/?local=1&carte=ferme#" + code);
-  await expect(e.locator("#loadstatus")).toHaveText("SALON FERMÉ", { timeout: 90000 });
-  await expect(e.locator("#roomStatus")).toContainText("déjà commencé");
-  await e.close();
   // Seven rivals for two players, ten for three.
   await expect
     .poll(() => c.evaluate(() => (window as any).__game.restants), { timeout: 15000 })
@@ -211,9 +205,17 @@ test("Coop à trois sur quatre places : vagues, cibles et K.-O.", async ({ brows
   });
   await expect.poll(async () => (await etat(b)).hp[2], { timeout: 25000 }).toBeLessThan(100);
   expect((await etat(b)).hp.slice(0, 2)).toEqual([100, 100]);
+  // Loading another 3D scene can take longer than a full enemy approach.
+  // Stop the targeting scenario before attempting to join the running room.
+  await a.evaluate(() => (window as any).__game.vague([]));
+  // The fourth comes too late.
+  const e = await browser.newPage();
+  await e.goto("/?local=1&carte=ferme#" + code);
+  await expect(e.locator("#loadstatus")).toHaveText("SALON FERMÉ", { timeout: 90000 });
+  await expect(e.locator("#roomStatus")).toContainText("déjà commencé");
+  await e.close();
   await a.evaluate(() => {
     const g = (window as any).__game;
-    g.vague([]);
     for (const j of g.net.joueurs) j.hp = 1;
     for (const j of g.net.joueurs) g.zone(j.pos.clone(), 3);
   });
