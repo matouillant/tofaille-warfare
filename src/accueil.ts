@@ -146,7 +146,7 @@ initEcran(() => quitterEcran());
 
 // The graphics level is kept from one map to the next; automatic by default.
 const qualite = $<HTMLSelectElement>("quality"),
-  cleQualite = "tofaille.qualite";
+  cleQualite = "tofaille.qualite17"; // everyone starts again from Automatique
 try {
   const q = localStorage.getItem(cleQualite);
   if (q && [...qualite.options].some((o) => o.value === q)) qualite.value = q;

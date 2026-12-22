@@ -46,7 +46,7 @@ import {
   surPleinEcranQuitte,
 } from "./accueil";
 import { actif } from "./cave";
-import { PLANCHER, Regulateur, SOMMET, cranDe, images, verts, type Detail, type Vert } from "./detail";
+import { Regulateur, SOMMET, cranDe, images, verts, type Detail, type Vert } from "./detail";
 import { aideVisee, resterAllume, sensibilite, surDepart, vibrer } from "./ecran";
 import { choisir, derive, frein, plier, type Cible, type Ecart } from "./visee";
 import { compter, essouffle, souffler, suivreProgression, abandonne, toutArreter } from "./souffle";
@@ -4450,14 +4450,15 @@ function detailler(d: Detail) {
   if (detail?.vert !== d.vert) garnir(verts[d.vert]);
   detail = { ...d };
 }
-const cleDetail = "tofaille.detail";
+// Not the first name used: levels found with a higher target are forgotten.
+const cleDetail = "tofaille.detail35";
 function cranConnu() {
   // Where this machine ended up last time; otherwise a hopeful guess.
   try {
     const c = Number(localStorage.getItem(cleDetail) ?? NaN);
     if (Number.isInteger(c) && c >= 0 && c <= SOMMET) return c;
   } catch {}
-  return software ? 0 : mobile ? PLANCHER + 3 : SOMMET;
+  return software ? 0 : SOMMET;
 }
 const regulateur = new Regulateur(
   cranConnu(),
@@ -4476,7 +4477,8 @@ const regulateur = new Regulateur(
 const automatique = () => !($<HTMLSelectElement>("quality").value in fixes);
 function quality() {
   detailler(automatique() ? cranDe(regulateur.cran) : fixes[$<HTMLSelectElement>("quality").value]);
-  regulateur.pause();
+  // The first seconds are spent preparing what has never been drawn yet.
+  regulateur.pause(4);
 }
 let moteur = "";
 /** Under the settings: what the machine is doing. */

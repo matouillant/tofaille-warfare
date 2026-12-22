@@ -98,6 +98,15 @@ test("Mobile : le plein écran survit à tous les choix du menu", async ({ brows
   const page = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  // Some browsers say "display-mode: fullscreen" as soon as a page is in full screen,
+  // which must not be mistaken for a game installed on the home screen.
+  await page.addInitScript(() => {
+    const vrai = window.matchMedia.bind(window);
+    window.matchMedia = (q: string) =>
+      /display-mode/.test(q)
+        ? ({ matches: !!window.top!.document.fullscreenElement, media: q } as MediaQueryList)
+        : vrai(q);
+  });
   const plein = () => page.evaluate(() => !!document.fullscreenElement);
   await page.goto("/?carte=ferme");
   await page.locator("#ecran").tap();
@@ -131,7 +140,7 @@ test("Mobile : le plein écran survit à tous les choix du menu", async ({ brows
   await expect(f.locator("#overlay")).toBeHidden();
   expect(await plein()).toBe(true);
   // Left from inside the frame: the game pauses.
-  await f.locator("#ecranJeu").tap();
+  await f.locator("#ecranJeu").tap({ timeout: 10000 });
   await expect.poll(plein).toBe(false);
   await expect(f.locator("#overlay")).toBeVisible();
   // Leaving a room starts the page afresh: same care.

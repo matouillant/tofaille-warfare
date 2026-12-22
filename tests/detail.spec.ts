@@ -13,7 +13,8 @@ function jouer(
   const r = new Regulateur(depart, () => {}),
     suite: number[] = [];
   let t = 0,
-    dernier = 0;
+    dernier = 0,
+    dessin = 0;
   while (t < secondes) {
     const d = cranDe(r.cran),
       i = images.bureau[d.image],
@@ -24,9 +25,12 @@ function jouer(
       // Fighting makes some seconds heavier than others.
       bruit = 1 + 0.06 * Math.sin(t * 0.9) + 0.03 * Math.sin(t * 7),
       brut = Math.max(fixe, ms * (vert * touffu * (0.4 + 0.6 / i.echelle ** 2) + (1 - vert) * image)) * bruit,
-      dt = Math.max(1, Math.ceil((brut * hz) / 1000 - 1e-6)) / hz,
+      // Frames are shown at the next refresh, but the following one is already under way.
+      fini = Math.max(dessin + brut / 1000, t + 1e-4),
+      dt = Math.ceil(fini * hz - 1e-6) / hz - t,
       avant = r.changements;
-    r.mesurer(dt);
+    dessin = Math.max(fini, t);
+    if (dt > 0) r.mesurer(dt);
     t += dt;
     if (r.changements !== avant) dernier = t;
     if (t > secondes - 60) suite.push(dt);
@@ -36,33 +40,36 @@ function jouer(
 const ULTRA = images.bureau.length - 1;
 
 test("Détail automatique : seule la végétation cède, l’image reste en Ultra", () => {
-  for (const hz of [60, 144]) {
-    const m = jouer({ ms: 6, hz }, 300);
-    expect(m.r.cran).toBe(SOMMET);
-  }
+  // 35 pictures a second are enough: up to there, everything stays, everywhere.
+  for (const hz of [60, 144])
+    for (const ms of [6, 16, 20, 25]) {
+      const m = jouer({ ms, hz }, 300);
+      expect(m.r.cran).toBe(SOMMET);
+      expect(m.r.changements).toBe(0);
+    }
   // Slower and slower machines: greener ones never get less than leaner ones.
   let avant = verts.length;
-  for (const ms of [18, 22, 28, 36]) {
+  for (const ms of [30, 36, 45, 58]) {
     const m = jouer({ ms, hz: 60 }, 300);
     expect(m.image).toBe(ULTRA);
-    expect(m.fps).toBeGreaterThan(50);
+    expect(m.fps).toBeGreaterThan(32);
     expect(m.vert).toBeLessThanOrEqual(avant);
     avant = m.vert;
   }
   expect(avant).toBeLessThan(verts.length - 3);
   // Last resort only: nothing green left to spare, and still not playable.
-  const lente = jouer({ ms: 170, hz: 60 }, 120);
+  const lente = jouer({ ms: 260, hz: 60 }, 200);
   expect(lente.vert).toBe(0);
   expect(lente.image).toBeLessThan(ULTRA);
-  expect(lente.fps).toBeGreaterThan(36);
-  const perdue = jouer({ ms: 1500, hz: 60 }, 120);
+  expect(lente.fps).toBeGreaterThan(23);
+  const perdue = jouer({ ms: 2500, hz: 60 }, 200);
   expect(perdue.r.cran).toBe(0);
-  expect(perdue.dernier).toBeLessThan(45);
+  expect(perdue.dernier).toBeLessThan(90);
 });
 
 test("Détail automatique : appareil bridé, rien n’est sacrifié pour rien", () => {
   // Held at 30 pictures a second by a battery saver, or by something else than drawing.
-  for (const m of [jouer({ ms: 8, hz: 30 }, 300), jouer({ ms: 8, hz: 60, fixe: 24 }, 300)]) {
+  for (const m of [jouer({ ms: 8, hz: 30 }, 300), jouer({ ms: 8, hz: 60, fixe: 34 }, 300)]) {
     expect(m.image).toBe(ULTRA);
     expect(m.vert).toBeGreaterThan(verts.length - 3);
   }
@@ -70,9 +77,9 @@ test("Détail automatique : appareil bridé, rien n’est sacrifié pour rien", 
 
 test("Détail automatique : pas de va-et-vient", () => {
   // Just between two steps, for ten minutes: attempts must grow rare.
-  for (const ms of [19, 21, 24, 27, 31, 35]) {
+  for (const ms of [28, 31, 34, 39, 46, 55]) {
     const m = jouer({ ms, hz: 60 }, 600);
-    expect(m.fps).toBeGreaterThan(50);
+    expect(m.fps).toBeGreaterThan(31);
     expect(m.r.changements).toBeLessThan(24);
   }
   // One long frame (a tab coming back, a loading) changes nothing.

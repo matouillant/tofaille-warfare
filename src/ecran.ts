@@ -6,7 +6,7 @@ export const tactile = matchMedia("(pointer:coarse)").matches;
  * back after another tap. So, in full screen, another map opens in a frame that covers
  * this page: the page itself, which holds the full screen, stays.
  */
-type Hote = { aller(url: string): void; marges(): string[] };
+type Hote = { aller(url: string): void; marges(): string[]; installe: boolean };
 const hote: Hote | undefined = (() => {
   try {
     return window.parent !== window ? (window.parent as any).__tofaille : undefined;
@@ -21,10 +21,14 @@ const doc = (hote ? window.parent.document : document) as Document & {
 };
 const racine = doc.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
 const possible = !!(racine.requestFullscreen || racine.webkitRequestFullscreen);
-/** Launched from the home screen: nothing of the browser is left to hide. */
+/**
+ * Launched from the home screen: nothing of the browser is left to hide. A frame opened
+ * in full screen would believe it too: only the page above, at its start, can tell.
+ */
 const installe =
-  matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches ||
-  !!(navigator as any).standalone;
+  hote?.installe ??
+  (matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches ||
+    !!(navigator as any).standalone);
 const plein = () => !!(doc.fullscreenElement ?? doc.webkitFullscreenElement);
 const cle = "tofaille.pleinEcran";
 let voulu = tactile;
@@ -113,6 +117,7 @@ function ouvrir(url: string) {
     "position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
   document.body.append(sonde);
   (window as any).__tofaille = {
+    installe,
     // Called from inside the frame, which is about to disappear: let it finish first.
     aller: (u: string) => setTimeout(() => remplacer(u)),
     marges: () => {

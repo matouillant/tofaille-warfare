@@ -77,8 +77,11 @@ export const cranDe = (cran: number): Detail => ({
 
 const FENETRE = 1.2; // seconds of a measure
 export class Regulateur {
-  /** Frames per second aimed at. Lowered when the device itself is capped. */
-  cible = 55;
+  /**
+   * Beauty first: nothing is given up as long as the game holds this many frames per
+   * second. Lowered when the device itself is capped.
+   */
+  cible = 35;
   fps = 0;
   changements = 0;
   private temps = 0;
@@ -129,8 +132,8 @@ export class Regulateur {
     if (this.repos > 0) return;
     if (fps < this.seuil()) {
       this.stable = 0;
-      // One bad second may come from an explosion; a very bad one does not wait.
-      if (++this.mauvais < 2 && fps > this.seuil() * 0.75) return;
+      // An explosion or a boss coming in is not a slow machine: it has to last.
+      if (++this.mauvais < (fps > this.seuil() * 0.6 ? 4 : 2)) return;
       this.descendre(fps);
       return;
     }
@@ -186,7 +189,7 @@ export class Regulateur {
     if (!this.cran) return;
     this.origine ??= this.cran;
     const part = fps / this.seuil(),
-      pas = part < 0.6 ? 3 : part < 0.82 ? 2 : 1;
+      pas = part < 0.5 ? 3 : part < 0.75 ? 2 : 1;
     // It held for a moment only: that climb was one too many.
     if (this.temps - this.montee < 100) this.punir();
     else this.interdit = Math.max(this.interdit, this.temps + 15);

@@ -14,7 +14,7 @@ FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-aube
 
 ## Fluidité et téléchargements
 
-- **Qualité « Automatique »** (par défaut) : le jeu vise 60 images par seconde en n’allégeant que les sapins et la végétation, les plus coûteux. D’abord les ombres des sapins lointains, puis la densité des plantes et le nombre de sapins éloignés. Le reste demeure en Ultra. La résolution ne baisse qu’en dernier recours, sous 40 images par seconde environ. Le palier trouvé est retenu pour la fois suivante. « Réglages et aide » affiche les images par seconde et la part de végétation.
+- **Qualité « Automatique »** (par défaut) : le jeu reste en Ultra tant qu’il tient 35 images par seconde. En dessous, il n’allège que les sapins et la végétation, les plus coûteux. D’abord les ombres des sapins lointains, puis la densité des plantes et le nombre de sapins éloignés. Le reste demeure en Ultra. La résolution ne baisse qu’en dernier recours, sous 25 images par seconde environ. Le palier trouvé est retenu pour la fois suivante. « Réglages et aide » affiche les images par seconde et la part de végétation.
 - **Cache** : chaque fichier est demandé avec l’empreinte de son contenu et gardé par le navigateur (`public/sw.js`). Une nouvelle version ne télécharge que ce qui a changé. Une carte déjà jouée se relance en solo sans réseau.
 
 ## Jouer à plusieurs
