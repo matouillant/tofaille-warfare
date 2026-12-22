@@ -73,10 +73,36 @@ export class Rameaux extends MaterialPluginBase {
         alpha = alpha*(1.0 + niveau*0.115);
         if (alpha < 0.47) { discard; }
         alpha = 1.0;
+        // The scanned needles are nearly black up close: keep some green in the shade.
+        surfaceAlbedo = max(surfaceAlbedo, ${v3}(0.024, 0.040, 0.013));
       `,
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
         ${l} contre = max(0.0, dot(viewDirectionW, ${v3}(${SOLEIL.map(f)})));
         finalEmissive = finalEmissive + surfaceAlbedo*${v3}(1.0,0.93,0.55)*(0.10 + 1.15*contre*contre);
+      `,
+    };
+  }
+}
+
+/** The painted firs of the horizon step aside when the player walks up to them. */
+class Horizon extends MaterialPluginBase {
+  constructor(material: PBRMaterial) {
+    super(material, "Horizon", 165, {}, true, true);
+  }
+  isCompatible() {
+    return true;
+  }
+  getCustomCode(stage: string, lang?: ShaderLanguage): Record<string, string> | null {
+    if (stage !== "fragment") return null;
+    const gpu = lang === ShaderLanguage.WGSL,
+      lieu = gpu ? "fragmentInputs.vPositionW" : "vPositionW",
+      oeil = gpu ? "scene.vEyePosition" : "vEyePosition",
+      l = gpu ? "let" : "float";
+    return {
+      CUSTOM_FRAGMENT_UPDATE_ALPHA: `
+        ${l} recul = distance(${lieu}.xz, ${oeil}.xz);
+        ${l} grain = fract(sin(dot(floor(${lieu}.xy*9.0) + floor(${lieu}.zz*9.0), ${gpu ? "vec2f" : "vec2"}(12.9898, 78.233)))*43758.5453);
+        if (recul < 26.0 + 12.0*grain) { discard; }
       `,
     };
   }
@@ -131,7 +157,7 @@ export async function planter(scene: Scene, p: Plantation) {
   feuilles.metallic = 0;
   feuilles.roughness = 0.82;
   feuilles.metallicF0Factor = 0.3;
-  feuilles.environmentIntensity = 0.62;
+  feuilles.environmentIntensity = 1.15;
   feuilles.backFaceCulling = false;
   feuilles.twoSidedLighting = false;
   new Rameaux(feuilles);
@@ -142,6 +168,10 @@ export async function planter(scene: Scene, p: Plantation) {
     m.bakeCurrentTransformIntoVertices();
     m.refreshBoundingInfo();
     m.hasVertexAlpha = false;
+    // The shade baked inside the branches comes on top of the real shadows.
+    const teintes = m.name.endsWith("feuilles") && m.getVerticesData("color");
+    if (teintes)
+      m.setVerticesData("color", Array.from(teintes, (c, i) => (i % 4 < 3 ? 0.4 + 0.6 * c : c)));
     m.parent = null;
     m.position.setAll(0);
     m.rotationQuaternion = null;
@@ -175,7 +205,7 @@ export async function planter(scene: Scene, p: Plantation) {
       m.isVisible = true;
       m.isPickable = false;
       m.freezeWorldMatrix();
-      if (loin < 46) p.ombre(m);
+      if (loin < 105) p.ombre(m);
     }
     p.tronc(x, z, r * k, y, h);
   };
@@ -233,6 +263,7 @@ function lointain(scene: Scene, t: Tirage, leger: boolean, texture: Texture) {
   m.backFaceCulling = false;
   m.unlit = true;
   m.albedoColor = new Color3(1.5, 1.5, 1.5);
+  new Horizon(m);
   const positions: number[] = [],
     indices: number[] = [],
     uvs: number[] = [],

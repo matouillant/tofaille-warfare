@@ -8,7 +8,7 @@ test("Zones d’impact, points, difficulté, record et boss", async ({ page }) =
   await expect(page.locator("#niveaux button")).toHaveCount(3);
   await page.locator("#niveaux button", { hasText: "Difficile" }).click();
   await expect(page.locator('[data-id="difficile"]')).toHaveAttribute("aria-checked", "true");
-  await page.locator("#quality").selectOption("low");
+  await page.locator("#quality").selectOption("low", { force: true });
   await page.locator("#start").click();
   const r = await page.evaluate(() => {
     const g = (window as any).__game;
@@ -70,7 +70,7 @@ test("Zones d’impact, points, difficulté, record et boss", async ({ page }) =
   await expect(page.locator("#description")).toContainText("Nouveau record");
   await page.reload();
   await expect(page.locator('#maps [data-id="ferme"] small')).toContainText("Record");
-  await expect(page.locator('#maps [data-id="cretes"] small')).toContainText("Pas encore");
+  await expect(page.locator('#maps [data-id="cretes"] small')).toBeEmpty();
   await expect(page.locator('[data-id="difficile"]')).toHaveAttribute("aria-checked", "true");
   expect(errors).toEqual([]);
 });

@@ -16,15 +16,16 @@ for (const mode of ["duel", "chrono", "coop"])
           if (m.type() === "error") console.log(m.text().slice(0, 200));
         });
         await p.goto("/?local=1&carte=ferme");
-        await p.locator("#quality").selectOption("low");
-        await expect(p.locator("#modes")).toBeVisible({ timeout: 60000 });
+        await p.locator("#quality").selectOption("low", { force: true });
+        await expect(p.locator("#plusieurs")).toBeVisible({ timeout: 60000 });
+        await p.locator("#plusieurs").click();
         return p;
       }),
     );
     const [a, b] = pages;
     const versus = mode !== "coop";
     await a.locator(versus ? "#duel" : "#coop").click();
-    if (versus) await a.locator(mode === "chrono" ? "#timed" : "#race").click();
+    await a.locator(versus ? (mode === "chrono" ? "#timed" : "#race") : '[data-mode="C"]').click();
     await expect(a.locator("#token")).toBeVisible({ timeout: 15000 });
     if (mode === "coop") {
       await b.goto(

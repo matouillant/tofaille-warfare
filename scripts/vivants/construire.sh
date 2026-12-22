@@ -1,6 +1,6 @@
 #!/bin/bash
 # Rebuild public/assets/vivants from Microsoft Rocketbox (MIT).
-# Needs Python with bpy (Blender as a module), numpy and pillow, plus `npm ci`.
+# Needs Python with bpy (Blender as a module), numpy, pillow and opencv-python-headless, plus `npm ci`.
 set -e
 ici=$(cd "$(dirname "$0")" && pwd); jeu=$(cd "$ici/../.." && pwd)
 travail=${1:-$jeu/.vivants}; mkdir -p "$travail/glb"; cd "$travail"
@@ -26,7 +26,7 @@ for c in walk_neutral_01 walk_neutral_02 run_neutral_01 run_slow_01; do prendre 
 for c in idle_angry_01 idle_neutral_01 idle_breathe_01; do prendre "${A}_static/m_$c.max.fbx"; done
 python3 "$ici/textures.py" "$jeu/public/assets/"
 python3 "$ici/sportifs.py" # outfits only
-for s in build bras vivres faune; do python3 "$ici/$s.py"; done
+for s in build vivres bras faune; do python3 "$ici/$s.py"; done
 python3 "$ici/icones.py" "$jeu"
 cd "$jeu" && mkdir -p public/assets/vivants && node scripts/optimise.mjs "$travail/glb" public/assets/vivants
 # Sounds: CC0 field recordings, Piper voices and synthesis (pip: piper-tts soundfile scipy; ffmpeg).

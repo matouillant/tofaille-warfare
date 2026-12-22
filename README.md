@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou à deux. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.12.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.13.
 
 ## Jouer
 
@@ -9,15 +9,23 @@ FPS 3D humoristique en solo ou à deux. Défends la ferme-auberge à coups de po
 - PC : ZQSD / WASD ou flèches, souris pour viser, clic gauche pour lancer. Molette ou 1–8 pour changer d’objet. Maj : sprint ; espace : saut ; Ctrl : accroupissement ; Échap : pause.
 - Mobile : joystick, zone de visée tactile, boutons sprint/saut/lancer et inventaire.
 
-## Jouer à deux
+## Jouer à plusieurs
 
-1. Sur le premier appareil, sélectionne la carte, puis **Coop · 2 vs PNJ** ou **Duel · 1 vs 1**.
-2. Envoie le lien d’invitation en privé. L’autre joueur peut aussi saisir le code dans le menu et cliquer sur **Rejoindre**.
-3. Cliquez tous les deux sur **Je suis prêt**. Sur PC, clique dans la scène pour capturer la souris. Échap met les deux joueurs en pause. Les deux doivent reprendre.
+| Mode | Joueurs | Fin de partie |
+| --- | --- | --- |
+| Coop contre les vagues | 2, 3 ou 4 | Tous K.-O. en même temps |
+| 1 vs 1 | 2 | 3 minutes, ou premier à 10 éliminations |
+| 2 vs 2 | 4 | 5 minutes, ou première équipe à 20 |
+| Chacun pour soi | 4 | 5 minutes, ou premier à 10 |
 
-En coop, les PNJ attaquent le joueur debout le plus proche. Les tirs directs entre alliés sont désactivés. Le munster reste toxique pour tous. Après un K.-O., tiens dix secondes pour que ton coéquipier revienne avec 70 PV. Deux K.-O. simultanés terminent la partie.
+1. Sur le premier appareil, sélectionne la carte, puis ouvre **Multijoueur**. Écris ton nom, puis choisis **Coop** ou **Compétition** et le format.
+2. Envoie le lien d’invitation en privé. Les autres peuvent aussi saisir le code dans le menu et cliquer sur **Rejoindre**.
+3. En 2 vs 2, **Changer d’équipe** permet de choisir son camp. Les équipes doivent être équilibrées.
+4. Cliquez tous sur **Je suis prêt**. S’il manque du monde dans un salon à quatre, l’hôte peut lancer avec **Commencer à 2** ou **à 3**. Échap met tout le monde en pause, et tous doivent reprendre.
 
-En duel, chaque joueur commence avec 100 PV et les patates. Aucun ennemi contrôlé par le jeu. Choisis **3 minutes** pour gagner au meilleur score, avec possibilité de match nul, ou **10 éliminations** pour jouer sans limite de temps jusqu’au dixième point. Chaque mort rapporte un point au rival. Après 3 secondes, tu reviens avec 100 PV et ton équipement. Le chrono s’arrête pendant les pauses communes. Les deux peuvent voter pour la revanche. Les ressources et les tartes sont communes aux deux joueurs dans chaque mode.
+En coop, les PNJ attaquent le joueur debout le plus proche, et les vagues grossissent à partir de trois joueurs. Les tirs entre alliés sont désactivés. Le munster reste toxique pour tous. Après un K.-O., tenez dix secondes pour que le joueur revienne avec 70 PV.
+
+En compétition, chaque joueur commence avec 100 PV et les patates, sans ennemi contrôlé par le jeu. L’élimination revient au dernier adversaire qui a touché, même si le munster finit le travail. Sans adversaire en cause, le point va au camp d’en face, ou se perd en chacun pour soi. Après 3 secondes, tu reviens avec 100 PV et ton équipement. Si un joueur part, la partie continue tant qu’il reste deux camps.
 
 L’hôte calcule les impacts, la vie, les ressources et les vagues. Garde son onglet ouvert. Les joueurs échangent leurs données de partie par WebRTC via PeerJS, sans utiliser le micro ni la caméra. Le service public de mise en relation et les relais peuvent être indisponibles ou bloqués. Partage le lien avec un joueur de confiance. La partie se termine en cas de déconnexion et il faut recréer un salon. Ce mode amical ne dispose pas de protection anti-triche.
 
@@ -31,13 +39,13 @@ Les vagues comptent 7, 9, 11 adversaires et ainsi de suite en Moyen. Chaque cart
 | --- | --- |
 | Marcaire, lanceur de patates | Au contact, ou à distance |
 | Bûcheron casqué | Lent, frappe fort à la hache |
-| Traileur | Rapide, pique avec ses bâtons |
+| Traileur | Rapide, pique avec ses bâtons. Le dossard 24, barbu à casquette, court une fois par vague |
 | Vététiste | Fonce, passe et revient |
 | Chamois, cerf, sanglier | Chargent tête baissée |
 | Lynx | S’approche ramassé, puis bondit |
 | Grand tétras | Arrive en vol et pique |
 
-Personne n’apparaît sous tes yeux. Les adversaires sortent de la forêt, remontent le sentier, poussent la porte d’un bâtiment ou descendent des arbres, par petits groupes. Un boss arrive toutes les 5, 4 ou 3 vagues selon la difficulté, avec sa barre de vie.
+Personne n’apparaît sous tes yeux. Les adversaires sortent de la forêt, remontent le sentier, poussent la porte d’un bâtiment ou descendent des arbres, par petits groupes. Où que tu ailles, ils te retrouvent : celui qui se perd ressort de la forêt plus près. Un boss arrive toutes les 5, 4 ou 3 vagues selon la difficulté, avec sa barre de vie.
 
 ### Zones d’impact et points
 
@@ -76,13 +84,13 @@ La fumée empêche les nouveaux tirs à distance quand tu es dedans. Le cercle j
 
 ## Rendu et sons
 
-Sur un PC équipé d’une carte graphique dédiée, sélectionner **Ultra PC**. Le jeu utilise des ombres de 4 096 pixels, des reflets calculés à partir d’un environnement HDR et une occlusion ambiante sur les appareils compatibles. Le ciel panoramique est indépendant de l’éclairage. Les modes allégés réduisent la résolution du rendu et les effets.
+Sur un PC équipé d’une carte graphique dédiée, sélectionner **Ultra PC** dans **Réglages et aide**. Une carte d’ombre de 4 096 pixels suit le joueur partout dans la vallée. Le soleil est au même endroit dans le ciel, dans les reflets et pour les ombres. S’y ajoute une occlusion ambiante sur les appareils compatibles. Les modes allégés réduisent la résolution du rendu et les effets.
 
 Les personnages et les animaux sont de vrais modèles 3D riggés, issus de la bibliothèque Microsoft Rocketbox : visages et vêtements en haute définition, relief et rugosité, trois nuances de tenue par rôle. La marche, la course et l’attente des humains viennent de captures de mouvement. L’allure suit la distance réellement parcourue, avec un fondu entre chaque animation. Les coups partent avant l’impact pour que la hache touche au moment des dégâts, le buste encaisse les tirs et les corps tombent en suivant la pente.
 
-Le chamois marche, trotte, galope en charge et donne un coup de tête. Le cochon fouille le sol, se promène et détale quand il est touché. Le bras du joueur, les vivres et la carabine ont aussi été refaits.
+Le chamois marche, trotte, galope en charge et donne un coup de tête. Le cochon fouille le sol, se promène et détale quand il est touché. Les doigts du joueur se referment sur chaque objet : `scripts/vivants/bras.py` les plie articulation par articulation jusqu’au contact.
 
-Le cerf, le lynx, le sanglier, le tétras, le traileur et la vététiste suivent la même chaîne de fabrication. Les roues et le pédalier du VTT tournent avec la distance parcourue.
+Le cerf, le lynx, le sanglier, le tétras, le traileur et la vététiste suivent la même chaîne de fabrication. Les roues et le pédalier du VTT tournent avec la distance parcourue. Les animaux et le vélo épousent la pente, et leurs zones d’impact avec eux. `scripts/vivants/dossard24.py` habille le dossard 24 à partir du même modèle.
 
 Les explosions combinent boule de feu, fumée, débris, onde de choc et trace au sol. Chaque impact dépend de la surface : bois, pierre, terre, eau, feuillage. Les cris d’animaux viennent d’enregistrements réels sous CC0, les voix sont synthétiques et les tirs sont synthétisés. Tous les sons sont placés dans l’espace.
 
@@ -115,4 +123,4 @@ Babylon.js, TypeScript, Vite, WebGPU, WebGL 2 et Havok. Modèles et textures de 
 
 ## Tests
 
-Après compilation, installer Chromium avec `npx playwright install chromium` puis lancer `npm test`. Les tests à deux utilisent un serveur PeerJS et un relais TURN de test sur la boucle locale uniquement.
+Après compilation, installer Chromium avec `npx playwright install chromium` puis lancer `npm test`. Les tests à deux et à quatre utilisent un serveur PeerJS et un relais TURN de test sur la boucle locale uniquement.

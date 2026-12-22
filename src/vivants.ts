@@ -20,6 +20,7 @@ export type Espece =
   | "allie"
   | "porc"
   | "traileur"
+  | "dossard24"
   | "vtt"
   | "tetras"
   | "cerf"
@@ -27,9 +28,11 @@ export type Espece =
   | "sanglier";
 type Allure = { clip: string; vitesse: number; jusque: number };
 // Ground speed of each recorded gait, in metres per second at scale 1.
+// `assise`: half the distance between the front and rear supports. Whoever has one
+// tilts with the slope; those who stand on two legs stay upright.
 const fiches: Record<
   Espece,
-  { taille: number; repos: string; allures: Allure[]; buste: string }
+  { taille: number; repos: string; allures: Allure[]; buste: string; assise?: number }
 > = {
   marcaire: {
     taille: 1.08,
@@ -68,6 +71,7 @@ const fiches: Record<
     ],
   },
   chamois: {
+    assise: 0.36,
     taille: 1.25,
     repos: "attente",
     buste: "goat Spine2",
@@ -86,7 +90,18 @@ const fiches: Record<
       { clip: "course", vitesse: 2.88, jusque: Infinity },
     ],
   },
+  // Same skeleton and gaits, one particular runner: beard, cap and bib 24.
+  dossard24: {
+    taille: 1.06,
+    repos: "attente",
+    buste: "Bip01 Spine1",
+    allures: [
+      { clip: "marche", vitesse: 1.348, jusque: 2.1 },
+      { clip: "course", vitesse: 2.88, jusque: Infinity },
+    ],
+  },
   vtt: {
+    assise: 0.59,
     taille: 1.06,
     repos: "attente",
     buste: "Bip01 Spine1",
@@ -96,6 +111,7 @@ const fiches: Record<
     ],
   },
   tetras: {
+    assise: 0.14,
     taille: 1.6,
     repos: "attente",
     buste: "rooster Neck",
@@ -105,6 +121,7 @@ const fiches: Record<
     ],
   },
   cerf: {
+    assise: 0.4,
     taille: 1.6,
     repos: "attente",
     buste: "roe_deer Spine2",
@@ -115,6 +132,7 @@ const fiches: Record<
     ],
   },
   lynx: {
+    assise: 0.32,
     taille: 1.05,
     repos: "attente",
     buste: "dog Spine2",
@@ -125,6 +143,7 @@ const fiches: Record<
     ],
   },
   sanglier: {
+    assise: 0.36,
     taille: 1.35,
     repos: "attente",
     buste: "pig Spine2",
@@ -135,6 +154,7 @@ const fiches: Record<
     ],
   },
   porc: {
+    assise: 0.34,
     taille: 1.2,
     repos: "fouille",
     buste: "pig Spine2",
@@ -209,6 +229,7 @@ export async function chargerVivants(
       bras.setParent(poignet);
       r.meshes[0].dispose();
       bras.name = "Bras du joueur";
+      bras.receiveShadows = true;
       bras.alwaysSelectAsActiveMesh = true;
       bras.isPickable = false;
       bras.setEnabled(false);
@@ -245,14 +266,31 @@ export function tenir(parent: TransformNode | null) {
   bras.setEnabled(!!parent);
   return poignet;
 }
-/** 0 = resting grip. `ouvert` spreads the fingers, `serre` makes a fist. */
-export function doigts(ouvert: number, serre: number) {
+/** Fingers closed on object `w`, or let go of it when `ouvert` goes up to 1. */
+export function doigts(ouvert: number, w: number) {
   const mt = bras.morphTargetManager;
   if (!mt) return;
-  mt.getTarget(0).influence = ouvert;
-  mt.getTarget(1).influence = serre * (1 - ouvert);
+  // One shape per object, modelled on it; the potato's is the mesh itself.
+  const relache = w === 2 ? "ouvert2" : "ouvert";
+  for (let i = 0; i < mt.numTargets; i++) {
+    const t = mt.getTarget(i),
+      v = t.name === relache ? ouvert : t.name === "prise" + w ? 1 - ouvert : 0;
+    if (t.influence !== v) t.influence = v;
+  }
 }
 
+/** Height of the ground at a point. */
+export type Sol = (x: number, z: number) => number;
+/** Pitch and roll that lay a body, turned by `cap`, on the ground around it. */
+export function assiette(sol: Sol, x: number, z: number, cap: number, d: number) {
+  const ax = Math.sin(cap) * d,
+    az = Math.cos(cap) * d;
+  // Kerbs and the edge of a bridge are steps, not slopes.
+  const pente = (dx: number, dz: number) =>
+    Math.max(-1, Math.min(1, (sol(x + dx, z + dz) - sol(x - dx, z - dz)) / (2 * d)));
+  const tangage = -Math.atan(pente(ax, az));
+  return [tangage, Math.atan(pente(az, -ax) * Math.cos(tangage))];
+}
 type Lecture = { groupe: AnimationGroup; poids: number; boucle: boolean };
 
 /** One skinned creature: gaits chosen from its real speed, blended actions, hit reactions. */
@@ -262,6 +300,7 @@ export class Vivant {
   private pile: Lecture[] = [];
   private liberer: () => void;
   private buste?: TransformNode;
+  private ombre?: AbstractMesh;
   private tete?: TransformNode;
   private avant = new Vector3();
   private vu = false;
@@ -294,12 +333,13 @@ export class Vivant {
     this.meshes = root
       .getChildMeshes()
       .filter((m) => m.name !== "Contact" && m.getTotalVertices() > 0);
+    this.ombre = root.getChildMeshes(true).find((m) => m.name === "Contact");
     const nuance = Math.floor(Math.random() * nuances.length);
     for (const m of this.meshes) {
       m.receiveShadows = true;
       m.isPickable = false;
       const mat = m.material as PBRMaterial;
-      if (nuance && espece !== "allie" && /body|pelage|peau|soies|casque|gilet|cadre/.test(mat.name)) {
+      if (nuance && espece !== "allie" && espece !== "dossard24" && /body|pelage|peau|soies|casque|gilet|cadre/.test(mat.name)) {
         const cle = mat.name + nuance;
         let t = teintes.get(cle);
         if (!t) {
@@ -397,7 +437,7 @@ export class Vivant {
     this.sens = sens;
   }
   /** Fall, following the slope of the ground under the body. */
-  tomber(pente: (x: number, z: number) => number, deja = false) {
+  tomber(sol: Sol, deja = false) {
     if (this.mort) return;
     const clip =
       this.groupes.has("effondrement") && Math.random() < 0.5
@@ -405,18 +445,8 @@ export class Vivant {
         : "chute";
     this.agir(clip, 1.12, deja ? 0.985 : 0.04);
     this.mort = true;
-    const p = this.root.position,
-      r = this.root.rotation;
-    const ax = Math.sin(r.y),
-      az = Math.cos(r.y),
-      d = 0.7;
-    const long =
-      (pente(p.x + ax * d, p.z + az * d) - pente(p.x - ax * d, p.z - az * d)) /
-      (2 * d);
-    const large =
-      (pente(p.x + az * d, p.z - ax * d) - pente(p.x - az * d, p.z + ax * d)) /
-      (2 * d);
-    this.incline = [-Math.atan(long), Math.atan(large)];
+    const p = this.root.position;
+    this.incline = assiette(sol, p.x, p.z, this.root.rotation.y, 0.7);
   }
   relever() {
     this.mort = false;
@@ -426,9 +456,25 @@ export class Vivant {
     this.jouer(fiches[this.espece].repos, true, 1, 0);
   }
   private incline = [0, 0];
+  /** Four legs or two wheels: every support stays on the slope. */
+  private epouser(sol: Sol, dt: number, premier: boolean) {
+    const { taille, assise } = fiches[this.espece],
+      { position: p, rotation: r } = this.root;
+    const pente = assiette(sol, p.x, p.z, r.y, (assise ?? 0.4) * taille * this.echelle);
+    if (assise && !this.mort) {
+      // Wings level out in flight.
+      const [x, z] = this.enVol ? [0, 0] : pente;
+      const k = premier ? 1 : 1 - Math.exp(-dt * 11);
+      r.x += (x - r.x) * k;
+      r.z += (z - r.z) * k;
+    }
+    // The contact shadow lies on the ground, however the body leans.
+    if (this.ombre) this.ombre.rotation.set(pente[0] - r.x, 0, pente[1] - r.z);
+  }
   /** Pick the gait from the ground actually covered, on the host as on the guest. */
-  animer(dt: number) {
+  animer(dt: number, sol?: Sol) {
     if (dt <= 0) return;
+    if (sol) this.epouser(sol, dt, !this.vu);
     if (this.pile.length > 1) {
       const l = this.pile.at(-1)!;
       l.poids = Math.min(1, l.poids + dt / this.fondu);

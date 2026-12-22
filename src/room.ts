@@ -1,51 +1,134 @@
 import type { DataConnection, Peer } from "peerjs";
 import { maps, level } from "./maps";
+
+/** Two to four players. The host is the hub: everyone talks to it alone. */
+export type Format = {
+  sorte: "coop" | "duel" | "equipes" | "libre";
+  places: number;
+  /** Seconds of a timed game, 0 for a race to `objectif`. */
+  duree: number;
+  objectif: number;
+  titre: string;
+};
+const coop = (places: number): Format => ({
+  sorte: "coop",
+  places,
+  duree: 0,
+  objectif: 0,
+  titre: "Coop · Survie à " + ["deux", "trois", "quatre"][places - 2],
+});
+const versusDe = (
+  sorte: Format["sorte"],
+  places: number,
+  nom: string,
+  duree: number,
+  objectif: number,
+): Format => ({
+  sorte,
+  places,
+  duree,
+  objectif,
+  titre:
+    nom + " · " + (duree ? duree / 60 + " minutes" : objectif + " éliminations"),
+});
+/** First letter of the room code. */
+export const formats: Record<string, Format> = {
+  C: coop(2),
+  K: coop(3),
+  Q: coop(4),
+  T: versusDe("duel", 2, "Duel", 180, 0),
+  D: versusDe("duel", 2, "Duel", 0, 10),
+  G: versusDe("equipes", 4, "2 vs 2", 300, 0),
+  E: versusDe("equipes", 4, "2 vs 2", 0, 20),
+  M: versusDe("libre", 4, "Chacun pour soi", 300, 0),
+  L: versusDe("libre", 4, "Chacun pour soi", 0, 10),
+};
+export type Membre = { place: number; camp: number; nom: string; pret: boolean };
+/** Colour of a camp: a team, or a single player when each fights alone. */
+export const camps = [
+  { nom: "Bleu", equipe: "Bleus", couleur: "#58aef5" },
+  { nom: "Rouge", equipe: "Rouges", couleur: "#ff7a5e" },
+  { nom: "Vert", equipe: "Verts", couleur: "#74dc8f" },
+  { nom: "Jaune", equipe: "Jaunes", couleur: "#ffd75a" },
+];
+
 const ui = (id: string) => document.getElementById(id) as HTMLButtonElement;
 const field = document.getElementById("roomCode") as HTMLInputElement;
+const pseudo = document.getElementById("pseudo") as HTMLInputElement;
 const status = (text: string) => (ui("roomStatus").textContent = text);
-const modeName = () =>
-  duel
-    ? timed
-      ? "Duel · 3 minutes"
-      : "Duel · 10 éliminations"
-    : "Coop · Survie à deux";
 export let guest = false,
   online = false,
-  duel = false,
-  timed = false,
-  linked = false;
+  versus = false,
+  linked = false,
+  /** Our own seat; 0 is the host. */
+  moi = 0,
+  format: Format = formats.C,
+  membres: Membre[] = [];
+type Lien = { c: DataConnection; vu: number };
+const liens = new Map<number, Lien>();
 let peer: Peer | undefined,
-  link: DataConnection | undefined,
   room = "",
   invite = "",
-  ready = false,
-  other = false,
   closed = false,
-  last = 0;
+  enCours = false;
 let timeout = 0;
 const heartbeatNow = performance.now.bind(performance);
+/** From the host to everybody, from a guest to the host. */
 export function send(msg: object) {
-  if (link?.open) link.send(msg);
+  for (const { c } of liens.values()) if (c.open) c.send(msg);
 }
+/** Host only: to one player. */
+export function sendTo(place: number, msg: object) {
+  const c = liens.get(place)?.c;
+  if (c?.open) c.send(msg);
+}
+let play: () => void,
+  stop: () => void,
+  receive: (m: any, place: number) => void,
+  partir: (place: number) => void;
+
+const net = (s: unknown) =>
+  String(s ?? "")
+    .replace(/[^\p{L}\p{N} ._'’-]/gu, "")
+    .trim()
+    .slice(0, 12);
+const attente = () =>
+  format.places > 2 ? "EN ATTENTE DES AUTRES JOUEURS" : "EN ATTENTE DE L’AUTRE JOUEUR";
 export function localReady() {
   if (!linked || closed) return;
-  ready = true;
-  send({ t: "ready" });
   ui("start").disabled = true;
-  ui("start").textContent = "EN ATTENTE DE L’AUTRE JOUEUR";
-  launch();
-}
-let play: () => void, stop: () => void, receive: (m: any) => void;
-function launch() {
-  if (ready && other) {
-    ready = other = false;
-    ui("start").disabled = false;
-    play();
+  ui("start").textContent = attente();
+  if (guest) send({ t: "ready" });
+  else {
+    membres[0].pret = true;
+    diffuser();
+    launch();
   }
 }
-export function suspend() {
-  ready = other = false;
+/** Every camp must have somebody, and full teams must be two against two. */
+function equilibre() {
+  if (format.sorte !== "equipes") return membres.length > 1;
+  const bleus = membres.filter((m) => !m.camp).length,
+    rouges = membres.length - bleus;
+  return !!bleus && !!rouges && Math.abs(bleus - rouges) < 2;
+}
+function launch(force = false) {
+  if (guest || !membres.every((m) => m.pret) || !equilibre()) return;
+  if (!enCours && !force && membres.length < format.places) return;
+  for (const m of membres) m.pret = false;
+  enCours = true;
+  diffuser();
+  send({ t: "partie" });
   ui("start").disabled = false;
+  play();
+}
+/** Pause, or end of the game when `fini`: everyone has to be ready again. */
+export function suspend(fini = false) {
+  ui("start").disabled = false;
+  if (fini) enCours = false;
+  if (guest) return;
+  for (const m of membres) m.pret = false;
+  diffuser();
 }
 function fail(msg: string) {
   if (closed) return;
@@ -58,67 +141,211 @@ function fail(msg: string) {
   ui("start").hidden = true;
   ui("restart").hidden = true;
   ui("room").hidden = false;
-  ui("sharing").hidden = true;
+  ui("sharing").hidden = ui("camp").hidden = ui("force").hidden = true;
+  ui("salle").replaceChildren();
   ui("loadstatus").textContent = "SALON FERMÉ";
   status(msg);
 }
-function attach(c: DataConnection) {
-  if (link || closed) {
-    c.close();
+/** Host: tell everyone who is there, then refresh our own list. */
+function diffuser() {
+  if (guest) return;
+  for (const place of liens.keys())
+    sendTo(place, { t: "salon", toi: place, membres, enCours });
+  afficher();
+}
+function afficher() {
+  if (closed) return;
+  const seul = membres.length < 2;
+  const complet = membres.length === format.places;
+  ui("sharing").hidden = guest || complet || enCours;
+  if (!seul) {
+    linked = true;
+    ui("start").hidden = false;
+    const pret = !!membres.find((m) => m.place === moi)?.pret,
+      b = ui("start");
+    b.disabled = pret;
+    if (pret) b.textContent = attente();
+    else if (b.textContent === attente() || (!enCours && b.textContent !== "REVANCHE"))
+      b.textContent = enCours ? "REPRENDRE" : "JE SUIS PRÊT";
+  } else if (!guest) {
+    linked = false;
+    ui("start").hidden = true;
+    ui("start").disabled = false;
+  }
+  ui("camp").hidden = format.sorte !== "equipes" || enCours || seul;
+  ui("force").hidden =
+    guest || complet || enCours || seul || !equilibre() || !membres.every((m) => m.pret);
+  ui("force").textContent = "Commencer à " + membres.length;
+  ui("salle").replaceChildren(
+    ...membres.map((m) => {
+      const li = document.createElement("li"),
+        nom = document.createElement("b"),
+        etat = document.createElement("span");
+      li.style.setProperty("--camp", camps[m.camp].couleur);
+      nom.textContent = m.nom + (m.place === moi ? " (toi)" : "");
+      etat.textContent =
+        (format.sorte === "equipes" ? camps[m.camp].equipe + " · " : "") +
+        (m.pret ? "Prêt" : enCours ? "En jeu" : "Pas prêt");
+      li.append(nom, etat);
+      return li;
+    }),
+  );
+  status(
+    membres.length +
+      "/" +
+      format.places +
+      (seul
+        ? " · Envoie ce code ou le lien."
+        : !enCours && !equilibre()
+          ? " · Les équipes doivent être équilibrées."
+          : !complet && !enCours
+            ? " · Il manque " + (format.places - membres.length) + " joueur" + (format.places - membres.length > 1 ? "s" : "")
+            : ""),
+  );
+}
+function retirer(place: number) {
+  const l = liens.get(place);
+  if (!l || closed) return;
+  liens.delete(place);
+  l.c.close();
+  membres = membres.filter((m) => m.place !== place);
+  const reste = new Set(membres.map((m) => m.camp)).size;
+  if (membres.length < 2 && (enCours || format.places === 2)) {
+    fail("L’autre joueur a quitté le salon.");
     return;
   }
-  if (!guest)
-    timeout = window.setTimeout(
-      () => fail("Connexion interrompue. Recrée le salon."),
-      32000,
-    );
-  link = c;
+  if (enCours && versus && reste < 2) {
+    fail("Il ne reste plus d’adversaire dans le salon.");
+    return;
+  }
+  if (enCours) partir(place);
+  diffuser();
+  launch();
+}
+function basculer(place: number) {
+  const m = membres.find((q) => q.place === place);
+  if (!m || enCours || format.sorte !== "equipes") return;
+  m.camp = 1 - m.camp;
+  // The line-up has changed: everybody confirms again.
+  for (const q of membres) q.pret = false;
+  ui("start").disabled = false;
+  diffuser();
+}
+/** Host: seat a newcomer. */
+function accueillir(c: DataConnection) {
+  const refus = (raison: string) => {
+    c.send({ t: "refus", raison });
+    window.setTimeout(() => c.close(), 400);
+  };
   c.on("open", () => {
-    clearTimeout(timeout);
-    linked = true;
-    last = heartbeatNow();
-    ui("sharing").hidden = true;
-    ui("start").hidden = false;
-    ui("start").disabled = false;
-    ui("start").textContent = "JE SUIS PRÊT";
-    status(modeName() + " · 2/2 · " + (guest ? "Joueur 2" : "Joueur 1"));
-    send({ t: "hello" });
+    const libre = Array.from({ length: format.places }, (_, i) => i).find(
+      (i) => !membres.some((m) => m.place === i),
+    );
+    if (closed) return c.close();
+    if (enCours) return refus("La partie a déjà commencé.");
+    if (libre === undefined) return refus("Le salon est complet.");
+    const place = libre;
+    liens.set(place, { c, vu: heartbeatNow() });
+    const bleus = membres.filter((m) => !m.camp).length;
+    membres = [
+      ...membres,
+      {
+        place,
+        camp:
+          format.sorte === "coop"
+            ? 0
+            : format.sorte === "equipes"
+              ? Number(bleus > membres.length - bleus)
+              : place,
+        nom: "Joueur " + (place + 1),
+        pret: false,
+      },
+    ].sort((a, b) => a.place - b.place);
+    c.on("data", (raw) => {
+      const m = raw as any,
+        l = liens.get(place);
+      if (l?.c !== c || !m || typeof m.t !== "string") return;
+      l.vu = heartbeatNow();
+      const membre = membres.find((q) => q.place === place)!;
+      if (m.t === "hello") {
+        membre.nom = net(m.nom) || membre.nom;
+        diffuser();
+      } else if (m.t === "ready") {
+        membre.pret = true;
+        diffuser();
+        launch();
+      } else if (m.t === "camp") basculer(place);
+      else if (m.t === "bye") retirer(place);
+      else if (m.t !== "ping") receive(m, place);
+    });
+    c.on("close", () => {
+      if (liens.get(place)?.c === c) retirer(place);
+    });
+    c.on("error", () => {
+      if (liens.get(place)?.c === c) retirer(place);
+    });
+    // Somebody may already have pressed "ready" alone in a larger room.
+    diffuser();
+  });
+}
+/** Guest: the only link is the one with the host. */
+function rejoindre(c: DataConnection) {
+  c.on("open", () => {
+    liens.set(0, { c, vu: heartbeatNow() });
+    send({ t: "hello", nom: net(pseudo.value) });
   });
   c.on("data", (raw) => {
     const m = raw as any;
-    if (!linked || !m || typeof m.t !== "string") return;
-    last = heartbeatNow();
-    if (m.t === "ready") {
-      other = true;
-      status(modeName() + " · Partenaire prêt");
-      launch();
-    } else if (m.t === "bye") fail("L’autre joueur a quitté le salon.");
-    else if (m.t !== "ping") receive(m);
+    if (closed || !m || typeof m.t !== "string") return;
+    const l = liens.get(0);
+    if (l) l.vu = heartbeatNow();
+    if (m.t === "salon") {
+      clearTimeout(timeout);
+      if (!Array.isArray(m.membres)) return;
+      const partis = membres.filter(
+        (a) => !m.membres.some((b: Membre) => b.place === a.place),
+      );
+      moi = m.toi;
+      membres = m.membres;
+      if (enCours && m.enCours) for (const p of partis) partir(p.place);
+      enCours = !!m.enCours;
+      afficher();
+    } else if (m.t === "partie") {
+      enCours = true;
+      ui("start").disabled = false;
+      play();
+    } else if (m.t === "refus") fail(String(m.raison ?? "Salon indisponible.").slice(0, 80));
+    else if (m.t === "bye") fail("L’hôte a quitté le salon.");
+    else if (m.t !== "ping") receive(m, 0);
   });
   c.on("close", () => fail("Connexion interrompue. Crée un nouveau salon."));
-  c.on("error", () =>
-    fail("Connexion directe impossible. Essaie un autre réseau."),
-  );
+  c.on("error", () => fail("Connexion directe impossible. Essaie un autre réseau."));
 }
+const regles = () =>
+  format.sorte === "coop"
+    ? "K.-O. ? Retour en 10 s tant qu’un allié tient bon."
+    : "Retour 3 s après chaque K.-O." +
+      (format.sorte === "equipes" ? " Pas de tir entre alliés." : "");
 async function connect(code: string, joining: boolean) {
   online = true;
   guest = joining;
   room = code;
-  timed = code[0] === "T";
-  duel = timed || code[0] === "D";
+  format = formats[code[0]];
+  versus = format.sorte !== "coop";
+  try {
+    localStorage.setItem("tofaille.pseudo", net(pseudo.value));
+  } catch {}
   ui("modes").hidden =
+    ui("plusieurs").hidden =
     ui("start").hidden =
     ui("maps").hidden =
+    ui("niveaux").hidden =
     ui("manual").hidden =
       true;
   ui("room").hidden = false;
-  ui("description").textContent = duel
-    ? (timed
-        ? "Meilleur score après 3 minutes. Égalité possible."
-        : "Le premier à 10 éliminations gagne.") +
-      " Retour après 3 s avec 100 PV et ton équipement."
-    : "Survivez ensemble. Retour en 10 s si ton allié tient bon. Deux K.-O. simultanés et c’est fini.";
-  ui("loadstatus").textContent = modeName() + " · " + level.name;
+  ui("description").textContent = regles();
+  ui("overlay").classList.add("partie");
+  ui("loadstatus").textContent = format.titre;
   status("Connexion au salon…");
   timeout = window.setTimeout(
     () => fail("Connexion expirée. Vérifie le salon et ton réseau."),
@@ -129,7 +356,8 @@ async function connect(code: string, joining: boolean) {
     const local =
       location.hostname === "127.0.0.1" &&
       new URLSearchParams(location.search).has("local");
-    const id = "tofaille9-" + room;
+    // The prefix changes with the protocol: older versions cannot join by mistake.
+    const id = "tofaille13-" + room;
     peer = new Peer(
       joining ? "tw-" + crypto.randomUUID() : id,
       local
@@ -159,15 +387,19 @@ async function connect(code: string, joining: boolean) {
         );
     });
     peer.on("connection", (c) => {
-      if (guest || link) {
-        c.on("open", () => c.close());
-        return;
-      }
-      attach(c);
+      if (guest) c.on("open", () => c.close());
+      else accueillir(c);
     });
+    // The matchmaking server may drop us: a room still short of players needs it.
+    peer.on("disconnected", () => {
+      if (!closed && !guest && !peer!.destroyed) peer!.reconnect();
+    });
+    let ouvert = false;
     peer.on("open", () => {
+      if (ouvert) return;
+      ouvert = true;
       if (joining) {
-        attach(peer!.connect(id, { reliable: true, serialization: "json" }));
+        rejoindre(peer!.connect(id, { reliable: true, serialization: "json" }));
         return;
       }
       clearTimeout(timeout);
@@ -175,22 +407,31 @@ async function connect(code: string, joining: boolean) {
       url.searchParams.set("carte", level.id);
       url.hash = room;
       invite = url.href;
-      ui("sharing").hidden = false;
       ui("token").textContent = room;
-      status("1/2 · Envoie ce code ou le lien à ton partenaire.");
+      moi = 0;
+      membres = [
+        { place: 0, camp: 0, nom: net(pseudo.value) || "Joueur 1", pret: false },
+      ];
+      afficher();
     });
   } catch {
     fail("WebRTC indisponible sur ce navigateur.");
   }
 }
+const motif = new RegExp("^[" + Object.keys(formats).join("") + "][012]-[A-Z2-9]{8}$");
 export function initRoom(
   begin: () => void,
   end: () => void,
-  handle: (m: any) => void,
+  handle: (m: any, place: number) => void,
+  leave: (place: number) => void,
 ) {
   play = begin;
   stop = end;
   receive = handle;
+  partir = leave;
+  try {
+    pseudo.value = net(localStorage.getItem("tofaille.pseudo"));
+  } catch {}
   const create = (mode: string) => {
     const code = Array.from(
       crypto.getRandomValues(new Uint8Array(8)),
@@ -198,17 +439,24 @@ export function initRoom(
     ).join("");
     connect(mode + maps.indexOf(level) + "-" + code, false);
   };
-  ui("coop").onclick = () => create("C");
-  ui("duel").onclick = () => {
-    const el = ui("formats");
-    el.hidden = !el.hidden;
-    ui("duel").setAttribute("aria-expanded", String(!el.hidden));
-  };
-  ui("timed").onclick = () => create("T");
-  ui("race").onclick = () => create("D");
+  // Two folding panels, one open at a time.
+  const volets = [
+    ["coop", "tailles"],
+    ["duel", "formats"],
+  ];
+  for (const [bouton, volet] of volets)
+    ui(bouton).onclick = () => {
+      const ouvrir = ui(volet).hidden;
+      for (const [b, v] of volets) {
+        ui(v).hidden = !(ouvrir && v === volet);
+        ui(b).setAttribute("aria-expanded", String(!ui(v).hidden));
+      }
+    };
+  for (const b of ui("modes").querySelectorAll<HTMLButtonElement>("[data-mode]"))
+    b.onclick = () => create(b.dataset.mode!);
   ui("join").onclick = () => {
     const code = field.value.trim().split("#").pop()!.toUpperCase();
-    if (!/^[CDT][012]-[A-Z2-9]{8}$/.test(code)) {
+    if (!motif.test(code)) {
       field.setCustomValidity("Code attendu : C0-ABCDEFGH");
       field.reportValidity();
       return;
@@ -223,6 +471,8 @@ export function initRoom(
     connect(code, true);
   };
   field.oninput = () => field.setCustomValidity("");
+  ui("camp").onclick = () => (guest ? send({ t: "camp" }) : basculer(0));
+  ui("force").onclick = () => launch(true);
   ui("copy").onclick = async () => {
     try {
       await navigator.clipboard.writeText(invite);
@@ -241,11 +491,13 @@ export function initRoom(
     peer?.destroy();
   });
   window.setInterval(() => {
-    if (linked) {
-      if (heartbeatNow() - last > 20000)
-        fail("L’autre joueur ne répond plus.");
-      else send({ t: "ping" });
-    }
+    if (closed) return;
+    for (const [place, l] of [...liens])
+      if (heartbeatNow() - l.vu > 20000) {
+        if (guest) fail("L’hôte ne répond plus.");
+        else retirer(place);
+      }
+    send({ t: "ping" });
   }, 2500);
   window.addEventListener("hashchange", () => {
     if (!online && location.hash.length > 1) {
@@ -253,7 +505,13 @@ export function initRoom(
       ui("join").click();
     }
   });
-  ui("modes").hidden = false;
+  const plusieurs = (ouvrir: boolean) => {
+    ui("modes").hidden = !ouvrir;
+    ui("start").hidden = ui("plusieurs").hidden = ouvrir;
+  };
+  ui("plusieurs").onclick = () => plusieurs(true);
+  ui("retour").onclick = () => plusieurs(false);
+  ui("plusieurs").hidden = false;
   if (location.hash.length > 1) {
     field.value = location.hash.slice(1);
     ui("join").click();

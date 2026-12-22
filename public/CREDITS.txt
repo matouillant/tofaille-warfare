@@ -1,4 +1,4 @@
-Tofaille Warfare 0.12
+Tofaille Warfare 0.13
 Characters, animals, first-person arm and motion capture: adapted from the Microsoft Rocketbox
 Avatar Library, Copyright (c) 2020 Microsoft, MIT License (full text at the end of this file).
 https://github.com/microsoft/Microsoft-Rocketbox
@@ -9,7 +9,7 @@ Deer_Roe_Tabby_01 (reshaped as a red stag), Bird_Rooster_Brown_01 (reshaped as a
 Modifications: expressions, grips, combined skeletons, web textures, felt hat, axe, combat and fall
 animations, all quadruped gaits. Sources in scripts/vivants.
 Food and rifle modelled for this game (scripts/vivants/vivres.py), as are the mountain bike, the
-trail-running vest, the poles and the antlers.
+trail-running vest, the poles, the antlers and the whole outfit of bib 24.
 
 Sounds (scripts/vivants/sons.py)
 Animal calls, footsteps, door and ambience: clips released under CC0 on Freesound by tompallant,

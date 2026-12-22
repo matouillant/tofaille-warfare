@@ -19,7 +19,7 @@ import {
   type Partie,
   type Patron,
 } from "./bestiaire";
-import { Champ, cartographier, direct, praticable } from "./navigation";
+import { Champ, RAYON, cartographier, direct, praticable } from "./navigation";
 import { Effets, type Matiere } from "./effets";
 import {
   crier,
@@ -35,12 +35,17 @@ import { GroundCover, meadowGrass, contact } from "./biome";
 import { planter } from "./foret";
 import { batir, semer } from "./batiments";
 import { torrent, type Remous } from "./eau";
+import { Ombres } from "./ombres";
 import {
   online,
   guest,
-  duel,
-  timed,
+  versus,
+  moi,
+  format,
+  membres,
+  camps,
   send,
+  sendTo,
   localReady,
   suspend,
   initRoom,
@@ -84,7 +89,6 @@ import {
   Texture,
   HemisphericLight,
   DirectionalLight,
-  ShadowGenerator,
   TransformNode,
   VertexData,
   Matrix,
@@ -104,7 +108,10 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>("world");
 const mobile = matchMedia("(pointer:coarse)").matches;
-const software = /SwiftShader|llvmpipe/i.test(
+// ?rendu=complet: every effect, even without a graphics card (captures).
+const software =
+  !/rendu=complet/.test(location.search) &&
+  /SwiftShader|llvmpipe/i.test(
   (() => {
     const gl = document.createElement("canvas").getContext("webgl2");
     return (
@@ -120,7 +127,7 @@ let engine: Engine | WebGPUEngine,
   scene: Scene,
   cam: UniversalCamera,
   sun: DirectionalLight,
-  shadow: ShadowGenerator,
+  shadow: Ombres,
   pipeline: DefaultRenderingPipeline;
 type Bounds = Volume & { m?: Matiere };
 let effets: Effets;
@@ -291,6 +298,11 @@ type Enemy = {
   choc: number;
   renfort: boolean;
   pas: number;
+  // Progress towards the target: last checked place, time without any, detour left.
+  jalon: Vector3;
+  but?: number[]; // guest: last place sent by the host
+  sur: number;
+  bloque: number;
   // Number of blows started, and the last one: 1 = strike, 2 = throw, 3 = leap.
   coups: number;
   geste: number;
@@ -301,7 +313,7 @@ type Enemy = {
 };
 const enemies: Enemy[] = [];
 type Projectile = {
-  byGuest?: boolean;
+  tireur: number; // seat of the thrower
   tagged?: boolean;
   mesh: Mesh;
   agg?: PhysicsAggregate;
@@ -316,7 +328,7 @@ type Projectile = {
 };
 const projectiles: Projectile[] = [];
 type Zone = {
-  byGuest?: boolean;
+  tireur: number;
   root: TransformNode;
   mesh: Mesh;
   time: number;
@@ -678,8 +690,25 @@ function groundMesh() {
 }
 const obstacle = (x: number, z: number, rx: number, rz = rx) =>
   obstacles.push({ x, z, rx, rz });
+// Obstacles sorted by 4 m squares once everything is in place.
+const CARRE = 4,
+  MARGE = 1.5;
+let rangement: Map<number, Obstacle[]> | undefined;
+const carre = (x: number, z: number) =>
+  (Math.floor(x / CARRE) + 512) * 1024 + Math.floor(z / CARRE) + 512;
+function ranger() {
+  rangement = new Map();
+  for (const o of obstacles)
+    for (let x = Math.floor((o.x - o.rx - MARGE) / CARRE); x * CARRE <= o.x + o.rx + MARGE; x++)
+      for (let z = Math.floor((o.z - o.rz - MARGE) / CARRE); z * CARRE <= o.z + o.rz + MARGE; z++) {
+        const c = carre(x * CARRE, z * CARRE);
+        rangement.set(c, [...(rangement.get(c) ?? []), o]);
+      }
+}
 function blocked(x: number, z: number, r = 0.38) {
-  return obstacles.some(
+  const proches =
+    rangement && r <= MARGE ? rangement.get(carre(x, z)) : obstacles;
+  return !!proches?.some(
     (o) => Math.abs(x - o.x) < o.rx + r && Math.abs(z - o.z) < o.rz + r,
   );
 }
@@ -736,6 +765,8 @@ function batiment() {
     solids.push({ min: V(x - w - 0.6, h - 0.2, z + v - 0.25), max: V(x + w + 0.6, h + 0.12, z + v + 0.25), m: "bois" });
   }
 }
+/** Turns that bring the photographed sun over the light of the scene. */
+const CIEL = { dome: 2.73, reflets: -1.334 };
 async function details() {
   const sky = new HDRCubeTexture(
     assets + "sky.hdr",
@@ -746,17 +777,20 @@ async function details() {
     false,
     !software,
   );
+  // One sun in the sky, in the reflections and on the ground.
+  sky.rotationY = CIEL.reflets;
   scene.environmentTexture = sky;
   for (const name of ["window"]) {
     const mat = mats[name] as StandardMaterial;
     if (mat) {
       const reflect = sky.clone()!;
+      reflect.rotationY = CIEL.reflets;
       reflect.level = name === "window" ? 0.25 : 0.22;
       mat.reflectionTexture = reflect;
       mat.specularPower = 72;
     }
   }
-  scene.environmentIntensity = 0.57;
+  scene.environmentIntensity = 0.66;
   // Keep the 4K panorama separate from the lower-resolution HDR light probe.
   const dome = new PhotoDome(
     "Ciel des crêtes",
@@ -767,7 +801,7 @@ async function details() {
   dome.mesh.applyFog = false;
   dome.mesh.infiniteDistance = true;
   dome.mesh.isPickable = false;
-  dome.rotation.y = 1.1;
+  dome.rotation.y = CIEL.dome;
 
   const f = await SceneLoader.ImportMeshAsync("", assets, "fern.glb", scene);
   for (const src of f.meshes) {
@@ -865,19 +899,15 @@ async function forest() {
   for (const m of potatoSource) m.setEnabled(false);
 }
 let food: TransformNode,
-  poigne = 0,
   throwing = 0,
   duration = 0,
   pending = -1;
 // Size of what is carried, brought back to the scale of a real hand.
-const portions = [0.42, 0.5, 0.56, 0.5, 0.42, 0.5, 0.42, 0.8];
+// The hand is shaped on these sizes: same list in scripts/vivants/bras.py.
+const portions = [0.33, 0.42, 0.37, 0.4, 0.36, 0.42, 0.34, 0.8];
 function grip(w: number) {
-  const bras = tenir(held);
-  // The rifle is held by the wrist of its stock, everything else in the palm.
-  if (w === 7) bras.position.set(0.012, -0.03, -0.2);
-  else if (w === 1 || w === 3) bras.position.set(0.045, -0.035, -0.01);
-  poigne = w === 7 ? 0.7 : w === 2 ? 0.55 : w === 1 || w === 3 ? 0 : 0.12;
-  doigts(w === 1 || w === 3 ? 0.35 : 0, poigne);
+  tenir(held);
+  doigts(0, w);
 }
 function gesture(dt: number, bob: number) {
   const progress = duration ? 1 - throwing / duration : 1;
@@ -898,7 +928,7 @@ function gesture(dt: number, bob: number) {
   );
   const open =
     clamp((progress - 0.26) * 7, 0, 1) * clamp((0.94 - progress) * 6, 0, 1);
-  doigts(Math.max(open, weapon === 1 || weapon === 3 ? 0.35 : 0), poigne);
+  doigts(open, weapon);
   if (pending >= 0 && progress >= 0.33) {
     const w = pending;
     pending = -1;
@@ -929,7 +959,7 @@ function gesture(dt: number, bob: number) {
       0.708 - 0.066 * swing,
     );
     held.rotation.set(0.078 - 0.06 * swing, -0.126, 0);
-    doigts(0, poigne);
+    doigts(0, 7);
     food.setEnabled(true);
     food.scaling.setAll(taille);
   }
@@ -1046,9 +1076,9 @@ function selectWeapon(i: number) {
   updateInventory();
   son("declic", { volume: 0.5 });
 }
-function acteur(kind: number, root: TransformNode, boss?: Patron): Enemy {
+function acteur(kind: number, root: TransformNode, boss?: Patron, dossard = false): Enemy {
   const f = fiches[kind];
-  const corps = new Vivant(f.espece, root, scene, boss?.echelle);
+  const corps = new Vivant(dossard ? "dossard24" : f.espece, root, scene, boss?.echelle);
   for (const m of corps.meshes) shadow.addShadowCaster(m);
   const hp = Math.round(
     (f.pv + f.gain * wave) * niveau.pv * (boss?.pv ?? 1),
@@ -1075,6 +1105,9 @@ function acteur(kind: number, root: TransformNode, boss?: Patron): Enemy {
     choc: 4,
     renfort: false,
     pas: 0,
+    jalon: root.position.clone(),
+    sur: 0,
+    bloque: 0,
     kind,
   };
 }
@@ -1109,8 +1142,20 @@ function enterrer({ e }: { e: Enemy }) {
   retire(e);
 }
 function animerVivants(dt: number) {
-  for (const e of enemies) e.corps.animer(dt);
-  for (const s of supplies) s.corps?.animer(dt);
+  if (guest)
+    for (const { root, but } of enemies) {
+      if (!but) continue;
+      const p = root.position,
+        d = but[3] - root.rotation.y,
+        k =
+          Math.hypot(but[0] - p.x, but[2] - p.z) > 4 ? 1 : 1 - Math.exp(-dt * 16);
+      p.x += (but[0] - p.x) * k;
+      p.y += (but[1] - p.y) * k;
+      p.z += (but[2] - p.z) * k;
+      root.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * k;
+    }
+  for (const e of enemies) e.corps.animer(dt, walk);
+  for (const s of supplies) s.corps?.animer(dt, walk);
   for (const c of [...chutes]) {
     c.t -= dt;
     c.e.corps.animer(dt);
@@ -1131,31 +1176,44 @@ function animerVivants(dt: number) {
 // ---- Arrivals --------------------------------------------------------------
 // Nobody appears out of thin air: rivals walk out of the forest, up the trail,
 // through a barn door, or glide down from the treetops, in small parties.
-type Arrivee = { kind: number; t: number; x: number; z: number; ciel?: boolean; boss?: Patron };
+type Arrivee = { kind: number; t: number; x: number; z: number; ciel?: boolean; boss?: Patron; dossard?: boolean };
+// Bib 24 runs once per wave, among the other trail runners.
+let dossardParti = false;
 const file: Arrivee[] = [];
 const troncs: [number, number][] = [];
 const loinDe = (x: number, z: number) =>
   Math.min(
-    Math.hypot(x - cam.position.x, z - cam.position.z),
-    online && otherHP ? Math.hypot(x - remote.x, z - remote.z) : Infinity,
+    ...joueurs
+      .filter((j) => j.hp || j === soi)
+      .map((j) => Math.hypot(x - j.pos.x, z - j.pos.z)),
   );
 let caches: [number, number][] = [];
-function lisiere(): [number, number] {
+function lisiere(but = cam.position): [number, number] {
   // Behind a trunk, on the side away from the player.
   caches = caches.length ? caches : [...troncs];
-  let mieux: [number, number] = [0, -58],
+  // Out of the woods there is no trunk to hide behind: come from the horizon.
+  const cap = Math.atan2(-but.x, -but.z);
+  let mieux: [number, number] =
+      Math.hypot(but.x, but.z) > 45
+        ? [but.x + Math.sin(cap) * 42, but.z + Math.cos(cap) * 42]
+        : [0, -58],
     note = -Infinity;
   for (let i = 0; i < 26 && caches.length; i++) {
     const [tx, tz] = caches[Math.floor(Math.random() * caches.length)];
-    const a = Math.atan2(tx - cam.position.x, tz - cam.position.z);
+    const a = Math.atan2(tx - but.x, tz - but.z);
     const x = tx + Math.sin(a) * 1.5,
       z = tz + Math.cos(a) * 1.5,
       d = loinDe(x, z),
       chemin = champs[0].distance(x, z);
     if (blocked(x, z, 0.5) || !praticable(x, z) || !Number.isFinite(chemin))
       continue;
-    const n = -Math.abs(d - 40) - (d < 26 ? 200 : 0) - chemin * 0.12 + rng(0, 14);
-    if (n > note) {
+    const n =
+      -Math.abs(d - 40) -
+      (d < 26 ? 200 : 0) -
+      (Math.hypot(x - but.x, z - but.z) > 75 ? 100 : 0) -
+      chemin * 0.12 +
+      rng(0, 14);
+    if (n > Math.max(note, -80)) {
       note = n;
       mieux = [x, z];
     }
@@ -1167,10 +1225,10 @@ function entree(kind: number): Omit<Arrivee, "kind" | "t"> {
   if (par === "ciel") {
     const a = rng(0, Math.PI * 2),
       r = rng(38, 48);
-    return { x: Math.sin(a) * r, z: Math.cos(a) * r, ciel: true };
+    return { x: cam.position.x + Math.sin(a) * r, z: cam.position.z + Math.cos(a) * r, ciel: true };
   }
   const choix = (par === "porte" ? portes : par === "sentier" ? bouts : []).filter(
-    ([x, z]) => loinDe(x, z) > 17,
+    ([x, z]) => loinDe(x, z) > 17 && loinDe(x, z) < 80,
   );
   if (choix.length) {
     const [x, z] = choix[Math.floor(Math.random() * choix.length)];
@@ -1197,9 +1255,11 @@ function installer(a: Arrivee) {
     k = a.boss?.echelle ?? 1;
   const root = new TransformNode(f.nom, scene);
   root.position.set(x, walk(x, z), z);
-  root.rotation.y = Math.atan2(-x, -7 - z);
+  root.rotation.y = Math.atan2(cam.position.x - x, cam.position.z - z);
   shade(root, f.ombre[0] * k, f.ombre[1] * k);
-  const e = acteur(a.kind, root, a.boss);
+  const dossard = a.kind === 5 && !a.boss && (a.dossard ?? !dossardParti);
+  if (dossard) dossardParti = true;
+  const e = acteur(a.kind, root, a.boss, dossard);
   e.cap = root.rotation.y;
   if (a.ciel) {
     e.alt = rng(9, 12);
@@ -1250,7 +1310,7 @@ function convier(distribution: number[], premier = 0.4) {
     t += rng(0.8, 2.6) * (g.length > 1 ? 1 : 0.6);
   }
 }
-const champs = [new Champ(), new Champ()];
+const champs = [0, 1, 2, 3].map(() => new Champ());
 function retire(e: Enemy) {
   e.corps.dispose();
   e.root.dispose();
@@ -1262,10 +1322,14 @@ function notify(text: string) {
 let distribution: number[] = [];
 function newWave() {
   wave++;
-  const effectif = Math.max(3, Math.round((5 + wave * 2) * niveau.nombre));
+  dossardParti = false;
+  const effectif = Math.max(
+    3,
+    // The third and fourth players bring company.
+    Math.round((5 + wave * 2) * niveau.nombre * (1 + 0.4 * Math.max(0, joueurs.length - 2))),
+  );
   const chef = patron(wave, niveau);
-  champs[0].tout(cam.position.x, cam.position.z);
-  if (online) champs[1].tout(remote.x, remote.z);
+  for (const j of joueurs) champs[j.place].tout(j.pos.x, j.pos.z);
   caches = [];
   distribution = composer(wave, chef ? Math.ceil(effectif * 0.6) : effectif);
   convier(distribution);
@@ -1274,8 +1338,7 @@ function newWave() {
   total = file.length;
   reserve = file.length;
   if (wave > 1) {
-    if (hp) hp = Math.min(100, hp + 20);
-    if (online && otherHP) otherHP = Math.min(100, otherHP + 20);
+    for (const j of joueurs) if (j.hp) j.hp = Math.min(100, j.hp + 20);
     updateInventory();
   }
   if (wave > 1) gagner(100 * (wave - 1), "Vague repoussée");
@@ -1296,12 +1359,7 @@ function gagner(n: number, motif: string, fort = false) {
   if (online && !guest) send({ t: "gain", n, motif, fort });
 }
 function annoncer(n: number, motif: string, fort: boolean) {
-  const el = document.createElement("div");
-  el.textContent = "+" + nombre(n) + " · " + motif;
-  if (fort) el.className = "fort";
-  $("gains").append(el);
-  while ($("gains").childElementCount > 4) $("gains").firstElementChild!.remove();
-  setTimeout(() => el.remove(), 1900);
+  ligne("+" + nombre(n) + " · " + motif, fort);
 }
 function damageEnemy(e: Enemy, base: number, partie: Partie = "corps") {
   if (e.hp <= 0) return;
@@ -1342,7 +1400,7 @@ function createProjectile(
   from: Vector3,
   dir: Vector3,
   hostile = false,
-  byGuest = false,
+  tireur = moi,
 ) {
   const d = data[w];
   const m = MeshBuilder.CreateSphere(
@@ -1355,7 +1413,7 @@ function createProjectile(
   );
   m.material = material("food" + w, d.color);
   m.position.copyFrom(from);
-  if (!hostile && !byGuest && weapon === w && w !== 4 && w !== 7) {
+  if (!hostile && tireur === moi && weapon === w && w !== 4 && w !== 7) {
     const copy = food.clone("En vol", m);
     copy?.setEnabled(true);
     m.isVisible = false;
@@ -1392,7 +1450,7 @@ function createProjectile(
     hit: new Set(),
     from: from.clone(),
     hostile,
-    byGuest,
+    tireur,
   });
 }
 function fire() {
@@ -1416,22 +1474,19 @@ let reserve = 0,
 function poison(dt: number) {
   const clouds = zones.filter((z) => z.kind === 3);
   const inside = (p: Vector3) =>
-    clouds.some(
+    clouds.find(
       (z) =>
         Math.hypot(p.x - z.pos.x, p.z - z.pos.z) < 6 &&
         wallHit(z.pos.add(V(0, 0.6, 0)), p) === Infinity,
     );
   const tick = (old: number, now: number) =>
     Math.floor(now) > Math.floor(old) ? Math.floor(now) * 3 + 2 : 0;
-  const previous = exposure;
-  exposure = inside(cam.position) ? previous + dt : 0;
-  const n = tick(previous, exposure);
-  if (n) hurt(false, n);
-  if (online) {
-    const prev = otherExposure;
-    otherExposure = inside(remote) ? prev + dt : 0;
-    const dmg = tick(prev, otherExposure);
-    if (dmg) hurt(true, dmg);
+  for (const j of [...joueurs]) {
+    const avant = j.exposition,
+      nuage = j.hp ? inside(j.pos) : undefined;
+    j.exposition = nuage ? avant + dt : 0;
+    const n = tick(avant, j.exposition);
+    if (n) hurt(j, n, nuage!.tireur);
   }
   $("poison").textContent = exposure
     ? "☣ MUNSTER · Sors vite ! −" +
@@ -1456,8 +1511,8 @@ function detonate(z: Zone) {
     boum(center, z.radius);
     return;
   }
-  remoteFire = !!z.byGuest;
-  if (duel) duelBlast(center, 6, remoteFire);
+  origine = z.tireur;
+  if (versus) duelBlast(center, 6, origine);
   for (const e of [...enemies]) {
     const p = e.root.position.add(V(0, 0.85, 0));
     if (
@@ -1483,7 +1538,7 @@ function detonate(z: Zone) {
   boum(center, z.radius);
   notify("Ça sent le sapin !");
 }
-function zone(p: Vector3, w: number, byGuest = false) {
+function zone(p: Vector3, w: number, tireur = moi) {
   if (w !== 6)
     son(w === 1 ? "marmite" : w === 3 ? "munster" : "ecrase1", { p, volume: 1.1 });
   if (online && !guest) send({ t: "zone", p: p.asArray(), w });
@@ -1525,7 +1580,7 @@ function zone(p: Vector3, w: number, byGuest = false) {
       root,
       mesh,
       time: 1.2,
-      byGuest,
+      tireur,
       radius: data[w].radius,
       kind: w,
       pos: root.position.clone(),
@@ -1541,6 +1596,7 @@ function zone(p: Vector3, w: number, byGuest = false) {
     notify("À table ! Le lard attire les rivaux pendant 8 s");
   }
   zones.push({
+    tireur,
     root,
     mesh,
     time: w === 1 ? 6 : 8,
@@ -1550,7 +1606,7 @@ function zone(p: Vector3, w: number, byGuest = false) {
     scent: !guest && w === 5 ? scentField(root.position) : undefined,
   });
   if (guest) return;
-  if (duel) duelBlast(p, w, byGuest);
+  if (versus) duelBlast(p, w, tireur);
   for (const e of [...enemies])
     if (
       Vector3.Distance(e.root.position, p) < data[w].radius &&
@@ -1826,7 +1882,7 @@ function chooseHome(w: number, anchor: Vector3, self?: Supply) {
       blocked(x, z, w === 5 ? 1.46 : 0.75) ||
       (mill && Math.abs(z - 4) < 5.35) ||
       Math.hypot(x, z + 7) < 3 ||
-      (duel && Math.hypot(Math.abs(x) - 8, z + 7) < 3) ||
+      depart(x, z) ||
       (Math.abs(x) < (w === 5 ? 1.6 : 0.9) && z < 8 && z > -8)
     )
       continue;
@@ -2053,7 +2109,7 @@ function resetSupplies() {
 }
 function pigHit(a: Vector3, b: Vector3, p: Supply, r: number) {
   const o = p.root.position;
-  const rot = Matrix.RotationY(-p.root.rotation.y);
+  const rot = versLui(p.root);
   return entry(
     Vector3.TransformCoordinates(a.subtract(o), rot),
     Vector3.TransformCoordinates(b.subtract(o), rot),
@@ -2144,22 +2200,23 @@ function gather() {
         tracked = [4, 5, 1, 2, 3, 6, 7].find((i) => !ammo[i]) ?? 0;
       continue;
     }
-    if (
-      online &&
-      !guest &&
-      otherHP &&
-      !s.hp &&
-      Math.hypot(remote.x - p.x, remote.z - p.z) < 1.6 &&
-      (w === 8 ? otherHP < 100 : stock[w] < data[w].count) &&
-      wallHit(remote, p.add(V(0, 0.65, 0))) === Infinity
-    ) {
-      const heal = Math.min(35, 100 - otherHP);
-      if (w === 8) otherHP += heal;
-      else stock[w] = data[w].count;
-      root.setEnabled(false);
-      s.ready = elapsed + (w === 8 ? 30 : w === 5 ? 35 : 25);
-      send({ t: "take", w, heal });
-      continue;
+    if (online && !guest && !s.hp) {
+      const j = autres().find(
+        (j) =>
+          j.hp > 0 &&
+          Math.hypot(j.pos.x - p.x, j.pos.z - p.z) < 1.6 &&
+          (w === 8 ? j.hp < 100 : j.stock[w] < data[w].count) &&
+          wallHit(j.pos, p.add(V(0, 0.65, 0))) === Infinity,
+      );
+      if (j) {
+        const heal = Math.min(35, 100 - j.hp);
+        if (w === 8) j.hp += heal;
+        else j.stock[w] = data[w].count;
+        root.setEnabled(false);
+        s.ready = elapsed + (w === 8 ? 30 : w === 5 ? 35 : 25);
+        sendTo(j.place, { t: "take", w, heal });
+        continue;
+      }
     }
     if (w === 8 && dist < pie) {
       pie = dist;
@@ -2280,6 +2337,34 @@ function environment() {
     });
   }
 }
+/** The tiles let the light through between them: a sealed ceiling, seen by the sun alone. */
+function etancher() {
+  const m = new StandardMaterial("Étanchéité", scene);
+  m.disableColorWrite = m.disableDepthWrite = true;
+  m.backFaceCulling = false;
+  const dalles = solids
+    .filter((s) => s.min.y > walk((s.min.x + s.max.x) / 2, (s.min.z + s.max.z) / 2) + 2.1 && s.max.y - s.min.y < 0.5)
+    .map((s) => {
+      const b = MeshBuilder.CreateBox(
+        "Étanchéité",
+        {
+          width: s.max.x - s.min.x + 0.02,
+          depth: s.max.z - s.min.z + 0.02,
+          height: 0.12,
+        },
+        scene,
+      );
+      b.position.set((s.min.x + s.max.x) / 2, s.min.y + 0.06, (s.min.z + s.max.z) / 2);
+      return b;
+    });
+  if (!dalles.length) return;
+  const toit = Mesh.MergeMeshes(dalles, true, true)!;
+  toit.name = "Étanchéité";
+  toit.material = m;
+  toit.isPickable = false;
+  toit.freezeWorldMatrix();
+  shadow.addShadowCaster(toit);
+}
 function wallHit(a: Vector3, b: Vector3, r = 0) {
   let best = Infinity;
   for (const s of solids) {
@@ -2327,8 +2412,8 @@ function feedback(
   partie: Partie = "corps",
   max = life + n,
 ) {
-  if (online && remoteFire) {
-    send({ t: "hit", life, n, z: partie });
+  if (origine !== moi) {
+    sendTo(origine, { t: "hit", life, n, z: partie });
     return;
   }
   const dead = life <= 0;
@@ -2479,11 +2564,14 @@ function heurter(p: Vector3, n: Vector3, m: Matiere, w: number, tete = false) {
     son(["ecrase1", "ecrase2"], { p, volume: w === 4 ? 0.25 : 0.7 });
   if (tete) son(["tete1", "tete2"], { p, volume: 0.6 });
 }
+/** Rotation from the world to a creature, which may be tilted by the slope. */
+const versLui = ({ rotation: r }: TransformNode) =>
+  Matrix.RotationYawPitchRoll(r.y, r.x, r.z).transpose();
 /** First box met by a segment, in the creature's own axes. */
 function percuter(a: Vector3, b: Vector3, e: Enemy, r: number) {
   const o = e.root.position,
     k = e.boss?.echelle ?? 1,
-    rot = Matrix.RotationY(-e.root.rotation.y);
+    rot = versLui(e.root);
   const de = Vector3.TransformCoordinates(a.subtract(o), rot),
     vers = Vector3.TransformCoordinates(b.subtract(o), rot);
   let t = Infinity,
@@ -2510,11 +2598,11 @@ function percuter(a: Vector3, b: Vector3, e: Enemy, r: number) {
   return { t, partie };
 }
 function advance(p: Projectile, dt: number) {
-  remoteFire = !!p.byGuest;
+  origine = p.tireur;
   p.t += dt;
   const m = p.mesh,
     d = data[p.w],
-    pos = p.byGuest ? remote : cam.position;
+    pos = joueur(p.tireur)?.pos ?? p.from;
   if (p.w === 2 && p.t > 0.6) {
     if (!p.returning) {
       p.returning = true;
@@ -2541,33 +2629,24 @@ function advance(p: Projectile, dt: number) {
     e?: Enemy;
     partie?: Partie;
     pig?: Supply;
-    player?: boolean;
-    second?: boolean;
+    player?: Joueur;
     catch?: boolean;
   }[] = [];
-  if (!p.tagged && (p.hostile || duel)) {
-    for (const second of [false, true]) {
-      if (
-        (second && !online) ||
-        (!p.hostile && second === !!p.byGuest) ||
-        !(second ? otherHP : hp)
-      )
-        continue;
-      const q = second ? remote : cam.position,
-        low = second ? otherLow : keys.has("control");
+  if (!p.tagged && (p.hostile || versus))
+    for (const j of joueurs) {
+      if (!j.hp || (!p.hostile && !adverse(p.tireur, j))) continue;
+      const q = j.pos;
       hits.push({
         t: body(
           a,
           b,
-          V(q.x, q.y - (low ? 1.05 : 1.68), q.z),
+          V(q.x, q.y - (j.bas ? 1.05 : 1.68), q.z),
           r,
-          low ? 1.25 : 1.9,
+          j.bas ? 1.25 : 1.9,
         ),
-        player: true,
-        second,
+        player: j,
       });
     }
-  }
   if (!p.hostile) {
     if (p.returning)
       hits.push({
@@ -2588,16 +2667,16 @@ function advance(p: Projectile, dt: number) {
       return;
     }
     const n = a.subtract(b).normalize();
-    if (!hit.player || hit.second)
+    if (hit.player !== soi)
       heurter(at, n, "corps", p.w, hit.partie === "tete");
     if (online)
       send({ t: "impact", p: at.asArray(), n: n.asArray(), m: "corps", w: p.w });
     if (p.hostile)
-      hurt(!!hit.second, Math.round((5 + wave) * niveau.degats));
-    else if (d.radius) zone(at, p.w, p.byGuest);
+      hurt(hit.player!, Math.round((5 + wave) * niveau.degats));
+    else if (d.radius) zone(at, p.w, p.tireur);
     else if (hit.player) {
       p.tagged = true;
-      duelHit(!!hit.second, d.damage);
+      duelHit(hit.player, d.damage, p.tireur);
     } else if (hit.e) {
       p.hit.add(hit.e);
       damageEnemy(hit.e, d.damage, hit.partie);
@@ -2616,7 +2695,7 @@ function advance(p: Projectile, dt: number) {
     heurter(at, n, m, p.w);
     if (online) send({ t: "impact", p: at.asArray(), n: n.asArray(), m, w: p.w });
     if (!p.hostile) {
-      if (d.radius) zone(at, p.w, p.byGuest);
+      if (d.radius) zone(at, p.w, p.tireur);
     }
     removeProjectile(p);
     return;
@@ -2627,159 +2706,373 @@ function advance(p: Projectile, dt: number) {
   }
   p.last = b;
 }
-const remote = V();
-let avatar: Enemy | undefined,
-  otherHP = 100,
-  otherLow = false,
-  otherShots = 0,
-  lancers = 0,
-  otherYaw = 0,
+// ---- Players ---------------------------------------------------------------
+/** One seat in the game. Ours reads and writes the game's own variables. */
+type Joueur = {
+  place: number;
+  camp: number;
+  nom: string;
+  pos: Vector3; // eyes
+  yaw: number;
+  bas: boolean;
+  tirs: number;
+  hp: number;
+  retour: number; // seconds before coming back
+  exposition: number; // seconds spent in munster
+  repos: number; // before the next throw is accepted
+  stock: number[];
+  vie: number; // a pose sent before the last return is out of date
+  agresseur: number;
+  quand: number;
+  elims: number;
+  avatar?: Enemy;
+  tag?: HTMLElement;
+};
+let lancers = 0,
   respawn = 0,
-  otherTimer = 0,
-  otherExposure = 0,
-  otherCooldown = 0,
-  lastSent = -1;
-let stock = data.map((d) => 0),
-  remoteFire = false;
+  lastSent = -1,
+  /** Seat of whoever threw what is being resolved: the feedback is theirs. */
+  origine = 0;
+const soi: Joueur = {
+  place: 0,
+  camp: 0,
+  nom: "Toi",
+  get pos() {
+    return cam.position;
+  },
+  get yaw() {
+    return yaw;
+  },
+  set yaw(v) {
+    yaw = v;
+  },
+  get bas() {
+    return keys.has("control");
+  },
+  get tirs() {
+    return lancers;
+  },
+  get hp() {
+    return hp;
+  },
+  set hp(v) {
+    hp = v;
+  },
+  get retour() {
+    return respawn;
+  },
+  set retour(v) {
+    respawn = v;
+  },
+  get exposition() {
+    return exposure;
+  },
+  set exposition(v) {
+    exposure = v;
+  },
+  repos: 0,
+  stock: [],
+  vie: 0,
+  agresseur: -1,
+  quand: -99,
+  elims: 0,
+};
+let joueurs: Joueur[] = [soi];
+const autres = () => joueurs.filter((j) => j !== soi);
+const joueur = (place: number) => joueurs.find((j) => j.place === place);
+/** May this seat hurt that player? */
+const adverse = (place: number, j: Joueur) =>
+  versus && place !== j.place && joueur(place)?.camp !== j.camp;
+const teinteDe = (j: Joueur) => camps[versus ? j.camp : j.place];
 const ghosts = new Map<number, Mesh>();
-function spawnPoint(second: boolean) {
-  const x = duel ? (second ? 8 : -8) : second ? 2 : 0;
-  return V(x, walk(x, -7) + 1.68, -7);
+/** Nearest place where somebody can stand. */
+function degager(x: number, z: number) {
+  for (let r = 0; r < 9; r += 0.6)
+    for (let a = 0; a < 6.28; a += 0.6) {
+      const u = x + Math.sin(a) * r,
+        v = z + Math.cos(a) * r;
+      if (!blocked(u, v, 0.6) && !(mill && terrain(u, v) < -0.3 && !bridge(u, v)))
+        return V(u, walk(u, v) + 1.68, v);
+    }
+  return V(x, walk(x, z) + 1.68, z);
 }
+/** Where each seat starts: side by side, face to face, or one in each corner. */
+function placeDepart(place: number, camp = place, rang = 0): [number, number] {
+  if (!versus) return [[0, 2, -2, 4][place], -7];
+  if (format.sorte === "duel") return [place ? 8 : -8, -7];
+  if (format.sorte === "equipes") return [camp ? 13 : -13, rang ? -12 : -7];
+  return (
+    [
+      [-13, -6],
+      [13, -6],
+      [-11, -22],
+      [11, -22],
+    ] as [number, number][]
+  )[place];
+}
+function spawnPoint(j: Joueur) {
+  const rang = joueurs.filter((q) => q.camp === j.camp && q.place < j.place).length;
+  const [x, z] = placeDepart(j.place, j.camp, rang);
+  return format.places === 2 || !versus
+    ? V(x, walk(x, z) + 1.68, z)
+    : degager(x, z);
+}
+/** No supplies on the starting places. */
+const depart = (x: number, z: number) =>
+  versus &&
+  [0, 1, 2, 3].some((p) => {
+    const [a, b] =
+      format.sorte === "equipes"
+        ? placeDepart(p, p % 2, p >> 1)
+        : placeDepart(format.places === 2 ? p % 2 : p);
+    return Math.hypot(x - a, z - b) < 3;
+  });
 function clearActor(e: Enemy) {
   e.parts.forEach((p) => shadow.removeShadowCaster(p));
   retire(e);
 }
 let score = [0, 0],
   remaining = 180,
-  lifeId = 0,
   clockBase = 0;
 function scoreText() {
-  return (
-    "Toi " + score[Number(guest)] + " – " + score[Number(!guest)] + " Rival"
-  );
+  const mien = score[soi.camp];
+  if (format.sorte === "duel")
+    return "Toi " + mien + " – " + score[1 - soi.camp] + " Rival";
+  if (format.sorte === "equipes")
+    return (
+      camps[soi.camp].equipe + " " + mien + " – " +
+      score[1 - soi.camp] + " " + camps[1 - soi.camp].equipe
+    );
+  const rang = 1 + joueurs.filter((j) => score[j.camp] > mien).length;
+  return "Toi " + mien + " · " + rang + (rang === 1 ? "er" : "e");
 }
+const classement = () =>
+  [...joueurs]
+    .sort((a, b) => b.elims - a.elims)
+    .map((j) => j.nom + " " + j.elims)
+    .join(" · ");
 function timeText() {
   const t = Math.ceil(remaining);
   return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
 }
-function setupPair() {
-  score = [0, 0];
-  remaining = 180;
-  lifeId = 0;
-
-  if (avatar) clearActor(avatar);
-  ghosts.forEach((m) => m.dispose());
-  ghosts.clear();
-  const root = new TransformNode(duel ? "Rival" : "Allié", scene);
+const vestes = new Map<string, PBRMaterial>();
+function incarner(j: Joueur) {
+  const { couleur } = teinteDe(j);
+  const root = new TransformNode(j.nom, scene);
   shade(root, 0.95, 0.85);
-  avatar = acteur(4, root);
-  // Team colour: a cloth band around each upper arm.
+  const a = (j.avatar = acteur(4, root));
+  // The clothes take the colour of the camp, with a bright band on each arm.
+  for (const m of a.corps.meshes)
+    if (m.material instanceof PBRMaterial && /body/.test(m.material.name)) {
+      const cle = m.material.name + couleur;
+      if (!vestes.has(cle)) {
+        const t = m.material.clone(cle)!;
+        t.albedoColor = Color3.Lerp(
+          Color3.White(),
+          Color3.FromHexString(couleur).toLinearSpace(),
+          0.62,
+        );
+        vestes.set(cle, t);
+      }
+      m.material = vestes.get(cle)!;
+    }
   for (const cote of ["L", "R"]) {
     const band = cyl(
       "Brassard",
-      0.075,
-      0.125,
-      0.118,
+      0.09,
+      0.128,
+      0.12,
       V(0, 0.155, 0),
-      material("team" + duel, duel ? "#a8321c" : "#1f8a4f"),
-      avatar.corps.os("Bip01 " + cote + " UpperArm"),
+      material("camp" + couleur, couleur),
+      a.corps.os("Bip01 " + cote + " UpperArm"),
       20,
     );
     band.receiveShadows = true;
   }
-  remote.copyFrom(spawnPoint(!guest));
-  cam.position.copyFrom(spawnPoint(guest));
-  yaw = duel ? ((guest ? -1 : 1) * Math.PI) / 2 : 0;
-  otherYaw = -yaw;
+  j.tag = document.createElement("div");
+  j.tag.className = "tag";
+  j.tag.hidden = true;
+  j.tag.style.color = couleur;
+  $("tags").append(j.tag);
+}
+function congedier(j: Joueur) {
+  if (j.avatar) clearActor(j.avatar);
+  j.avatar = undefined;
+  j.tag?.remove();
+}
+function setupPair() {
+  for (const j of autres()) congedier(j);
+  ghosts.forEach((m) => m.dispose());
+  ghosts.clear();
+  score = format.sorte === "libre" ? [0, 0, 0, 0] : [0, 0];
+  remaining = format.duree || 180;
+  joueurs = membres.map((m) => {
+    const j: Joueur =
+      m.place === moi
+        ? soi
+        : {
+            pos: V(),
+            yaw: 0,
+            bas: false,
+            tirs: 0,
+            hp: 100,
+            retour: 0,
+            exposition: 0,
+          } as Joueur;
+    return Object.assign(j, {
+      place: m.place,
+      camp: m.camp,
+      nom: m.nom,
+      repos: 0,
+      stock: data.map((_, i) => (i ? 0 : Infinity)),
+      vie: 0,
+      agresseur: -1,
+      quand: -99,
+      elims: 0,
+    });
+  });
+  for (const j of joueurs) {
+    j.pos.copyFrom(spawnPoint(j));
+    // Turned towards the middle of the clearing.
+    j.yaw = versus
+      ? Math.atan2(-j.pos.x, format.places === 2 ? 0 : -11 - j.pos.z)
+      : 0;
+    if (j !== soi) incarner(j);
+  }
   pitch = 0;
   cam.rotation.set(0, yaw, 0);
-  otherHP = 100;
-  otherLow = false;
-  otherShots = lancers = 0;
-  respawn = otherTimer = otherExposure = otherCooldown = 0;
+  lancers = 0;
+  respawn = exposure = 0;
   lastSent = -1;
-  stock = data.map((_, i) => (i ? 0 : Infinity));
   document.querySelector("#objective p")!.textContent =
     "Arme grisée = suivre sa piste · Échap pour la pause";
-  document.querySelector(".mission small")!.textContent = duel
-    ? timed
-      ? "DUEL · 3 MIN"
-      : "DUEL · PREMIER À 10"
-    : "COOP · SURVIE";
-  document.querySelector("#objective b")!.textContent = duel
-    ? timed
+  document.querySelector(".mission small")!.textContent =
+    format.titre.toUpperCase();
+  document.querySelector("#objective b")!.textContent = versus
+    ? format.duree
       ? "Mène au score à la fin du chrono"
-      : "Atteins 10 éliminations"
+      : format.sorte === "equipes"
+        ? "Première équipe à " + format.objectif
+        : "Atteins " + format.objectif + " éliminations"
     : "Restez en vie ensemble";
-  $("tag").textContent = duel ? "RIVAL" : "ALLIÉ";
-  $("tag").style.color = duel ? "#ff9b7a" : "#a5ffd1";
   $("poison").textContent = $("bait").textContent = "";
 }
-function finish(winner: number) {
+/** Somebody has left while the others go on. */
+function quitter(place: number) {
+  const j = joueur(place);
+  if (!j || j === soi) return;
+  congedier(j);
+  joueurs = joueurs.filter((q) => q !== j);
+  notify(j.nom + " a quitté la partie");
+  if (!guest && !versus && started && !gameover && joueurs.every((q) => !q.hp))
+    finish([]);
+}
+/** `gagnants`: the camps in the lead; several of them make a draw. */
+function finish(gagnants: number[]) {
   if (gameover) return;
-  if (!guest) send({ t: "end", winner, wave, kills, score, remaining, points });
+  if (!guest) {
+    send({
+      t: "end",
+      gagnants,
+      wave,
+      kills,
+      score,
+      remaining,
+      points,
+      elims: joueurs.map((j) => [j.place, j.elims]),
+    });
+  }
   gameover = true;
   active = false;
   fireHeld = runHeld = false;
   keys.clear();
   scope(false);
   document.exitPointerLock?.();
-  suspend();
+  suspend(true);
   showOverlay(
-    duel
-      ? winner === -1
-        ? "ÉGALITÉ"
-        : winner === Number(guest)
-          ? "VICTOIRE"
-          : "DÉFAITE"
+    versus
+      ? !gagnants.includes(soi.camp)
+        ? "DÉFAITE"
+        : gagnants.length > 1
+          ? "ÉGALITÉ"
+          : "VICTOIRE"
       : "ÉQUIPE K.-O.",
-    duel
+    versus
       ? scoreText() +
           " · " +
-          (timed ? "Temps écoulé" : "Objectif de 10 atteint")
-      : bilan() + " Vague " + wave + " · " + kills + " adversaires repoussés à deux.",
+          (format.duree ? "Temps écoulé" : "Objectif de " + format.objectif + " atteint") +
+          (joueurs.length > 2 ? ". " + classement() : "")
+      : bilan() +
+          " Vague " + wave + " · " + kills + " adversaires repoussés à " +
+          ["", "un", "deux", "trois", "quatre"][joueurs.length] + ".",
     "REVANCHE",
   );
-  $("roomStatus").textContent = "Rejouez quand vous êtes prêts tous les deux.";
 }
-function hurt(second: boolean, n: number) {
+function ligne(texte: string, fort = false) {
+  const el = document.createElement("div");
+  el.textContent = texte;
+  if (fort) el.className = "fort";
+  $("gains").append(el);
+  while ($("gains").childElementCount > 4) $("gains").firstElementChild!.remove();
+  setTimeout(() => el.remove(), 1900);
+}
+function faireDePart(victime: number, tueur: number) {
+  const v = joueur(victime),
+    t = joueur(tueur);
+  if (!v || joueurs.length < 3) return;
+  const nom = (j: Joueur) => (j === soi ? "Toi" : j.nom);
+  ligne(t ? nom(t) + " ▸ " + nom(v) : nom(v) + " · K.-O.", t === soi || v === soi);
+}
+/** Solo or host only. `tueur`: seat to credit, if it is an opponent. */
+function hurt(j: Joueur, n: number, tueur = -1) {
   if (!online) {
     damagePlayer(n);
     return;
   }
-  if (gameover || !(second ? otherHP : hp)) return;
-  if (second) otherHP = Math.max(0, otherHP - n);
-  else {
-    hp = Math.max(0, hp - n);
+  if (gameover || !j.hp) return;
+  if (adverse(tueur, j)) {
+    j.agresseur = tueur;
+    j.quand = elapsed;
+  }
+  j.hp = Math.max(0, j.hp - n);
+  if (j === soi) {
     damageTime = 0.24;
     son(["corps1", "corps2"], { volume: 0.9 });
     effets.secousse = Math.max(effets.secousse, 0.22);
   }
-  if (second ? otherHP : hp) return;
-  if (duel) {
-    const scorer = second ? 0 : 1;
-    score[scorer]++;
-    if (!timed && score[scorer] >= 10) {
-      finish(scorer);
+  if (j.hp) return;
+  if (versus) {
+    // The last opponent to have hit scores, even if the munster finishes the job.
+    const a = elapsed - j.quand < 8 ? joueur(j.agresseur) : undefined;
+    if (a) {
+      score[a.camp]++;
+      a.elims++;
+    } else if (score.length === 2) score[1 - j.camp]++;
+    else score[j.camp] = Math.max(0, score[j.camp] - 1);
+    j.quand = -99;
+    send({ t: "mort", v: j.place, a: a?.place ?? -1 });
+    faireDePart(j.place, a?.place ?? -1);
+    const tete = Math.max(...score);
+    if (format.objectif && tete >= format.objectif) {
+      finish([score.indexOf(tete)]);
       return;
     }
     lastSent = -1;
-  } else if (!hp && !otherHP) {
-    finish(-1);
+  } else if (joueurs.every((q) => !q.hp)) {
+    finish([]);
     return;
   }
-  if (second) otherTimer = duel ? 3 : 10;
-  else {
-    respawn = duel ? 3 : 10;
+  j.retour = versus ? 3 : 10;
+  if (j === soi) {
     fireHeld = false;
     pending = -1;
     scope(false);
   }
 }
-function safeReturn(second: boolean) {
-  if (!duel) return spawnPoint(second);
-  const rival = second ? cam.position : remote;
+/** Away from every living opponent, out of the munster. */
+function safeReturn(j: Joueur) {
+  if (!versus) return spawnPoint(j);
+  const rivaux = joueurs.filter((q) => q.camp !== j.camp && (q.hp || format.places === 2));
   const candidates = [
     [-10, -9],
     [10, -9],
@@ -2789,8 +3082,19 @@ function safeReturn(second: boolean) {
     [12, -3],
     [0, -12],
     [0, 0],
+    ...(format.places > 2
+      ? [
+          [-18, -12],
+          [18, -12],
+          [-13, -22],
+          [13, -22],
+          [0, -27],
+          [-20, -3],
+          [20, -3],
+        ]
+      : []),
   ];
-  let best = spawnPoint(second),
+  let best = spawnPoint(j),
     quality = -Infinity;
   for (const [x, z] of candidates) {
     if (blocked(x, z, 0.8)) continue;
@@ -2800,7 +3104,9 @@ function safeReturn(second: boolean) {
         q.kind !== 5 && Math.hypot(x - q.pos.x, z - q.pos.z) < q.radius + 1,
     );
     const rating =
-      Math.min(19, Vector3.Distance(p, rival)) + rng(0, 3) - (risk ? 50 : 0);
+      Math.min(22, ...rivaux.map((r) => Vector3.Distance(p, r.pos))) +
+      rng(0, 3) -
+      (risk ? 50 : 0);
     if (rating > quality) {
       quality = rating;
       best = p;
@@ -2809,83 +3115,119 @@ function safeReturn(second: boolean) {
   return best;
 }
 function reviveHere(p: Vector3) {
-  hp = duel ? 100 : 70;
+  hp = versus ? 100 : 70;
   respawn = vertical = exposure = 0;
   cam.position.copyFrom(p);
-  if (duel) {
-    yaw = Math.atan2(remote.x - p.x, remote.z - p.z);
+  if (versus) {
+    const [r] = joueurs
+      .filter((q) => q.camp !== soi.camp)
+      .sort((a, b) => Vector3.Distance(a.pos, p) - Vector3.Distance(b.pos, p));
+    if (r) yaw = Math.atan2(r.pos.x - p.x, r.pos.z - p.z);
     pitch = 0;
     cam.rotation.set(pitch, yaw, 0);
   }
 }
+/** Host: the clock and the returns. */
 function tickPair(dt: number) {
-  otherCooldown = Math.max(0, otherCooldown - dt);
-  if (duel) {
+  for (const j of joueurs) j.repos = Math.max(0, j.repos - dt);
+  if (versus) {
     const now = performance.now();
     dt = Math.max(0, (now - clockBase) / 1000);
     clockBase = now;
-    if (timed) {
+    if (format.duree) {
       remaining = Math.max(0, remaining - dt);
       if (!remaining) {
-        finish(score[0] === score[1] ? -1 : score[0] > score[1] ? 0 : 1);
+        const presents = new Set(joueurs.map((j) => j.camp));
+        const tete = Math.max(...[...presents].map((c) => score[c]));
+        finish([...presents].filter((c) => score[c] === tete));
         return;
       }
     }
   }
-  if (respawn > 0 && (respawn -= dt) <= 0) reviveHere(safeReturn(false));
-  if (otherTimer > 0 && (otherTimer -= dt) <= 0) {
-    otherHP = duel ? 100 : 70;
-    otherTimer = otherExposure = 0;
-    remote.copyFrom(safeReturn(true));
-    lifeId++;
-    send({ t: "revive", p: remote.asArray(), lifeId });
+  for (const j of joueurs) {
+    if (j.retour <= 0 || (j.retour -= dt) > 0) continue;
+    const p = safeReturn(j);
+    if (j === soi) reviveHere(p);
+    else {
+      j.hp = versus ? 100 : 70;
+      j.retour = j.exposition = 0;
+      j.pos.copyFrom(p);
+      j.vie++;
+      sendTo(j.place, { t: "revive", p: p.asArray(), vie: j.vie });
+    }
   }
 }
 function displayPair(dt: number) {
-  if (!avatar) return;
-  const a = avatar.root,
-    feet = remote.subtract(V(0, otherLow ? 1.05 : 1.68, 0));
-  const corps = avatar.corps;
-  if (otherHP && corps.mort) corps.relever();
-  if (!corps.mort) {
-    a.position.copyFrom(feet);
-    a.rotation.y = otherYaw;
-    corps.accroupi = otherLow;
-    if (!otherHP) corps.tomber(walk);
-    else if (otherShots !== avatar.coups) {
-      avatar.coups = otherShots;
-      corps.agir("lancer", 1.5, 0.3);
+  const tableau: HTMLElement[] = [];
+  const rang = versus && joueurs.length > 2;
+  for (const j of rang ? [...joueurs].sort((a, b) => b.elims - a.elims) : joueurs) {
+    if (j === soi && !rang) continue;
+    const l = document.createElement("i"),
+      nom = document.createElement("span"),
+      etat = document.createElement("span");
+    l.style.setProperty("--camp", teinteDe(j).couleur);
+    if (j === soi) l.className = "moi";
+    nom.textContent =
+      format.places === 2 ? (versus ? "Rival" : "Allié") : j.nom;
+    const vie = j.hp ? j.hp + " PV" : "K.-O. " + Math.ceil(j.retour) + " s";
+    etat.textContent = rang
+      ? (j.camp === soi.camp || !j.hp ? vie + " · " : "") + j.elims
+      : versus
+        ? vie
+        : j.hp
+          ? vie + " · " + Math.round(Vector3.Distance(j.pos, cam.position)) + " m"
+          : vie;
+    l.append(nom, etat);
+    tableau.push(l);
+  }
+  if (!hp) {
+    const l = document.createElement("i");
+    l.textContent = "K.-O. · Retour " + Math.ceil(respawn) + " s";
+    tableau.unshift(l);
+  }
+  $("partner").replaceChildren(...tableau);
+  for (const j of autres()) {
+    const a = j.avatar!.root,
+      corps = j.avatar!.corps,
+      feet = j.pos.subtract(V(0, j.bas ? 1.05 : 1.68, 0));
+    if (j.hp && corps.mort) corps.relever();
+    if (!corps.mort) {
+      // Poses arrive twenty times a second: glide from one to the next.
+      const k = Vector3.Distance(a.position, feet) > 3 ? 1 : 1 - Math.exp(-dt * 16),
+        d = j.yaw - a.rotation.y;
+      Vector3.LerpToRef(a.position, feet, k, a.position);
+      a.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * k;
+      corps.accroupi = j.bas;
+      if (!j.hp) corps.tomber(walk);
+      else if (j.tirs !== j.avatar!.coups) {
+        j.avatar!.coups = j.tirs;
+        corps.agir("lancer", 1.5, 0.3);
+      }
+    }
+    corps.animer(dt, walk);
+    const tag = j.tag!,
+      allie = !versus || j.camp === soi.camp;
+    tag.hidden = true;
+    // Friends are always marked, opponents only when in sight.
+    if (j.hp && (allie || wallHit(cam.position, j.pos) === Infinity)) {
+      tag.textContent =
+        format.places === 2 ? (versus ? "RIVAL" : "ALLIÉ") : j.nom;
+      project(tag, a.position.add(V(0, (j.bas ? 1.05 : 1.68) + 0.52, 0)));
     }
   }
-  corps.animer(dt);
-  $("tag").hidden = true;
-  if (otherHP && wallHit(cam.position, remote) === Infinity)
-    project($("tag"), remote.add(V(0, 0.52, 0)));
-  $("partner").textContent = !hp
-    ? "K.-O. · Retour " + Math.ceil(respawn) + " s"
-    : duel
-      ? otherHP
-        ? "Rival · " + otherHP + " PV"
-        : "Rival K.-O. · " + Math.ceil(otherTimer) + " s"
-      : otherHP
-        ? "Allié · " +
-          otherHP +
-          " PV · " +
-          Math.round(Vector3.Distance(remote, cam.position)) +
-          " m"
-        : "Allié K.-O. · " + Math.ceil(otherTimer) + " s";
-  if (duel) {
-    $("wave").textContent = timed ? timeText() : scoreText();
-    $("remaining").textContent = timed
+  if (versus) {
+    const tete = Math.max(...score);
+    $("wave").textContent = format.duree ? timeText() : scoreText();
+    $("remaining").textContent = format.duree
       ? scoreText()
-      : "Objectif · 10 éliminations";
+      : "Objectif · " + format.objectif + " éliminations";
     $("progress").style.width =
-      (timed ? remaining / 180 : Math.max(...score) / 10) * 100 + "%";
+      (format.duree ? remaining / format.duree : tete / format.objectif) * 100 + "%";
   }
 }
 function pose() {
   return {
-    lifeId,
+    vie: soi.vie,
     p: cam.position.asArray(),
     y: yaw,
     c: keys.has("control"),
@@ -2903,11 +3245,17 @@ function sync() {
     t: "frame",
     score,
     remaining,
-    ...pose(),
-    hp,
-    otherHP,
-    respawn,
-    otherTimer,
+    joueurs: joueurs.map((j) => [
+      j.place,
+      ...j.pos.asArray(),
+      j.yaw,
+      j.bas,
+      j.tirs,
+      j.hp,
+      j.retour,
+      j.elims,
+      j.exposition,
+    ]),
     wave,
     kills,
     points,
@@ -2915,7 +3263,6 @@ function sync() {
     total,
     reserve,
     elapsed,
-    warning: otherExposure,
     bait: $("bait").textContent,
     foes: enemies.map((e) => [
       e.root.uniqueId,
@@ -2927,6 +3274,7 @@ function sync() {
       e.geste,
       e.pvMax,
       e.boss ? e.boss.nom : 0,
+      e.corps.espece === "dossard24",
     ]),
     loot: supplies.map((s) => [
       ...s.root.position.asArray(),
@@ -2941,36 +3289,50 @@ function sync() {
     ]),
   });
 }
+const lieu = (p: unknown[]) =>
+  p.every(Number.isFinite) &&
+  Math.abs(p[0] as number) <= 247 &&
+  Math.abs(p[2] as number) <= 247;
 function readFrame(m: any) {
   score = m.score;
   remaining = m.remaining;
-  if (m.otherHP < hp) {
-    damageTime = 0.24;
-    son(["corps1", "corps2"], { volume: 0.9 });
-    effets.secousse = Math.max(effets.secousse, 0.22);
+  for (const [place, x, y, z, cap, bas, tirs, vie, retour, elims, expo] of m.joueurs) {
+    const j = joueur(place);
+    if (!j || !lieu([x, y, z, cap])) continue;
+    j.elims = elims;
+    j.retour = retour;
+    if (j !== soi) {
+      j.pos.set(x, y, z);
+      j.yaw = cap;
+      j.bas = !!bas;
+      j.tirs = Number(tirs) || 0;
+      j.hp = vie;
+      continue;
+    }
+    if (vie < hp) {
+      damageTime = 0.24;
+      son(["corps1", "corps2"], { volume: 0.9 });
+      effets.secousse = Math.max(effets.secousse, 0.22);
+    }
+    if (!vie && hp) {
+      pending = -1;
+      fireHeld = false;
+      scope(false);
+    }
+    hp = vie;
+    $("poison").textContent = expo
+      ? "☣ MUNSTER · Sors vite ! −" + (5 + 3 * Math.floor(expo)) + " PV à venir"
+      : "";
   }
-  if (!m.otherHP && hp) {
-    pending = -1;
-    scope(false);
-  }
-  hp = m.otherHP;
-  otherHP = m.hp;
-  respawn = m.otherTimer;
-  otherTimer = m.respawn;
   wave = m.wave;
   kills = m.kills;
   total = m.total;
   reserve = m.reserve;
   points = m.points;
   niveau = niveaux.find((n) => n.id === m.niveau) ?? niveau;
-  $("poison").textContent = m.warning
-    ? "☣ MUNSTER · Sors vite ! −" +
-      (5 + 3 * Math.floor(m.warning)) +
-      " PV à venir"
-    : "";
   $("bait").textContent = String(m.bait);
   const seen = new Set<Enemy>();
-  for (const [id, k, x, y, z, rot, life, coups, geste, max, nom] of m.foes) {
+  for (const [id, k, x, y, z, rot, life, coups, geste, max, nom, dossard] of m.foes) {
     let e = enemies.find((q) => q.net === id);
     if (!e) {
       const boss = nom
@@ -2978,15 +3340,14 @@ function readFrame(m: any) {
             .flatMap((n) => niveaux.map((v) => patron(n * v.boss, v)))
             .find((b) => b?.nom === nom)
         : undefined;
-      e = installer({ kind: k, t: 0, x, z, boss });
+      e = installer({ kind: k, t: 0, x, z, boss, dossard: !!dossard });
       e.pvMax = max;
       e.net = id;
       e.coups = coups;
       e.hp = life;
     }
     seen.add(e);
-    e.root.position.set(x, y, z);
-    e.root.rotation.y = rot;
+    e.but = [x, y, z, rot];
     if (k === 7) e.corps.enVol = y > walk(x, z) + 0.25;
     if (life < e.hp) e.corps.toucher(e.hp - life);
     e.hp = life;
@@ -3030,7 +3391,7 @@ function readFrame(m: any) {
       ghosts.delete(id);
     }
 }
-function receive(m: any) {
+function receive(m: any, place: number) {
   if (m.t === "pause") {
     if (active) pause(true);
     return;
@@ -3041,61 +3402,51 @@ function receive(m: any) {
     points = m.points;
     score = m.score;
     remaining = m.remaining;
-    finish(m.winner);
+    for (const [p, n] of m.elims) {
+      const j = joueur(p);
+      if (j) j.elims = n;
+    }
+    finish(m.gagnants);
     return;
   }
   if (!active && (!started || gameover)) return;
-  if (
-    (guest && m.t === "frame") ||
-    (!guest && (m.t === "pose" || m.t === "shoot"))
-  ) {
-    if (
-      !Array.isArray(m.p) ||
-      m.p.length !== 3 ||
-      !m.p.every(Number.isFinite) ||
-      !Number.isFinite(m.y)
-    )
-      return;
-    const [x, y, z] = m.p;
-    if (Math.abs(x) > 247 || Math.abs(z) > 247) return;
-    if (!guest && m.lifeId !== lifeId) return;
-    if (guest || otherHP) {
-      remote.set(x, y, z);
-      otherLow = !!m.c;
-      otherYaw = m.y;
-      otherShots = Number(m.n) || 0;
-    }
-    if (guest) {
-      readFrame(m);
-      return;
-    }
+  if (!guest) {
+    const j = joueur(place);
+    if (!j || (m.t !== "pose" && m.t !== "shoot")) return;
+    if (!Array.isArray(m.p) || m.p.length !== 3 || !lieu([...m.p, m.y])) return;
+    if (m.vie !== j.vie || !j.hp) return;
+    j.pos.set(m.p[0], m.p[1], m.p[2]);
+    j.bas = !!m.c;
+    j.yaw = m.y;
+    j.tirs = Number(m.n) || 0;
     if (
       active &&
       m.t === "shoot" &&
-      otherHP &&
-      otherCooldown <= 0.015 &&
+      j.repos <= 0.015 &&
       Number.isInteger(m.w) &&
-      stock[m.w] > 0 &&
+      j.stock[m.w] > 0 &&
       Array.isArray(m.dir) &&
       m.dir.length === 3 &&
       m.dir.every(Number.isFinite)
     ) {
-      stock[m.w]--;
-      otherCooldown = data[m.w].delay * 0.88;
+      j.stock[m.w]--;
+      j.repos = data[m.w].delay * 0.88;
       createProjectile(
         m.w,
-        remote.clone(),
+        j.pos.clone(),
         Vector3.FromArray(m.dir).normalize(),
         false,
-        true,
+        place,
       );
     }
     return;
   }
-  if (!guest) return;
-
+  if (m.t === "frame") {
+    readFrame(m);
+    return;
+  }
   if (m.t === "revive") {
-    lifeId = m.lifeId;
+    soi.vie = m.vie;
     reviveHere(Vector3.FromArray(m.p));
   }
   if (m.t === "take") {
@@ -3110,6 +3461,7 @@ function receive(m: any) {
     }
     son(m.w === 8 ? "tarte" : "ramasse");
   }
+  if (m.t === "mort") faireDePart(m.v, m.a);
   if (m.t === "zone") zone(Vector3.FromArray(m.p), m.w);
   if (m.t === "impact")
     heurter(Vector3.FromArray(m.p), Vector3.FromArray(m.n), m.m, m.w);
@@ -3123,34 +3475,66 @@ function receive(m: any) {
     if (m.z === "tete") son(["tete1", "tete2"]);
   }
 }
-function duelHit(second: boolean, amount: number) {
-  if (!(second ? otherHP : hp)) return;
-  hurt(second, amount);
-  if (second) feedback(avatar!.root, otherHP, amount);
-  else send({ t: "hit", life: hp, n: amount });
+function duelHit(j: Joueur, amount: number, tueur: number) {
+  if (!j.hp) return;
+  hurt(j, amount, tueur);
+  if (tueur !== moi) sendTo(tueur, { t: "hit", life: j.hp, n: amount });
+  else if (j.avatar) feedback(j.avatar.root, j.hp, amount);
 }
-function duelBlast(p: Vector3, w: number, byGuest: boolean) {
-  const target = byGuest ? cam.position : remote;
-  if (
-    Vector3.Distance(p, target) < data[w].radius &&
-    wallHit(p, target) === Infinity
-  )
-    duelHit(!byGuest, data[w].damage);
+function duelBlast(p: Vector3, w: number, tireur: number) {
+  for (const j of [...joueurs])
+    if (
+      adverse(tireur, j) &&
+      Vector3.Distance(p, j.pos) < data[w].radius &&
+      wallHit(p, j.pos) === Infinity
+    )
+      duelHit(j, data[w].damage, tireur);
 }
 
+/**
+ * Rivals always end up reaching the player. One that marks time takes the way cell
+ * by cell; one that is lost or left far behind comes out of the forest closer by.
+ */
+function veiller(e: Enemy, dt: number, but: Vector3, dist: number) {
+  const p = e.root.position;
+  e.bloque = Math.max(0, e.bloque - dt);
+  if (Math.hypot(p.x - e.jalon.x, p.z - e.jalon.z) > 1.1) {
+    e.jalon.copyFrom(p);
+    e.sur = dist > 95 ? e.sur + dt : 0;
+  } else e.sur += dt;
+  if (e.sur > 0.9 && !e.bloque) e.bloque = 1.6;
+  if (e.sur < 6 || dist < 12) return;
+  e.sur = 0;
+  // Never under the player's eyes.
+  const vers = p.subtract(cam.position);
+  if (
+    vers.length() < 70 &&
+    Vector3.Dot(vers.normalize(), cam.getForwardRay().direction) > 0.45 &&
+    wallHit(cam.position, p.add(V(0, 1, 0))) === Infinity
+  )
+    return;
+  const [x, z] = lisiere(but);
+  p.set(x, walk(x, z), z);
+  e.jalon.copyFrom(p);
+  e.root.rotation.y = Math.atan2(but.x - x, but.z - z);
+}
 /** Drive one rival for a frame. True when it follows a bait. */
 function conduire(e: Enemy, dt: number, baits: Zone[]) {
   const f = fiches[e.kind],
     p = e.root.position,
     k = e.boss?.echelle ?? 1,
-    r = e.boss ? 0.42 : f.charge ? 0.32 : 0.25;
-  const aimGuest =
-    online &&
-    otherHP > 0 &&
-    (!hp ||
-      Vector3.DistanceSquared(remote, p) <
-        Vector3.DistanceSquared(cam.position, p));
-  const pos = aimGuest ? remote : cam.position;
+    r = e.boss || f.charge ? 0.32 : 0.25;
+  // Always the nearest player still standing.
+  let cible = soi,
+    pres = Infinity;
+  for (const j of joueurs) {
+    const d = Vector3.DistanceSquared(j.pos, p);
+    if (j.hp > 0 && d < pres) {
+      pres = d;
+      cible = j;
+    }
+  }
+  const pos = cible.pos;
   const degats = (n: number) =>
     Math.max(1, Math.round((n * (e.boss?.degats ?? 1) + wave - 1) * niveau.degats));
   e.slow = Math.max(0, e.slow - dt);
@@ -3228,7 +3612,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
       p.y = walk(p.x, p.z);
       effets.foulee(p, 0.6);
       if (Math.hypot(pos.x - p.x, pos.z - p.z) < 1.75 * k)
-        hurt(aimGuest, degats(f.degats));
+        hurt(cible, degats(f.degats));
       e.attack = f.recharge;
     }
     return false;
@@ -3250,13 +3634,20 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
     dz = but.z - p.z;
   const reste = Math.hypot(dx, dz);
   const vue = !bait && dist < 26 && direct(p.x, p.z, pos.x, pos.z);
-  if (!bait && !vue && dist > stop) {
-    const suite = champs[aimGuest ? 1 : 0].suivre(p.x, p.z);
+  // Close enough is not enough: a wall may stand between them.
+  const arrive = bait
+    ? reste <= stop
+    : dist <= stop && wallHit(p.add(V(0, 0.9, 0)), pos) === Infinity;
+  // Marking time in sight of the player means that the straight line is a trap.
+  if (!bait && !arrive && (!vue || e.bloque > 0)) {
+    const suite = champs[cible.place].suivre(p.x, p.z, e.bloque > 0 ? 1 : 7);
     if (suite) {
       dx = suite[0] - p.x;
       dz = suite[1] - p.z;
     }
   }
+  if (!bait && !arrive) veiller(e, dt, pos, dist);
+  else e.sur = 0;
   const inZone = zones.some(
       (z) =>
         (z.kind === 1 || z.kind === 3) &&
@@ -3297,7 +3688,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
     }
     if (dist < 1.75 * Math.max(1, k * 0.85)) {
       frapper(e, 1);
-      hurt(aimGuest, degats(f.degats * (e.kind === 3 ? 2 : 1.2)));
+      hurt(cible, degats(f.degats * (e.kind === 3 ? 2 : 1.2)));
       e.charge = 2.4;
       e.attack = f.recharge;
     }
@@ -3317,7 +3708,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
       vue && dist < 9 ? Math.atan2(pos.x - p.x, pos.z - p.z) : Math.atan2(dx, dz),
       e.boss ? 4 : 8,
     );
-    if (bait ? reste > stop : dist > stop) {
+    if (!arrive) {
       const step = vitesse * frein * dt;
       let mx = (dx / mesure) * step,
         mz = (dz / mesure) * step;
@@ -3375,12 +3766,11 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
       const q = p.add(V(Math.sin(e.root.rotation.y) * 1.3, 0.1, Math.cos(e.root.rotation.y) * 1.3));
       secouer(q);
       if (online) send({ t: "choc", p: q.asArray() });
-      for (const second of [false, true]) {
-        if (second ? !online || !otherHP : !hp) continue;
-        const o = second ? remote : cam.position,
+      for (const j of [...joueurs]) {
+        const o = j.pos,
           sol = walk(o.x, o.z) + 1.68;
-        if (Math.hypot(o.x - q.x, o.z - q.z) < 5 && o.y < sol + 0.35)
-          hurt(second, degats(15));
+        if (j.hp && Math.hypot(o.x - q.x, o.z - q.z) < 5 && o.y < sol + 0.35)
+          hurt(j, degats(15));
       }
       e.attack = f.recharge;
       return false;
@@ -3397,7 +3787,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
   }
   if (e.attack <= 0) {
     if (dist < portee && wallHit(p.add(V(0, 0.9, 0)), pos) === Infinity) {
-      hurt(aimGuest, degats(f.degats));
+      hurt(cible, degats(f.degats));
       e.attack = f.recharge;
       if (e.kind === 6) {
         e.passe = 1.1;
@@ -3487,13 +3877,13 @@ function update(dt: number, realDt = dt) {
       0.004 * Math.sin(elapsed * 2),
   );
   if (!guest) {
-    remoteFire = false;
+    origine = moi;
     poison(dt);
     if (!active) return;
     const baits = zones.filter((z) => z.scent).reverse();
     let lured = 0;
-    champs[0].avancer(cam.position.x, cam.position.z, dt);
-    if (online) champs[1].avancer(remote.x, remote.z, dt);
+    if (!versus)
+      for (const j of joueurs) champs[j.place].avancer(j.pos.x, j.pos.z, dt);
     arriver(dt);
     for (const e of [...enemies]) {
       if (!active) return;
@@ -3512,7 +3902,7 @@ function update(dt: number, realDt = dt) {
       if (!active) break;
       advance(p, dt);
     }
-    remoteFire = false;
+    origine = moi;
   }
   if (mountain)
     $("alt").textContent =
@@ -3570,7 +3960,7 @@ function update(dt: number, realDt = dt) {
   $("vignette").classList.toggle("damage", damageTime > 0);
 }
 function tableau() {
-  if (duel) {
+  if (versus) {
     $("score").textContent = "";
     $("boss").hidden = true;
     return;
@@ -3588,17 +3978,8 @@ function afficherRecords() {
     const r = record(a.dataset.id);
     a.querySelector("small")!.textContent = r
       ? "Record " + nombre(r.points)
-      : "Pas encore de record";
+      : "";
   }
-  const r = record();
-  $("recordCarte").textContent = r
-    ? "Record sur cette carte : " +
-      nombre(r.points) +
-      " points · vague " +
-      r.vague +
-      " · " +
-      (niveaux.find((n) => n.id === r.niveau)?.nom ?? "")
-    : "Aucun record sur cette carte. À toi de jouer !";
 }
 function choisirNiveau(n: Niveau) {
   const change = n !== niveau;
@@ -3606,19 +3987,18 @@ function choisirNiveau(n: Niveau) {
   retenir(n);
   for (const b of $("niveaux").querySelectorAll("button"))
     b.setAttribute("aria-checked", String(b.dataset.id === n.id));
-  $("niveauDetail").textContent = n.detail;
   // Mid-game, another level means another game.
   if (change && started && !gameover && !online) {
     reset();
-    $("loadstatus").textContent = "NIVEAU " + n.nom.toUpperCase();
+    $("loadstatus").textContent = n.nom;
     $("start").textContent = "JOUER";
   }
 }
 function showOverlay(title: string, desc: string, button: string) {
   $("overlay").hidden = false;
-  $("mapdesc").textContent = online
-    ? level.name
-    : level.detail + " · Changer de carte relance la partie";
+  // In a game, the title makes way for what has just happened.
+  $("overlay").classList.add("partie");
+  $("mapdesc").textContent = online ? "" : "Changer de carte relance la partie";
   $("description").textContent = desc;
   $("loadstatus").textContent = title;
   $("start").textContent = button;
@@ -3628,8 +4008,8 @@ function pause(fromPeer = false) {
   scope(false);
   if (!active) return;
   if (online) {
-    $("roomStatus").textContent = "Pause · En attente des deux joueurs";
-    if (!fromPeer) send({ t: "pause" });
+    // The host passes the pause on to the others.
+    if (!fromPeer || !guest) send({ t: "pause" });
     suspend();
   }
   active = false;
@@ -3640,10 +4020,10 @@ function pause(fromPeer = false) {
   joyX = joyY = 0;
   document.exitPointerLock?.();
   showOverlay(
-    "PARTIE EN PAUSE",
+    "PAUSE",
     online
-      ? "Pause commune. Les deux joueurs doivent reprendre."
-      : "Reprends la défense de la ferme-auberge.",
+      ? "Tous les joueurs doivent reprendre."
+      : "",
     "REPRENDRE",
   );
 }
@@ -3681,7 +4061,7 @@ function reset() {
   selectWeapon(0);
   gameover = false;
   if (online) setupPair();
-  if (!duel && !guest) newWave();
+  if (!versus && !guest) newWave();
   else total = 1;
 }
 function jump() {
@@ -3697,11 +4077,9 @@ function quality() {
   engine.setHardwareScalingLevel(
     q === "low" ? 2 : q === "high" ? 1 : mobile ? 1.5 : 1.15,
   );
-  shadow.getShadowMap()!.refreshRate = q === "low" ? 3 : 1;
+  if (!mobile && !software) shadow.regler(q === "high" ? 4096 : 2048);
   scene.shadowsEnabled = q !== "low";
   if (ao) ao.totalStrength = q === "high" ? 1.04 : q === "medium" ? 0.73 : 0;
-  shadow.usePercentageCloserFiltering = q !== "low";
-  shadow.usePoissonSampling = q === "low";
   pipeline.fxaaEnabled = q !== "low";
   pipeline.bloomEnabled = q === "high";
   pipeline.samples = q === "high" ? 2 : 1;
@@ -3711,7 +4089,7 @@ function start() {
   else begin();
 }
 function begin() {
-  $("modes").hidden = true;
+  $("modes").hidden = $("plusieurs").hidden = true;
   if (online && !mobile && !navigator.userActivation.isActive)
     notify("Clique dans le jeu pour activer la souris");
   if (!started || gameover) {
@@ -3720,7 +4098,7 @@ function begin() {
   }
   clockBase = performance.now();
   active = true;
-  $<HTMLDetailsElement>("manual").open = false;
+  $<HTMLDetailsElement>("aide").open = $<HTMLDetailsElement>("manual").open = false;
   $("overlay").hidden = true;
   $("hud").hidden = false;
   quality();
@@ -3775,7 +4153,7 @@ function controls() {
     const k = e.key.toLowerCase();
     if (!online && k === "g" && active) {
       pause();
-      $<HTMLDetailsElement>("manual").open = true;
+      $<HTMLDetailsElement>("aide").open = $<HTMLDetailsElement>("manual").open = true;
       return;
     }
     if (k === "escape") {
@@ -3918,24 +4296,29 @@ async function init() {
   cam.minZ = 0.08;
   cam.maxZ = 360;
   cam.fov = 1.04;
+  // Otherwise Babylon keeps the tilt of the last shake, and the horizon leans
+  // as soon as the player looks round.
+  cam.updateUpVectorFromRotation = true;
   cam.rotation.set(mountain ? -0.36 : 0, 0, 0);
   scene.activeCamera = cam;
   const hemi = new HemisphericLight("Ciel", V(0, 1, 0), scene);
-  hemi.intensity = mountain ? 0.7 : 0.69;
+  // The sky only fills in: what lights and shines is the sun, which casts shadows.
+  hemi.specular = Color3.Black();
+  hemi.intensity = 0.52;
   hemi.diffuse.set(0.86, 0.91, 1);
   hemi.groundColor = new Color3(0.48, 0.48, 0.42);
   sun = new DirectionalLight("Soleil", V(-0.96, -0.8, 0.36), scene);
   sun.position = V(54, 45, -20);
-  sun.intensity = mountain ? 1.65 : mill ? 1.4 : 1.53;
+  sun.intensity = mountain ? 4.4 : mill ? 4 : 4.2;
   sun.diffuse = new Color3(1, 0.875, 0.72);
-  shadow = new ShadowGenerator(software ? 512 : mobile ? 1024 : 4096, sun);
-  shadow.usePercentageCloserFiltering = true;
-  shadow.bias = 0.00028;
-  shadow.normalBias = 0.022;
-  shadow.darkness = 0.08;
-  sun.shadowMinZ = 2;
-  sun.shadowMaxZ = 140;
-  sun.autoCalcShadowZBounds = true;
+  shadow = software
+    ? new Ombres(sun, 512, 20)
+    : mobile
+      ? new Ombres(sun, 1536, 22)
+      : new Ombres(sun, 4096, 42);
+  scene.onBeforeRenderObservable.add(() =>
+    shadow.suivre(cam, engine.getDeltaTime() / 1000),
+  );
   if (!mobile && !software && SSAO2RenderingPipeline.IsSupported) {
     const occlusion = new SSAO2RenderingPipeline(
       "Relief",
@@ -3985,10 +4368,10 @@ async function init() {
   } catch (e) {
     console.warn("Havok indisponible : balistique de secours", e);
   }
-  $("loadstatus").textContent = "Chargement de la forêt et des textures…";
   await Promise.all([
     chargerVivants(scene, assets + "vivants/", [
       ...population.map(([k]) => fiches[k].espece),
+      ...(population.some(([k]) => k === 5) ? ["dossard24"] : []),
       "allie",
       "porc",
     ] as Espece[]),
@@ -4003,12 +4386,16 @@ async function init() {
       (m) => m !== riviere!.eau && !/^(Occlusion|Contact|Prairie|Herbier|Fourré|Fougère|Semis|Projectile)/.test(m.name),
     ),
   );
-  cartographier((x, z) =>
-    blocked(x, z, 0.36)
-      ? 1
-      : mill && terrain(x, z) < -0.3 && !bridge(x, z)
-        ? 2
-        : 0,
+  etancher();
+  ranger();
+  cartographier(
+    (x, z) =>
+      blocked(x, z, RAYON)
+        ? 1
+        : mill && terrain(x, z) < -0.3 && !bridge(x, z)
+          ? 2
+          : 0,
+    blocked,
   );
   guide();
   heldObject(0);
@@ -4028,9 +4415,9 @@ async function init() {
       : "WebGL " + (engine as Engine).webGLVersion) +
     " · " +
     (physics ? "Havok" : "balistique");
-  $("loadstatus").textContent = "Prêt · Mode survie solo";
+  $("loadstatus").textContent = "";
   $<HTMLButtonElement>("start").disabled = false;
-  $("start").textContent = "JOUER EN SOLO";
+  $("start").textContent = "JEU SOLO";
   initRoom(
     begin,
     () => {
@@ -4038,18 +4425,21 @@ async function init() {
       document.exitPointerLock?.();
     },
     receive,
+    quitter,
   );
   (window as any).__game = {
     get net() {
       return {
         online,
         guest,
-        duel,
-        timed,
+        versus,
+        timed: !!format.duree,
         score,
         remaining,
-        otherHP,
-        remote,
+        moi,
+        joueurs,
+        otherHP: autres()[0]?.hp,
+        remote: autres()[0]?.pos,
         respawn,
         gameover,
       };
@@ -4074,6 +4464,9 @@ async function init() {
     get hp() {
       return hp;
     },
+    set hp(v: number) {
+      hp = v;
+    },
     get projectiles() {
       return projectiles.length;
     },
@@ -4082,6 +4475,10 @@ async function init() {
     },
     fire,
     pas: (dt: number) => update(dt),
+    viser(cap: number, hauteur: number) {
+      yaw = cap;
+      pitch = hauteur;
+    },
     /** Place a rival at once, for tests and captures. */
     convoquer(kind: number, x: number, z: number, boss = false) {
       return installer({
@@ -4098,6 +4495,7 @@ async function init() {
       enemies.length = file.length = 0;
       reserve = 0;
       nextWave = 0;
+      dossardParti = false;
       total = kinds.length;
       kinds.forEach((k, i) => installer({ kind: k, t: 0, x: 26 + i, z: -12 }));
     },
@@ -4108,6 +4506,9 @@ async function init() {
     population: population.map(([k]) => k),
     fiches,
     percuter,
+    bloque: blocked,
+    champs,
+    direct,
     inscrire,
     record,
     get points() {
@@ -4143,8 +4544,6 @@ async function init() {
 }
 document.querySelector(".brand small")!.textContent = level.name;
 document.querySelector("#objective b")!.textContent = level.goal;
-document.querySelector(".eyebrow")!.textContent =
-  "VOSGES  ·  48° N  ·  " + level.name;
 for (const map of maps) {
   const a = document.createElement("a");
   const url = new URL(location.href);
@@ -4159,13 +4558,13 @@ for (const map of maps) {
   }
   $("maps").append(a);
 }
-$("mapdesc").textContent = level.detail;
 for (const n of niveaux) {
   const b = document.createElement("button");
   b.type = "button";
   b.role = "radio";
   b.dataset.id = n.id;
   b.textContent = n.nom;
+  b.title = n.detail;
   b.onclick = () => choisirNiveau(n);
   $("niveaux").append(b);
 }

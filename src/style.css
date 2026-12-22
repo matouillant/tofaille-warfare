@@ -1052,6 +1052,7 @@ summary {
 }
 .duo button,
 #leave,
+#pseudo,
 #roomCode {
   border: 1px solid #cce4ac78;
   color: #f5fff0;
@@ -1065,11 +1066,17 @@ summary {
 #leave:hover {
   background: #436447;
 }
+#pseudo {
+  width: 100%;
+  margin: 7px 0 0;
+}
+#pseudo,
 #roomCode {
   background: #0b1713c9;
   flex: 1.55;
   padding-left: 12px;
 }
+#pseudo::placeholder,
 #roomCode::placeholder {
   color: #cddacf;
 }
@@ -1088,7 +1095,7 @@ summary {
   margin-bottom: 6px;
 }
 #partner,
-#tag {
+.tag {
   position: absolute;
   background: #10231ce6;
   color: #cbff99;
@@ -1102,8 +1109,14 @@ summary {
   right: 3%;
   padding: 7px;
 }
-#tag {
+#tags {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.tag {
   padding: 4px 7px;
+  white-space: nowrap;
   transform: translate(-50%, -100%);
 }
 @media (max-height: 600px) {
@@ -1112,6 +1125,7 @@ summary {
     font-size: 10px;
   }
   .duo button,
+  #pseudo,
   #roomCode,
   #leave {
     font-size: 12px;
@@ -1180,20 +1194,20 @@ summary {
   background: #c9e69e;
   color: #172818;
 }
-#formats {
+.volet {
   padding: 9px 10px 3px;
   border-radius: 6px;
   border: 1px solid #cce4ac78;
   background: #10231ce6;
 }
-#formats button {
+.volet button {
   background: #c9e69e;
   color: #152512;
 }
-#formats button:hover {
+.volet button:hover {
   background: #e2ffc4;
 }
-#formats span {
+.volet span {
   display: block;
   font-size: 11px;
   font-weight: 500;
@@ -1487,4 +1501,258 @@ input,
   #toast {
     top: 172px;
   }
+}
+
+/* ---- V0.13 : two to four players ----------------------------------------- */
+.volet small {
+  letter-spacing: 0.6px;
+}
+.duo [hidden] {
+  display: none;
+}
+#salle {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+#salle li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 5px;
+  border-left: 4px solid var(--camp);
+  background: #10231ce6;
+  font-size: 14px;
+}
+#salle span {
+  color: #cddacf;
+}
+#partner:not(:empty) {
+  display: grid;
+  gap: 4px;
+}
+#partner i {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-style: normal;
+  color: var(--camp, #cbff99);
+  font-variant-numeric: tabular-nums;
+}
+#partner .moi {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- V0.13 : a home page that fits on one screen -------------------------- */
+.panel {
+  max-width: 440px;
+}
+.panel h1,
+h1 {
+  font-size: clamp(44px, 6vw, 82px);
+  margin: 0 0 22px;
+}
+#loadstatus:empty,
+#description:empty,
+#mapdesc:empty,
+#maps small:empty {
+  display: none;
+}
+.panel #loadstatus {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+.panel #description {
+  margin: 0 0 14px;
+}
+/* Pause, result, lobby: the event is the title. */
+.partie h1 {
+  font-size: 22px;
+  margin-bottom: 14px;
+}
+.partie h1 br {
+  display: none;
+}
+.partie h1 em::before {
+  content: " ";
+}
+.partie #loadstatus {
+  font-size: clamp(26px, 4vw, 40px);
+  font-weight: 800;
+  line-height: 1.1;
+}
+#maps {
+  margin-top: 0;
+}
+#maps a {
+  display: grid;
+  place-content: center;
+  min-height: 48px;
+}
+#niveaux {
+  margin: 8px 0 18px;
+}
+#maps[hidden],
+#niveaux[hidden] {
+  display: none;
+}
+#plusieurs,
+#retour {
+  width: 100%;
+  margin-top: 8px;
+  padding: 14px;
+  border: 1px solid #cce4ac78;
+  border-radius: 5px;
+  background: #162c25dd;
+  color: #f5fff0;
+  font-weight: 700;
+  font-size: 14px;
+}
+#plusieurs:hover,
+#retour:hover {
+  background: #436447;
+}
+#retour {
+  border-color: transparent;
+  background: none;
+  margin-top: 0;
+}
+.duo > b {
+  font-size: 13px;
+}
+.duo [aria-expanded="true"] {
+  background: #c9e69e;
+  color: #152512;
+}
+.volet {
+  padding: 3px 10px;
+}
+#aide {
+  margin-top: 16px;
+  font-size: 13px;
+}
+#aide summary {
+  padding: 8px 0;
+  color: #b9c9b9;
+}
+#aide .settings {
+  border: 0;
+  padding: 6px 0;
+  margin: 0;
+}
+#overlay #aide .controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin: 8px 0;
+}
+#aide .controls > div {
+  flex: none;
+}
+#aide dt {
+  font-weight: 700;
+}
+#aide dd {
+  margin: 0;
+  color: #b9c9b9;
+  font-size: 12px;
+}
+.panel footer {
+  margin-bottom: 0;
+}
+@media (max-height: 500px) {
+  .panel h1 {
+    font-size: 30px;
+    margin-bottom: 10px;
+  }
+  .panel h1 br {
+    display: none;
+  }
+  .panel h1 em::before {
+    content: " ";
+  }
+  #maps a {
+    min-height: 40px;
+  }
+  #niveaux {
+    margin: 6px 0 10px;
+  }
+  #plusieurs,
+  #retour {
+    padding: 9px;
+  }
+  #aide {
+    margin-top: 6px;
+  }
+}
+@media (pointer: coarse) {
+  #aide .controls {
+    display: none !important;
+  }
+}
+#niveaux button {
+  font-size: 14px;
+}
+.panel h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #c9d6c6;
+}
+.choix {
+  margin-bottom: 14px;
+}
+.choix #niveaux {
+  margin: 0;
+}
+.choix + #room,
+#start {
+  margin-top: 18px;
+}
+/* In a lobby the map and the level are settled: their titles go too. */
+.choix:has(#maps[hidden]),
+.choix:has(#niveaux[hidden]) {
+  display: none;
+}
+#modes {
+  margin-top: 18px;
+}
+#modes #pseudo {
+  margin: 0;
+}
+#modes h2:not(:first-child) {
+  margin-top: 14px;
+}
+#modes .duo {
+  margin: 0 0 7px;
+}
+#modes .volet {
+  padding: 10px 10px 3px;
+}
+@media (max-height: 500px) {
+  .choix {
+    margin-bottom: 7px;
+  }
+  .panel h2 {
+    margin-bottom: 3px;
+    font-size: 11px;
+  }
+  #start,
+  #modes {
+    margin-top: 10px;
+  }
+}
+.panel:has(#modes:not([hidden])) h1 {
+  font-size: 30px;
+  margin-bottom: 14px;
+}
+.panel:has(#modes:not([hidden])) h1 br {
+  display: none;
+}
+.panel:has(#modes:not([hidden])) h1 em::before {
+  content: " ";
 }

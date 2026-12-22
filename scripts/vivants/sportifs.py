@@ -50,9 +50,7 @@ def helmet(arm,centre,mat,mat2):
     for i in range(4):
         for k in range(12): a=i*13+k; F.append((a,a+1,a+14,a+13))
     p=extra('Visière',arm,B+'Head',V_,F,U,mat); s=p.modifiers.new('S','SOLIDIFY'); s.thickness=.004; select([p],p); bpy.ops.object.modifier_move_to_index(modifier='S',index=0); bpy.ops.object.modifier_apply(modifier='S'); return [o,p]
-def traileur():
-    def extra_(rig,A): pass
-    lie=[]
+def traileur(nom='traileur',peau=None,tenue=None):
     def attack(rig,base,HR,HL):
         n=30; out=[]; K=[(0,None),(.30,((-.36,.10,1.70),(0,.74,.67),-10,34,.03,.25)),(.48,((-.10,-.60,1.44),(-.05,.985,.16),20,-28,.06,.42)),(.62,((-.05,-.56,1.30),(-.05,.97,.24),24,-32,.08,.42)),(1,None)]
         M=rig.fk(base); c0=M[B+'R Hand']@HR[0]; a0=(M[B+'R Hand'].to_3x3().normalized()@HR[1]); feet_={s:M[B+s+' Foot'].translation.copy() for s in 'LR'}; z=(tuple(c0),tuple(a0),0,0,0,0); K=[(t,k or z) for t,k in K]
@@ -69,7 +67,7 @@ def traileur():
                     H=M[B+s+' Hand']; c=H@HF[s][0]; sh=M[B+s+' UpperArm'].translation; sw=(sh.y-c.y)/.45   # +1 hand forward, -1 behind
                     t=(.30 if key=='attente' else .62)-.34*max(-1,min(1,sw)) if key!='attente' else .16; d=Vector((0,-math.sin(t),math.cos(t)))
                     x=.05 if s=='L' else -.05; grip(rig,P,s,HF[s],c+Vector((x,-.03,.05 if key!='attente' else .02)),d,(0,-math.cos(t),-math.sin(t)),(sh.x*3.2,sh.y+.5,1.05))
-    P=Bd.person('Sports_Male_04','traileur','walk_neutral_02','run_neutral_01',('idle_breathe_01',1,83),attack,(1.0,1.0),custom=dict(poles=poles,skin=skin,extra=lambda o,arm,rig,HR,HL:lie_(o,arm,rig,HR,HL)))
+    P=Bd.person('Sports_Male_04',nom,'walk_neutral_02','run_neutral_01',('idle_breathe_01',1,83),attack,(1.0,1.0),custom=dict(poles=poles,skin=peau or skin,extra=tenue or lie_))
     return P
 def lie_(o,arm,rig,HR,HL):
     vest=flat('traileur gilet',(.62,.20,.015),.62); noir=flat('traileur sangle',(.018,.018,.02),.7); carb=flat('traileur carbone',(.02,.022,.026),.32); cork=flat('traileur mousse',(.05,.05,.055),.9)

@@ -85,6 +85,8 @@ export function meadowGrass(scene: Scene, rng: Random, small: boolean) {
   const m = new StandardMaterial("Fétuque", scene);
   m.backFaceCulling = false;
   m.specularColor = Color3.Black();
+  // Blades let the light through: never black in the shade.
+  m.ambientColor = new Color3(0.85, 0.9, 0.7);
   const positions: number[] = [],
     indices: number[] = [],
     colors: number[] = [],
