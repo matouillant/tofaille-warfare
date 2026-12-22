@@ -8,8 +8,9 @@ import { niveaux, type Niveau } from "./bestiaire";
 import { niveauChoisi, nombre, record, retenir } from "./records";
 import { initRoom, localReady, online, salonPret } from "./room";
 import { reglerVoix, reveiller } from "./sons";
-import { initEcran, pleinEcranVoulu, reglerVisee } from "./ecran";
+import { allerA, initEcran, pleinEcranVoulu, reglerVisee, surDepart } from "./ecran";
 import { ouvrirCave, remplirCave } from "./cave";
+import { abandonne, toutArreter } from "./souffle";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
@@ -90,6 +91,8 @@ export function mondePret(begin: () => void) {
   if (partir && document.visibilityState === "visible") begin();
 }
 function echec(e: unknown) {
+  // Another map was chosen: what this one left half-done does not matter.
+  if (abandonne()) return;
   console.error(e);
   impatient = false;
   $("chargement").hidden = true;
@@ -112,7 +115,12 @@ for (const map of maps) {
   if (map === level) {
     a.setAttribute("aria-current", "page");
     a.onclick = (e) => e.preventDefault();
-  }
+  } else
+    a.onclick = (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return; // another tab, as usual
+      e.preventDefault();
+      allerA(a.href);
+    };
   $("maps").append(a);
 }
 for (const n of niveaux) {
@@ -158,9 +166,10 @@ initRoom();
 afficher();
 ouvrirCave();
 
+surDepart(toutArreter);
 // Let the page be drawn before anything heavy starts.
 requestAnimationFrame(() =>
   setTimeout(() => {
-    import("./main").then((m) => m.init()).catch(echec);
+    import("./main").then((m) => (abandonne() ? undefined : m.init())).catch(echec);
   }),
 );

@@ -47,8 +47,9 @@ import {
 } from "./accueil";
 import { actif } from "./cave";
 import { PLANCHER, Regulateur, SOMMET, cranDe, images, verts, type Detail, type Vert } from "./detail";
-import { resterAllume, sensibilite, vibrer } from "./ecran";
-import { compter, essouffle, souffler, suivreProgression } from "./souffle";
+import { aideVisee, resterAllume, sensibilite, surDepart, vibrer } from "./ecran";
+import { choisir, derive, frein, plier, type Cible, type Ecart } from "./visee";
+import { compter, essouffle, souffler, suivreProgression, abandonne, toutArreter } from "./souffle";
 import { GroundCover, meadowGrass, contact } from "./biome";
 import { planter } from "./foret";
 import { batir, semer } from "./batiments";
@@ -932,6 +933,66 @@ function grip(w: number) {
   tenir(held);
   doigts(0, w);
 }
+// ---- Aim assist (thumbs only) -----------------------------------------------------
+let proie: Ecart | undefined;
+const loupe = () => (zoomed ? 4 : 1);
+/** Speeds are read from the places: a guest only knows those. */
+const allures = new WeakMap<Enemy, { x: number; z: number; vx: number; vz: number }>();
+function assister(dt: number) {
+  proie = undefined;
+  if (aideVisee && hp && dt > 0) {
+    const cibles = enemies.map((e): Cible => {
+      const p = e.root.position,
+        k = taille(e),
+        a = allures.get(e) ?? { x: p.x, z: p.z, vx: 0, vz: 0 },
+        q = Math.min(1, dt * 7);
+      // A rival brought closer by a jump has not run there.
+      const vx = (p.x - a.x) / dt,
+        vz = (p.z - a.z) / dt;
+      if (Math.hypot(vx, vz) < 14) {
+        a.vx += (vx - a.vx) * q;
+        a.vz += (vz - a.vz) * q;
+      }
+      a.x = p.x;
+      a.z = p.z;
+      allures.set(e, a);
+      let haut = 0,
+        large = 0;
+      for (const [zone, x0, , , x1, y1] of fiches[e.kind].boites) {
+        haut = Math.max(haut, y1 * k);
+        if (zone === "corps") large = Math.max(large, ((x1 - x0) / 2) * k);
+      }
+      return { x: p.x, y: p.y, z: p.z, vx: a.vx, vz: a.vz, haut, large };
+    });
+    const o = cam.position,
+      d = data[weapon];
+    proie = choisir(
+      o,
+      yaw,
+      pitch,
+      cibles,
+      d.speed,
+      (c) => wallHit(o, V(c.x, c.y + c.haut * 0.6, c.z)) === Infinity,
+      loupe(),
+    );
+    // What is lobbed is aimed at the ground: only straight shots are helped along.
+    if (proie && fireHeld && !d.radius) {
+      const { cap, hauteur } = derive(proie, dt);
+      yaw += cap;
+      pitch = clamp(pitch + hauteur, -1.32, 1.32);
+    }
+  }
+  $("reticle").classList.toggle("cible", !!proie && proie.angle < 0.02 / loupe());
+}
+/** The direction a shot really takes. */
+function trajectoire(w: number) {
+  const droit = cam.getForwardRay().direction;
+  if (!proie || data[w].radius || !proie.angle) return droit;
+  const { cap, hauteur } = plier(proie, loupe()),
+    a = yaw + cap,
+    b = pitch + hauteur;
+  return V(Math.sin(a) * Math.cos(b), -Math.sin(b), Math.cos(a) * Math.cos(b));
+}
 function gesture(dt: number, bob: number) {
   const progress = duration ? 1 - throwing / duration : 1;
   const wind = Math.sin(Math.PI * Math.min(1, progress / 0.32)),
@@ -955,7 +1016,7 @@ function gesture(dt: number, bob: number) {
   if (pending >= 0 && progress >= 0.33) {
     const w = pending;
     pending = -1;
-    const forward = cam.getForwardRay().direction;
+    const forward = trajectoire(w);
     const from = cam.position.clone();
     lancers++;
     if (guest) send({ t: "shoot", ...pose(), dir: forward.asArray(), w });
@@ -4105,6 +4166,7 @@ function update(dt: number, realDt = dt) {
     grounded = true;
   }
   pasDuJoueur(Math.hypot(dx, dz) * Number(len > 0.1));
+  assister(dt);
   const onde = effets.secousse ** 2 * 0.05;
   cam.rotation.set(
     pitch + onde * Math.sin(elapsed * 61),
@@ -4236,8 +4298,8 @@ function showOverlay(title: string, desc: string, button: string) {
   $("restart").hidden = online || !started || gameover;
 }
 function pause(fromPeer = false) {
-  scope(false);
   if (!active) return;
+  scope(false);
   if (online) {
     // The host passes the pause on to the others.
     if (!fromPeer || !guest) send({ t: "pause" });
@@ -4488,7 +4550,7 @@ function appui(id: string, action: () => void) {
 function controls() {
   empecherSelection();
   const look = (dx: number, dy: number, s = 0.0024) => {
-    s *= zoomed ? 0.25 * sensibilite : sensibilite;
+    s *= (zoomed ? 0.25 : 1) * sensibilite * (aideVisee ? frein(proie, loupe()) : 1);
     yaw += dx * s;
     pitch = clamp(pitch + dy * s, -1.32, 1.32);
   };
@@ -4650,6 +4712,16 @@ function controls() {
   $("quality").addEventListener("change", quality);
 }
 export async function init() {
+  // Another map is chosen: give the graphics card and the sound back at once.
+  surDepart(() => {
+    toutArreter();
+    active = false;
+    couperVoix();
+    silence(true);
+    engine?.stopRenderLoop();
+    scene?.dispose();
+    engine?.dispose();
+  });
   avancement(0.12);
   Tools.PreprocessUrl = actif;
   suivreProgression((p) => avancement(0.25 + 0.6 * p));
@@ -4669,6 +4741,10 @@ export async function init() {
       preserveDrawingBuffer: false,
       stencil: true,
     });
+  }
+  if (abandonne()) {
+    engine.dispose();
+    return;
   }
   // Pictures are decoded away from the main thread, as WebGPU already does.
   if (!(engine instanceof WebGPUEngine)) {
@@ -4940,6 +5016,9 @@ export async function init() {
       return niveau;
     },
     regulateur,
+    get proie() {
+      return proie;
+    },
     verts,
     detailler,
     get detail() {

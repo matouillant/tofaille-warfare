@@ -1,10 +1,25 @@
 /** Phones: full screen, orientation, screen kept awake, vibrations. */
 const $ = (id: string) => document.getElementById(id)!;
 export const tactile = matchMedia("(pointer:coarse)").matches;
-const racine = document.documentElement as HTMLElement & {
-  webkitRequestFullscreen?: () => void;
+/**
+ * A page that is left takes the full screen away with it, and a browser only gives it
+ * back after another tap. So, in full screen, another map opens in a frame that covers
+ * this page: the page itself, which holds the full screen, stays.
+ */
+type Hote = { aller(url: string): void; marges(): string[] };
+const hote: Hote | undefined = (() => {
+  try {
+    return window.parent !== window ? (window.parent as any).__tofaille : undefined;
+  } catch {
+    return undefined;
+  }
+})();
+/** The page that holds the full screen. */
+const doc = (hote ? window.parent.document : document) as Document & {
+  webkitFullscreenElement?: Element;
+  webkitExitFullscreen?: () => void;
 };
-const doc = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
+const racine = doc.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
 const possible = !!(racine.requestFullscreen || racine.webkitRequestFullscreen);
 /** Launched from the home screen: nothing of the browser is left to hide. */
 const installe =
@@ -28,7 +43,7 @@ async function entrer() {
     if (racine.requestFullscreen) await racine.requestFullscreen({ navigationUI: "hide" });
     else racine.webkitRequestFullscreen!();
     // Held sideways, the thumbs do not hide the game. Not every phone allows it.
-    if (tactile) await (screen.orientation as any)?.lock?.("landscape");
+    if (tactile) await (doc.defaultView!.screen.orientation as any)?.lock?.("landscape");
   } catch {}
 }
 function sortir() {
@@ -69,8 +84,67 @@ export function initEcran(quitte: () => void) {
     if (avant && !oui && tactile) quitte();
     avant = oui;
   };
-  document.addEventListener("fullscreenchange", suivre);
-  document.addEventListener("webkitfullscreenchange", suivre);
+  suivre();
+  const noms = ["fullscreenchange", "webkitfullscreenchange"];
+  for (const n of noms) doc.addEventListener(n, suivre);
+  // The page above outlives this frame: do not leave anything on it.
+  addEventListener("pagehide", () => noms.forEach((n) => doc.removeEventListener(n, suivre)));
+  if (hote) {
+    // The notch is only known to the page above.
+    const marges = () =>
+      hote.marges().forEach((m, i) =>
+        document.documentElement.style.setProperty(["--mh", "--md", "--mb", "--mg"][i], m),
+      );
+    marges();
+    addEventListener("resize", marges);
+  }
+}
+
+// ---- From one map to another ------------------------------------------------------
+let quitterMonde = () => {};
+/** What to stop and give back before another world is loaded. */
+export function surDepart(f: () => void) {
+  quitterMonde = f;
+}
+let cadre: HTMLIFrameElement | undefined;
+function ouvrir(url: string) {
+  const sonde = document.createElement("div");
+  sonde.style.cssText =
+    "position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+  document.body.append(sonde);
+  (window as any).__tofaille = {
+    // Called from inside the frame, which is about to disappear: let it finish first.
+    aller: (u: string) => setTimeout(() => remplacer(u)),
+    marges: () => {
+      const c = getComputedStyle(sonde);
+      return [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft];
+    },
+  } satisfies Hote;
+  remplacer(url);
+}
+function remplacer(url: string) {
+  cadre?.remove();
+  cadre = document.createElement("iframe");
+  cadre.id = "cadre";
+  cadre.title = "Tofaille Warfare";
+  cadre.allow = "autoplay; fullscreen; screen-wake-lock; clipboard-write; gamepad";
+  cadre.onload = () => cadre?.contentWindow?.focus();
+  cadre.src = url;
+  document.body.append(cadre);
+  document.body.classList.add("encadre");
+  // A reload, or a copied address, must lead to the map being played.
+  history.replaceState(null, "", url);
+}
+/** Goes to another map, or starts this one afresh, without leaving the full screen. */
+export function allerA(url: string) {
+  if (!hote && !plein()) {
+    if (url === location.href) location.reload();
+    else location.assign(url);
+    return;
+  }
+  quitterMonde();
+  if (hote) hote.aller(url);
+  else ouvrir(url);
 }
 
 let veille: { release(): Promise<void> } | undefined;
@@ -92,6 +166,8 @@ export function vibrer(ms: number | number[]) {
 // ---- Sensitivity ----------------------------------------------------------------
 /** Multiplies the speed of the look, mouse and finger alike. */
 export let sensibilite = 1;
+/** Only for thumbs: a mouse needs no help. */
+export let aideVisee = false;
 export function reglerVisee() {
   const c = $("sensibilite") as HTMLInputElement,
     o = $("niveauVisee") as HTMLOutputElement,
@@ -108,6 +184,19 @@ export function reglerVisee() {
     lire();
     try {
       localStorage.setItem(cleVisee, c.value);
+    } catch {}
+  };
+  const a = $("aide-visee") as HTMLInputElement,
+    cleAide = "tofaille.aideVisee";
+  $("ligneAide").hidden = !tactile;
+  try {
+    a.checked = localStorage.getItem(cleAide) !== "false";
+  } catch {}
+  aideVisee = tactile && a.checked;
+  a.onchange = () => {
+    aideVisee = tactile && a.checked;
+    try {
+      localStorage.setItem(cleAide, String(a.checked));
     } catch {}
   };
 }

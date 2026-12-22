@@ -92,3 +92,58 @@ test("Mobile : l’icône d’installation et ses images existent", async ({ pag
   expect(m.display).toBe("fullscreen");
   for (const i of m.icons) expect((await request.get(i.src.replace("./", "/"))).ok()).toBe(true);
 });
+
+test("Mobile : le plein écran survit à tous les choix du menu", async ({ browser }) => {
+  test.setTimeout(240000);
+  const page = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const plein = () => page.evaluate(() => !!document.fullscreenElement);
+  await page.goto("/?carte=ferme");
+  await page.locator("#ecran").tap();
+  await expect.poll(plein).toBe(true);
+  await page.locator('[data-id="difficile"]').tap();
+  await page.locator("#aide > summary").tap();
+  await page.locator("#quality").selectOption("low");
+  await page.locator("#aide-visee").tap();
+  await page.locator("#aide > summary").tap();
+  expect(await plein()).toBe(true);
+  // Another map, while the first one is still loading.
+  await page.locator('#maps [data-id="cretes"]').tap();
+  const f = page.frameLocator("#cadre");
+  await expect(f.locator('#maps [data-id="cretes"]')).toHaveAttribute("aria-current", "page");
+  expect(await plein()).toBe(true);
+  await expect(page).toHaveURL(/carte=cretes/);
+  await expect(f.locator('[data-id="difficile"]')).toHaveAttribute("aria-checked", "true");
+  await expect(f.locator("#aide-visee")).not.toBeChecked();
+  await expect(f.locator("#quality")).toHaveValue("low");
+  await expect(f.locator("#ecran")).toHaveAttribute("aria-pressed", "true");
+  await expect(f.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
+  // The abandoned world never came to life behind.
+  expect(await page.evaluate(() => [document.body.dataset.monde, (window as any).__game])).toEqual([undefined, undefined]);
+  // And another one again, from a loaded world.
+  await f.locator('#maps [data-id="scierie"]').tap();
+  await expect(f.locator('#maps [data-id="scierie"]')).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("iframe")).toHaveCount(1);
+  expect(await plein()).toBe(true);
+  await f.locator("#start").tap();
+  await expect(f.locator("#hud")).toBeVisible({ timeout: 90000 });
+  await expect(f.locator("#overlay")).toBeHidden();
+  expect(await plein()).toBe(true);
+  // Left from inside the frame: the game pauses.
+  await f.locator("#ecranJeu").tap();
+  await expect.poll(plein).toBe(false);
+  await expect(f.locator("#overlay")).toBeVisible();
+  // Leaving a room starts the page afresh: same care.
+  await page.reload();
+  await page.locator("#ecran").tap();
+  await expect.poll(plein).toBe(true);
+  await page.locator("#plusieurs").tap();
+  await page.locator("#coop").tap();
+  await page.locator('[data-mode="C"]').tap();
+  await page.locator("#leave").tap();
+  await expect(f.locator("#start")).toHaveText("JEU SOLO");
+  expect(await plein()).toBe(true);
+  expect(errors).toEqual([]);
+  await page.close();
+});

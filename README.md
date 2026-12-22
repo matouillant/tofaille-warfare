@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.16.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.17.
 
 ## Jouer
 
@@ -8,7 +8,9 @@ FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-aube
 
 - PC : ZQSD / WASD ou flèches, souris pour viser, clic gauche pour lancer. Molette ou 1–8 pour changer d’objet. Maj : sprint ; espace : saut ; Ctrl : accroupissement ; Échap : pause.
 - Mobile : le manche vient sous le pouce gauche ; poussé à fond vers l’avant, il fait courir. Le pouce droit vise, y compris sans lâcher le bouton de tir. Lancer la partie passe en plein écran, à l’horizontale si le téléphone le permet (iPhone : Partager, puis « Sur l’écran d’accueil »).
-- Réglages : sensibilité de la visée, voix, qualité graphique.
+- Changer de carte ou quitter un salon garde le plein écran.
+- Légère aide à la visée au doigt : le regard ralentit sur un adversaire, glisse un peu vers lui pendant le tir, et un tir droit qui passe juste à côté est corrigé de 2,5° au plus. Jamais à la souris, ni contre d’autres joueurs. Elle se coupe dans les réglages.
+- Réglages : sensibilité de la visée, aide à la visée, voix, qualité graphique.
 
 ## Fluidité et téléchargements
 

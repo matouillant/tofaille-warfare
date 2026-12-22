@@ -1,3 +1,4 @@
+import { allerA } from "./ecran";
 import type { DataConnection, Peer } from "peerjs";
 import { maps, level } from "./maps";
 
@@ -487,7 +488,7 @@ export function initRoom() {
       const u = new URL(location.href);
       u.searchParams.set("carte", maps[Number(code[1])].id);
       u.hash = code;
-      location.assign(u.href);
+      allerA(u.href);
       return;
     }
     connect(code, true);
@@ -505,8 +506,13 @@ export function initRoom() {
   };
   ui("leave").onclick = () => {
     send({ t: "bye" });
-    history.replaceState(null, "", location.href.split("#")[0]);
-    location.reload();
+    closed = true;
+    // Let the goodbye leave before the line is cut.
+    window.setTimeout(() => {
+      peer?.destroy();
+      history.replaceState(null, "", location.href.split("#")[0]);
+      allerA(location.href);
+    }, 60);
   };
   window.addEventListener("pagehide", () => {
     send({ t: "bye" });
