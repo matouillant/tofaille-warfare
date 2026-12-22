@@ -43,7 +43,11 @@ import {
   niveau,
   start,
   surNiveau,
+  surPleinEcranQuitte,
 } from "./accueil";
+import { actif } from "./cave";
+import { PLANCHER, Regulateur, SOMMET, cranDe, images, verts, type Detail, type Vert } from "./detail";
+import { resterAllume, sensibilite, vibrer } from "./ecran";
 import { compter, essouffle, souffler, suivreProgression } from "./souffle";
 import { GroundCover, meadowGrass, contact } from "./biome";
 import { planter } from "./foret";
@@ -110,6 +114,7 @@ import {
   HavokPlugin,
   AbstractMesh,
   Quaternion,
+  Tools,
   DefaultRenderingPipeline,
   Ray,
 } from "@babylonjs/core";
@@ -134,6 +139,8 @@ const software =
     );
   })(),
 );
+// ?rendu=relief: the light world, but with every step of the graphics (tests).
+const simple = software && !/rendu=relief/.test(location.search);
 const assets = import.meta.env.BASE_URL + "assets/";
 let engine: Engine | WebGPUEngine,
   scene: Scene,
@@ -852,8 +859,6 @@ async function details() {
 async function loadAsset(folder: string) {
   try {
     const url = assets + folder + "/";
-    const response = await fetch(url + folder + "_1k.gltf", { method: "HEAD" });
-    if (!response.ok) throw Error("missing");
     const result = await compter(
       SceneLoader.ImportMeshAsync("", url, folder + "_1k.gltf", scene),
     );
@@ -1056,10 +1061,8 @@ function updateInventory() {
       "</i><u>" +
       (!ammo[i] ? "◇" : isFinite(ammo[i]) ? ammo[i] : "∞") +
       '</u><span class="vivre" style="background-image:url(' +
-      assets +
-      "vivres/" +
-      i +
-      ".webp)\"></span><b>" +
+      actif(assets + "vivres/" + i + ".webp") +
+      ")\"></span><b>" +
       v.short +
       "</b>";
     b.type = "button";
@@ -1866,6 +1869,7 @@ function damagePlayer(n: number) {
   if (gameover) return;
   hp = Math.max(0, hp - n);
   damageTime = 0.24;
+  vibrer(45);
   son(["corps1", "corps2"], { volume: 0.9 });
   effets.secousse = Math.max(effets.secousse, 0.22);
   if (hp <= 0) {
@@ -3257,6 +3261,7 @@ function hurt(j: Joueur, n: number, tueur = -1) {
   j.hp = Math.max(0, j.hp - n);
   if (j === soi) {
     damageTime = 0.24;
+  vibrer(45);
     son(["corps1", "corps2"], { volume: 0.9 });
     effets.secousse = Math.max(effets.secousse, 0.22);
   }
@@ -3533,6 +3538,7 @@ function readFrame(m: any) {
     }
     if (vie < hp) {
       damageTime = 0.24;
+  vibrer(45);
       son(["corps1", "corps2"], { volume: 0.9 });
       effets.secousse = Math.max(effets.secousse, 0.22);
     }
@@ -4211,6 +4217,7 @@ function tableau() {
   }
 }
 // Mid-game, another level means another game.
+surPleinEcranQuitte(() => pause());
 surNiveau((n) => {
   if (!started || gameover || online) return;
   reset();
@@ -4218,6 +4225,7 @@ surNiveau((n) => {
   $("start").textContent = "JOUER";
 });
 function showOverlay(title: string, desc: string, button: string) {
+  void resterAllume(false);
   $("overlay").hidden = false;
   // In a game, the title makes way for what has just happened.
   $("overlay").classList.add("partie");
@@ -4294,18 +4302,131 @@ function jump() {
     son(["pas1", "pas2"], { volume: 0.4 });
   }
 }
+// ---- Level of detail ------------------------------------------------------------
 let ao: SSAO2RenderingPipeline | undefined;
+/** Ambient occlusion only costs something while it exists. */
+function relief(force: number) {
+  if (mobile || simple || !SSAO2RenderingPipeline.IsSupported) return;
+  if (!force === !ao) {
+    if (ao) ao.totalStrength = force;
+    return;
+  }
+  if (ao) {
+    ao.dispose();
+    ao = undefined;
+    scene.disablePrePassRenderer();
+  } else {
+    ao = new SSAO2RenderingPipeline("Relief", scene, { ssaoRatio: 0.5, blurRatio: 1 }, [cam]);
+    ao.samples = 16;
+    ao.radius = 0.56;
+    ao.totalStrength = force;
+    ao.base = 0.12;
+    ao.maxZ = 49;
+  }
+  // The film comes last, after the relief.
+  pipeline.prepare();
+}
+/** Plants that can be thinned out, and fir trees with their distance of detail. */
+let plantes: AbstractMesh[] | undefined,
+  prairie: { m: AbstractMesh; n: number } | undefined,
+  epiceas: { m: AbstractMesh; x: number; z: number }[] = [],
+  finesses: { l: { distanceOrScreenCoverage: number }; d: number }[] = [],
+  lisiereA = 1000;
+const dernier = { x: 1e6, z: 1e6 };
+function garnir(g: Vert) {
+  if (!plantes) {
+    plantes = scene.meshes.filter(
+      (m) => /^(Herbier|Fourré|Fougère|Semis)$/.test(m.name) && m.isWorldMatrixFrozen,
+    );
+    epiceas = scene.meshes
+      .filter((m) => m.name === "Épicéa")
+      .map((m) => ({ m, x: m.position.x, z: m.position.z }));
+    const m = scene.getMeshByName("Prairie");
+    if (m) prairie = { m, n: m.subMeshes[0].indexCount };
+    finesses = scene.meshes.flatMap((m) =>
+      m instanceof Mesh && m.hasLODLevels
+        ? m.getLODLevels().map((l) => ({ l, d: l.distanceOrScreenCoverage }))
+        : [],
+    );
+  }
+  // Evenly spread: thinning never empties one corner.
+  plantes.forEach((m, i) => m.setEnabled((i * 0.618034) % 1 < g.plantes));
+  // Tufts were sown at random: the first ones cover the whole meadow. 9 indices a blade.
+  if (prairie) prairie.m.subMeshes[0].indexCount = Math.floor((prairie.n * g.herbe) / 9) * 9;
+  for (const { l, d } of finesses) l.distanceOrScreenCoverage = d * g.finesse;
+  shadow.eclaircir(g.ombre);
+  lisiereA = g.sapins;
+  dernier.x = 1e6;
+  reculer();
+}
+/** Far away, the painted forest stands in for the firs. Those nearby can be bumped into: they stay. */
+function reculer() {
+  const { x, z } = cam.position;
+  if (Math.hypot(x - dernier.x, z - dernier.z) < 3) return;
+  dernier.x = x;
+  dernier.z = z;
+  for (const e of epiceas) e.m.setEnabled(Math.hypot(e.x - x, e.z - z) < lisiereA);
+}
+const gamme = images[mobile ? "mobile" : "bureau"];
+/** The fixed settings, on the same scale as the automatic one. */
+const fixes: Record<string, Detail> = {
+  low: { image: 0, vert: 2 },
+  medium: { image: 4, vert: 6 },
+  high: { image: 6, vert: 8 },
+};
+let detail: Detail | undefined;
+function detailler(d: Detail) {
+  if (detail?.image !== d.image) {
+    const i = gamme[d.image];
+    engine.setHardwareScalingLevel(i.echelle);
+    scene.shadowsEnabled = i.ombre > 0;
+    relief(i.relief);
+    pipeline.bloomEnabled = i.fin;
+    pipeline.samples = i.fin ? 2 : 1;
+    if (!simple && i.ombre) shadow.regler(i.ombre);
+  }
+  if (detail?.vert !== d.vert) garnir(verts[d.vert]);
+  detail = { ...d };
+}
+const cleDetail = "tofaille.detail";
+function cranConnu() {
+  // Where this machine ended up last time; otherwise a hopeful guess.
+  try {
+    const c = Number(localStorage.getItem(cleDetail) ?? NaN);
+    if (Number.isInteger(c) && c >= 0 && c <= SOMMET) return c;
+  } catch {}
+  return software ? 0 : mobile ? PLANCHER + 3 : SOMMET;
+}
+const regulateur = new Regulateur(
+  cranConnu(),
+  (c) => {
+    detailler(cranDe(c));
+    try {
+      localStorage.setItem(cleDetail, String(c));
+    } catch {}
+  },
+  (a, b) => {
+    const i = gamme[cranDe(a).image],
+      j = gamme[cranDe(b).image];
+    return !i.ombre !== !j.ombre || !i.relief !== !j.relief;
+  },
+);
+const automatique = () => !($<HTMLSelectElement>("quality").value in fixes);
 function quality() {
-  const q = $<HTMLSelectElement>("quality").value;
-  engine.setHardwareScalingLevel(
-    q === "low" ? 2 : q === "high" ? 1 : mobile ? 1.5 : 1.15,
-  );
-  if (!mobile && !software) shadow.regler(q === "high" ? 4096 : 2048);
-  scene.shadowsEnabled = q !== "low";
-  if (ao) ao.totalStrength = q === "high" ? 1.04 : q === "medium" ? 0.73 : 0;
-  pipeline.fxaaEnabled = q !== "low";
-  pipeline.bloomEnabled = q === "high";
-  pipeline.samples = q === "high" ? 2 : 1;
+  detailler(automatique() ? cranDe(regulateur.cran) : fixes[$<HTMLSelectElement>("quality").value]);
+  regulateur.pause();
+}
+let moteur = "";
+/** Under the settings: what the machine is doing. */
+function etatRendu() {
+  const { image, vert } = detail!;
+  $("renderer").textContent =
+    moteur +
+    (regulateur.fps ? " · " + Math.round(regulateur.fps) + " i/s" : "") +
+    " · végétation " +
+    Math.round((vert / (verts.length - 1)) * 100) +
+    " %" +
+    (image < gamme.length - 1 ? " · image allégée" : "");
 }
 function begin() {
   couperVoix();
@@ -4326,6 +4447,7 @@ function begin() {
   if (!mobile && navigator.userActivation.isActive)
     void canvas.requestPointerLock?.()?.catch?.(() => {});
   reveiller();
+  void resterAllume(true);
   silence(false);
   prechauffer(
     "tir verrou explosion1 explosion2 corps1 corps2 tete1 tete2 terre1 terre2 bois1 bois2 pierre1 ecrase1 ecrase2 lancer1 lancer2 pas1 pas2 pas3 pas4 vague boss".split(" "),
@@ -4366,7 +4488,7 @@ function appui(id: string, action: () => void) {
 function controls() {
   empecherSelection();
   const look = (dx: number, dy: number, s = 0.0024) => {
-    if (zoomed) s *= 0.25;
+    s *= zoomed ? 0.25 * sensibilite : sensibilite;
     yaw += dx * s;
     pitch = clamp(pitch + dy * s, -1.32, 1.32);
   };
@@ -4446,30 +4568,68 @@ function controls() {
     runHeld = true;
   };
   $("run").onpointerup = $("run").onpointercancel = () => (runHeld = false);
+  // The thumb that fires also aims: slide without letting go.
+  let vx = 0,
+    vy = 0;
   $("fire").onpointerdown = (e) => {
     $("fire").setPointerCapture(e.pointerId);
+    vx = e.clientX;
+    vy = e.clientY;
     fireHeld = true;
     fire();
   };
+  $("fire").onpointermove = (e) => {
+    if (!$("fire").hasPointerCapture(e.pointerId) || e.pointerType === "mouse") return;
+    look(e.clientX - vx, e.clientY - vy, 0.006);
+    vx = e.clientX;
+    vy = e.clientY;
+  };
   $("fire").onpointerup = $("fire").onpointercancel = () => (fireHeld = false);
-  const joystick = $("joystick");
+  // The stick comes under the thumb, wherever it lands on the left. Pushed right to the
+  // edge, forward: running.
+  const joystick = $("joystick"),
+    zone = $("movezone");
+  let jx = 0,
+    jy = 0,
+    pousse = false;
   function j(e: PointerEvent) {
-    const r = joystick.getBoundingClientRect();
-    joyX = clamp((e.clientX - r.left - r.width / 2) / (r.width * 0.37), -1, 1);
-    joyY = clamp((e.clientY - r.top - r.height / 2) / (r.height * 0.37), -1, 1);
-    $("stick").style.transform =
-      "translate(" + joyX * 29 + "px," + joyY * 29 + "px)";
+    const r = joystick.offsetWidth * 0.37;
+    let x = (e.clientX - jx) / r,
+      y = (e.clientY - jy) / r;
+    const n = Math.hypot(x, y);
+    if (n > 1) {
+      x /= n;
+      y /= n;
+    }
+    joyX = x;
+    joyY = y;
+    const court = n > 1.35 && y < -0.5;
+    if (court !== pousse) {
+      pousse = runHeld = court;
+      joystick.classList.toggle("court", court);
+    }
+    $("stick").style.transform = "translate(" + x * r + "px," + y * r + "px)";
   }
-  joystick.onpointerdown = (e) => {
-    joystick.setPointerCapture(e.pointerId);
+  zone.onpointerdown = (e) => {
+    zone.setPointerCapture(e.pointerId);
+    const b = joystick.getBoundingClientRect(),
+      demi = b.width / 2,
+      // Close to the drawn stick, it does not move: habits are kept.
+      pres = Math.hypot(e.clientX - b.left - demi, e.clientY - b.top - demi) < demi;
+    jx = pres ? b.left + demi : Math.max(demi + 6, e.clientX);
+    jy = pres ? b.top + demi : Math.min(innerHeight - demi - 6, e.clientY);
+    joystick.style.translate = jx - b.left - demi + "px " + (jy - b.top - demi) + "px";
+    joystick.classList.add("tenu");
     j(e);
   };
-  joystick.onpointermove = (e) => {
-    if (joystick.hasPointerCapture(e.pointerId)) j(e);
+  zone.onpointermove = (e) => {
+    if (zone.hasPointerCapture(e.pointerId)) j(e);
   };
-  joystick.onpointerup = joystick.onpointercancel = () => {
+  zone.onpointerup = zone.onpointercancel = () => {
     joyX = joyY = 0;
-    $("stick").style.transform = "none";
+    if (pousse) runHeld = pousse = false;
+    joystick.classList.remove("tenu", "court");
+    joystick.style.translate = $("stick").style.transform = "none";
   };
   const l = $("lookzone");
   let lx = 0,
@@ -4491,6 +4651,7 @@ function controls() {
 }
 export async function init() {
   avancement(0.12);
+  Tools.PreprocessUrl = actif;
   suivreProgression((p) => avancement(0.25 + 0.6 * p));
   guide();
   try {
@@ -4510,8 +4671,10 @@ export async function init() {
     });
   }
   // Pictures are decoded away from the main thread, as WebGPU already does.
-  const traits = engine._features;
-  traits.forceBitmapOverHTMLImageElement = traits.needsInvertingBitmap = true;
+  if (!(engine instanceof WebGPUEngine)) {
+    const traits = engine._features;
+    traits.forceBitmapOverHTMLImageElement = traits.needsInvertingBitmap = true;
+  }
   scene = new Scene(engine);
   scene.clearColor = new Color4(0.64, 0.73, 0.75, 1);
   scene.fogMode = Scene.FOGMODE_EXP2;
@@ -4545,20 +4708,6 @@ export async function init() {
   scene.onBeforeRenderObservable.add(() =>
     shadow.suivre(cam, engine.getDeltaTime() / 1000),
   );
-  if (!mobile && !software && SSAO2RenderingPipeline.IsSupported) {
-    const occlusion = new SSAO2RenderingPipeline(
-      "Relief",
-      scene,
-      { ssaoRatio: 0.5, blurRatio: 1 },
-      [cam],
-    );
-    occlusion.samples = 16;
-    occlusion.radius = 0.56;
-    occlusion.totalStrength = 1.04;
-    occlusion.base = 0.12;
-    occlusion.maxZ = 49;
-    ao = occlusion;
-  }
   pipeline = new DefaultRenderingPipeline("Film", true, scene, [cam]);
   pipeline.fxaaEnabled = true;
   pipeline.imageProcessingEnabled = true;
@@ -4570,8 +4719,6 @@ export async function init() {
   pipeline.bloomEnabled = false;
   pipeline.bloomThreshold = 0.85;
   pipeline.bloomWeight = 0.073;
-  const choix = $<HTMLSelectElement>("quality");
-  if (software && !("choisi" in choix.dataset)) choix.value = "low";
   shade = contact(scene);
   effets = new Effets(scene, walk, software || mobile);
   await groundMesh();
@@ -4652,11 +4799,16 @@ export async function init() {
   avancement(0.98);
   await souffler(true);
   let fini = 0,
-    cout = 0;
+    cout = 0,
+    precedent = 0,
+    affiche = 0;
   engine.runRenderLoop(() => {
     const debut = performance.now();
     // Behind the menu, a slow machine draws less often so that the menu stays lively.
-    if (!active && debut - fini < Math.min(1000, (cout - 12) * 2)) return;
+    if (!active && debut - fini < Math.min(1000, (cout - 12) * 2)) {
+      precedent = 0;
+      return;
+    }
     const frameSeconds = Math.min(engine.getDeltaTime() / 1000, 1);
     update(Math.min(frameSeconds, 0.1), frameSeconds);
     scene.physicsEnabled = active;
@@ -4664,13 +4816,27 @@ export async function init() {
     scene.render();
     fini = performance.now();
     cout = fini - debut;
+    if (document.hidden) precedent = 0;
+    else {
+      if (precedent) {
+        if (automatique()) regulateur.mesurer((debut - precedent) / 1000, !active || nextWave > 0);
+      }
+      precedent = debut;
+    }
+    reculer();
+    if (!active && debut - affiche > 1000) {
+      affiche = debut;
+      etatRendu();
+    }
   });
-  $("renderer").textContent =
+  document.addEventListener("visibilitychange", () => regulateur.pause(2));
+  moteur =
     (engine instanceof WebGPUEngine
       ? "WebGPU"
       : "WebGL " + (engine as Engine).webGLVersion) +
     " · " +
     (physics ? "Havok" : "balistique");
+  etatRendu();
   brancher(
     begin,
     () => {
@@ -4772,6 +4938,12 @@ export async function init() {
     },
     get niveau() {
       return niveau;
+    },
+    regulateur,
+    verts,
+    detailler,
+    get detail() {
+      return detail;
     },
     composer,
     patrons,

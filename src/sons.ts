@@ -1,4 +1,5 @@
 import reperes from "./reperes.json";
+import { actif } from "./cave";
 import type { Vector3 } from "@babylonjs/core";
 // Types only: the home page uses this file before the 3D engine is there.
 const ecart = (a: Vector3, b: { x: number; y: number; z: number }) =>
@@ -38,7 +39,7 @@ export function silence(oui: boolean) {
 function tampon(nom: string) {
   let t = tampons.get(nom);
   if (!t) {
-    t = fetch(dossier + nom + ".mp3")
+    t = fetch(actif(dossier + nom + ".mp3"))
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
       .then((b) => ctx!.decodeAudioData(b))
       .catch(() => {

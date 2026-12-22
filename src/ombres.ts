@@ -6,7 +6,7 @@ import {
   Vector3,
 } from "@babylonjs/core";
 
-type Porteur = { m: AbstractMesh; u: number; v: number; r: number };
+type Porteur = { m: AbstractMesh; u: number; v: number; r: number; x: number; z: number; vert: boolean };
 /**
  * Shadows of the sun. One map follows the player over the whole valley. It moves by
  * whole texels, so that edges do not crawl, and only draws what can reach it.
@@ -23,6 +23,8 @@ export class Ombres {
   private vu = new Vector3(1e6, 0, 0);
   private change = true;
   private age = 0;
+  /** Firs and bushes cast a shadow up to this distance from the player. */
+  private verts = 1000;
   /** `portee`: half the side of the square covered, in metres. */
   constructor(
     private soleil: DirectionalLight,
@@ -52,6 +54,9 @@ export class Ombres {
         u: Vector3.Dot(b.centerWorld, this.droite),
         v: Vector3.Dot(b.centerWorld, this.haut),
         r: b.radiusWorld,
+        x: b.centerWorld.x,
+        z: b.centerWorld.z,
+        vert: /^(Épicéa|Fourré)$/.test(m.name),
       });
     } else this.mobiles.add(m);
     this.change = true;
@@ -84,10 +89,12 @@ export class Ombres {
       this.change = false;
       this.age = 0;
       const e = this.portee + 4;
+      const { x, z } = camera.globalPosition;
       this.generateur.getShadowMap()!.renderList = [
         ...this.mobiles,
         ...this.fixes
           .filter((f) => Math.abs(f.u - u) < e + f.r && Math.abs(f.v - v) < e + f.r)
+          .filter((f) => !f.vert || Math.hypot(f.x - x, f.z - z) < this.verts)
           .map((f) => f.m),
       ];
     }
@@ -96,6 +103,11 @@ export class Ombres {
     if (this.taille === taille) return;
     this.taille = taille;
     this.generateur.mapSize = taille;
+    this.change = true;
+    this.age = 9;
+  }
+  eclaircir(distance: number) {
+    this.verts = distance;
     this.change = true;
     this.age = 9;
   }

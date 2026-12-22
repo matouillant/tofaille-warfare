@@ -1,3 +1,4 @@
+import { actif } from "./cave";
 import { compter, essouffle, souffler } from "./souffle";
 import {
   Color3,
@@ -14,7 +15,7 @@ import {
 } from "@babylonjs/core";
 const base = import.meta.env.BASE_URL,
   assets = base + "assets/";
-MeshoptCompression.Configuration.decoder.url = base + "meshopt_decoder.js";
+MeshoptCompression.Configuration.decoder.url = actif(base + "meshopt_decoder.js");
 
 type Fiche = {
   image?: string;

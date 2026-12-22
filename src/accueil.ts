@@ -8,6 +8,8 @@ import { niveaux, type Niveau } from "./bestiaire";
 import { niveauChoisi, nombre, record, retenir } from "./records";
 import { initRoom, localReady, online, salonPret } from "./room";
 import { reglerVoix, reveiller } from "./sons";
+import { initEcran, pleinEcranVoulu, reglerVisee } from "./ecran";
+import { ouvrirCave, remplirCave } from "./cave";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
@@ -61,6 +63,8 @@ export function avancement(p: number) {
   afficher();
 }
 export function start() {
+  // From the tap itself: a browser only allows it then.
+  pleinEcranVoulu();
   if (online) localReady();
   else if (jouer) jouer();
   else {
@@ -81,6 +85,7 @@ export function mondePret(begin: () => void) {
   if (!online) $("start").textContent = SOLO;
   document.body.dataset.monde = "pret";
   salonPret();
+  remplirCave();
   // Never start behind the player's back, in a tab that is not being looked at.
   if (partir && document.visibilityState === "visible") begin();
 }
@@ -123,22 +128,22 @@ for (const n of niveaux) {
 choisirNiveau(niveau);
 afficherRecords();
 reglerVoix();
+reglerVisee();
+let quitterEcran = () => {};
+/** The full screen was left by a gesture of the system. */
+export function surPleinEcranQuitte(f: () => void) {
+  quitterEcran = f;
+}
+initEcran(() => quitterEcran());
 
-// The graphics level is kept from one map to the next. `data-choisi` tells the
-// engine that it must not replace it by its own guess.
+// The graphics level is kept from one map to the next; automatic by default.
 const qualite = $<HTMLSelectElement>("quality"),
   cleQualite = "tofaille.qualite";
 try {
   const q = localStorage.getItem(cleQualite);
-  if (q && [...qualite.options].some((o) => o.value === q)) {
-    qualite.value = q;
-    qualite.dataset.choisi = "";
-  }
+  if (q && [...qualite.options].some((o) => o.value === q)) qualite.value = q;
 } catch {}
-if (!("choisi" in qualite.dataset) && !matchMedia("(pointer:coarse)").matches)
-  qualite.value = "high";
 qualite.addEventListener("change", () => {
-  qualite.dataset.choisi = "";
   try {
     localStorage.setItem(cleQualite, qualite.value);
   } catch {}
@@ -151,6 +156,7 @@ $("plusieurs").addEventListener("click", () => {
 });
 initRoom();
 afficher();
+ouvrirCave();
 
 // Let the page be drawn before anything heavy starts.
 requestAnimationFrame(() =>

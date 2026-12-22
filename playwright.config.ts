@@ -17,6 +17,8 @@ export default defineConfig({
     },
   ],
   use: {
+    // Only the cache test wants it: elsewhere, it would hide requests from the tests.
+    serviceWorkers: "block",
     baseURL: "http://127.0.0.1:4173",
     launchOptions: {
       executablePath: process.env.CHROMIUM_PATH || undefined,

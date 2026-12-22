@@ -1,13 +1,19 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.15.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.16.
 
 ## Jouer
 
 [Ouvrir le jeu dans le navigateur](https://matouillant.github.io/tofaille-warfare/)
 
 - PC : ZQSD / WASD ou flèches, souris pour viser, clic gauche pour lancer. Molette ou 1–8 pour changer d’objet. Maj : sprint ; espace : saut ; Ctrl : accroupissement ; Échap : pause.
-- Mobile : joystick, zone de visée tactile, boutons sprint/saut/lancer et inventaire.
+- Mobile : le manche vient sous le pouce gauche ; poussé à fond vers l’avant, il fait courir. Le pouce droit vise, y compris sans lâcher le bouton de tir. Lancer la partie passe en plein écran, à l’horizontale si le téléphone le permet (iPhone : Partager, puis « Sur l’écran d’accueil »).
+- Réglages : sensibilité de la visée, voix, qualité graphique.
+
+## Fluidité et téléchargements
+
+- **Qualité « Automatique »** (par défaut) : le jeu vise 60 images par seconde en n’allégeant que les sapins et la végétation, les plus coûteux. D’abord les ombres des sapins lointains, puis la densité des plantes et le nombre de sapins éloignés. Le reste demeure en Ultra. La résolution ne baisse qu’en dernier recours, sous 40 images par seconde environ. Le palier trouvé est retenu pour la fois suivante. « Réglages et aide » affiche les images par seconde et la part de végétation.
+- **Cache** : chaque fichier est demandé avec l’empreinte de son contenu et gardé par le navigateur (`public/sw.js`). Une nouvelle version ne télécharge que ce qui a changé. Une carte déjà jouée se relance en solo sans réseau.
 
 ## Jouer à plusieurs
 

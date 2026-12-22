@@ -1568,11 +1568,13 @@ input,
 .panel:has(#modes:not([hidden])) h1 img {
   max-height: 75px;
 }
+#sensibilite,
 #volumeVoix {
   margin-left: auto;
   width: 46%;
   accent-color: #c6e49a;
 }
+#niveauVisee,
 #niveauVoix {
   min-width: 4.5em;
   font-variant-numeric: tabular-nums;
@@ -1825,4 +1827,152 @@ input,
 }
 #start[aria-pressed="true"] {
   opacity: 0.75;
+}
+
+/* ---- V0.16 : full screen and thumbs --------------------------------------- */
+#ecran {
+  position: fixed;
+  z-index: 2;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #cce4ac78;
+  border-radius: 5px;
+  background: #162c25dd;
+  color: #f5fff0;
+  font-weight: 700;
+  font-size: 14px;
+}
+#ecran svg {
+  width: 20px;
+  height: 20px;
+}
+#ecran[hidden],
+#ecranJeu[hidden] {
+  display: none;
+}
+#ecran:hover {
+  background: #436447;
+}
+#ecran[aria-pressed="true"] span {
+  display: none;
+}
+#astuceEcran {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: #c9d6c6;
+}
+#astuceEcran[hidden] {
+  display: none;
+}
+#movezone {
+  position: absolute;
+  inset: 22% 56% 0 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+#joystick {
+  pointer-events: none;
+  opacity: 0.75;
+  transition: translate 0.15s, opacity 0.15s;
+}
+#joystick.tenu {
+  opacity: 1;
+  transition: none;
+}
+#joystick.court {
+  border-color: #dff5b4;
+  box-shadow: 0 0 0 5px #c6e49a55;
+}
+#joystick.court #stick {
+  background: #dff5b4e0;
+}
+@media (pointer: coarse) {
+  #hud {
+    --g: env(safe-area-inset-left, 0px);
+    --d: env(safe-area-inset-right, 0px);
+    --b: env(safe-area-inset-bottom, 0px);
+  }
+  #hud header,
+  #bottom {
+    padding-left: var(--g);
+    padding-right: var(--d);
+    padding-bottom: var(--b);
+  }
+  #hud header {
+    gap: 8px;
+  }
+  .mission {
+    position: absolute;
+    left: 50%;
+    translate: -50%;
+  }
+  #ecranJeu,
+  #pause {
+    width: 46px;
+    height: 46px;
+  }
+  #ecranJeu[hidden] + #pause {
+    margin-left: auto;
+  }
+  #joystick {
+    margin-left: var(--g);
+    margin-bottom: var(--b);
+  }
+  .touchbuttons {
+    margin-right: var(--d);
+    margin-bottom: var(--b);
+  }
+  .panel {
+    padding-left: env(safe-area-inset-left, 0px);
+  }
+  /* The description of the weapon is in the guide: more view, less text. */
+  #weaponType,
+  .brand,
+  #objective {
+    display: none;
+  }
+  /* Weapons and buttons must be reachable above the zones of the thumbs. */
+  #inventory,
+  #joystick,
+  .touchbuttons {
+    z-index: 2;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .touchbuttons #fire {
+    width: 84px;
+    height: 84px;
+  }
+  .touchbuttons #jump,
+  .touchbuttons #run {
+    width: 52px;
+    height: 52px;
+  }
+  .touchbuttons {
+    grid-template-columns: 52px 52px;
+    gap: 8px;
+  }
+  #joystick {
+    width: 104px;
+    height: 104px;
+  }
+  .slot {
+    flex: none;
+    width: 44px;
+    height: 46px;
+  }
+}
+#ecranJeu {
+  margin-left: auto;
+  margin-right: 8px;
+}
+@media not (pointer: coarse) {
+  #ecranJeu {
+    display: none;
+  }
 }
