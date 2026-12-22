@@ -123,6 +123,8 @@ test("Mobile tactile et inventaire portrait", async ({ browser }) => {
     hasTouch: true,
     deviceScaleFactor: 1,
   });
+  // A full-screen window cannot be resized; mobile.spec.ts tests the full screen itself.
+  await page.addInitScript(() => localStorage.setItem("tofaille.pleinEcran", "false"));
   await page.goto("http://127.0.0.1:4173");
   await page.locator("#start").tap({ timeout: 90000 });
   await page.locator('button[aria-label="Bombe au munster"]').tap();
