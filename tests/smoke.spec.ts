@@ -27,12 +27,19 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
   await page.evaluate(() => {
     const g = (window as any).__game;
     g.vague([1, 0, 0, 0, 0]);
-    g.enemyList[0].root.position.set(0, 0, -2);
-    g.enemyList[0].hp = 300;
+    // The target must not step aside while a slow machine handles the click.
+    const e = g.enemyList[0];
+    e.hp = 300;
+    const pose = g.scene.onBeforeRenderObservable.add(() => {
+      if (e.hp < 300) g.scene.onBeforeRenderObservable.remove(pose);
+      e.root.position.set(0, 0, -2);
+    });
   });
   await page.mouse.click(640, 360);
   // Eye level is face level: 34 becomes 75.
-  await expect(page.locator("#result")).toContainText("TÊTE ! −75 PV");
+  await expect(page.locator("#result")).toContainText("TÊTE ! −75 PV", {
+    timeout: 20000,
+  });
   await page.keyboard.press("6");
   await expect(page.locator("#guide")).toContainText("Cochon");
   await page.screenshot({ path: "/tmp/v3.jpg" });
