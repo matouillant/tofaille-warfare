@@ -31,7 +31,8 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
     g.enemyList[0].hp = 300;
   });
   await page.mouse.click(640, 360);
-  await expect(page.locator("#result")).toContainText("−34 PV");
+  // Eye level is face level: 34 becomes 75.
+  await expect(page.locator("#result")).toContainText("TÊTE ! −75 PV");
   await page.keyboard.press("6");
   await expect(page.locator("#guide")).toContainText("Cochon");
   await page.screenshot({ path: "/tmp/v3.jpg" });

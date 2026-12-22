@@ -3190,7 +3190,9 @@ function percuter(a: Vector3, b: Vector3, e: Enemy, r: number) {
   const de = Vector3.TransformCoordinates(a.subtract(o), rot),
     vers = Vector3.TransformCoordinates(b.subtract(o), rot);
   let t = Infinity,
-    partie: Partie = "corps";
+    partie: Partie = "corps",
+    tete = Infinity,
+    epaules = 0;
   for (const [z, x0, y0, z0, x1, y1, z1] of fiches[e.kind].boites as Boite[]) {
     const u = entry(
       de,
@@ -3198,11 +3200,16 @@ function percuter(a: Vector3, b: Vector3, e: Enemy, r: number) {
       { min: V(x0 * k, y0 * k, z0 * k), max: V(x1 * k, y1 * k, z1 * k) },
       r * (z === "tete" ? 0.6 : 1),
     );
+    if (z === "tete") tete = u;
+    if (z === "corps") epaules = y1 * k;
     if (u < t || (u === t && z === "tete" && u < Infinity)) {
       t = u;
       partie = z;
     }
   }
+  // The width of the shot must not turn a hit in the face into a body hit.
+  if (partie === "corps" && tete <= 1 && de.y + (vers.y - de.y) * t > epaules)
+    partie = "tete";
   return { t, partie };
 }
 function advance(p: Projectile, dt: number) {

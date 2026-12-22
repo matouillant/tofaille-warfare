@@ -152,7 +152,7 @@ for (const mode of ["duel", "chrono", "coop"])
             () => p.evaluate(() => (window as any).__game.enemyList[0].hp),
             { timeout: 12000 },
           )
-          .toBe(166);
+          .toBe(125);
       await a.evaluate(() => {
         const g = (window as any).__game;
         g.supplies.find((s: any) => s.w === 7).root.position.set(2, 0, -7);

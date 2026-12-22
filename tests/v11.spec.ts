@@ -24,7 +24,7 @@ test("Zones d’impact, points, difficulté, record et boss", async ({ page }) =
     const e = g.convoquer(0, 0, 0);
     e.root.rotation.y = Math.PI;
     out.pv = e.hp;
-    out.zones = [1.8, 1.2, 0.4].map(
+    out.zones = [1.8, 1.66, 1.5, 1.2, 0.4].map(
       (y) => g.percuter(v(0, y, -4), v(0, y, 4), e, 0.1).partie,
     );
     out.rate = g.percuter(v(0.8, 1.2, -4), v(0.8, 1.2, 4), e, 0.1).t === Infinity;
@@ -57,7 +57,7 @@ test("Zones d’impact, points, difficulté, record et boss", async ({ page }) =
   expect(r.niveau).toBe("difficile");
   expect(r.attente).toBe(Math.round(7 * d.nombre));
   expect(r.pv).toBe(Math.round((r.fiche.pv + r.fiche.gain) * d.pv));
-  expect(r.zones).toEqual(["tete", "corps", "membres"]);
+  expect(r.zones).toEqual(["tete", "tete", "corps", "corps", "membres"]);
   expect(r.rate).toBe(true);
   expect(r.sanglier).toEqual(["tete", "corps"]);
   expect(r.tete).toBe(75);
