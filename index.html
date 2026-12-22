@@ -90,7 +90,7 @@
     </div>
     <div id="overlay">
       <div class="panel">
-        <h1>TOFAILLE<br /><em>WARFARE</em></h1>
+        <h1><img src="./assets/tofaille.webp" width="1056" height="398" alt="Tofaille Warfare" fetchpriority="high" /></h1>
         <div id="loadstatus" role="status"></div>
         <p id="description"></p>
         <div class="choix">
@@ -177,6 +177,24 @@
               <option value="high">Ultra PC</option>
             </select>
           </div>
+          <div class="settings">
+            <label for="volumeVoix">Voix</label>
+            <input id="volumeVoix" type="range" min="0" max="100" step="5" value="85" />
+            <output for="volumeVoix" id="niveauVoix">85 %</output>
+          </div>
+          <div class="settings" id="distribution">
+            <label for="personnage">Personnage</label>
+            <select id="personnage">
+              <option value="marcaire">Marcaire</option>
+              <option value="lanceur">Lanceur</option>
+              <option value="bucheron">Bûcheron</option>
+              <option value="traileur">Traileur</option>
+              <option value="vtt">Vététiste</option>
+              <option value="patron">Patron</option>
+            </select>
+            <button type="button" id="ecouterVoix">Écouter</button>
+          </div>
+          <small id="erreurVoix" role="status"></small>
           <dl class="controls">
             <div><dt>ZQSD</dt><dd>Bouger</dd></div>
             <div><dt>Souris</dt><dd>Viser, lancer</dd></div>
@@ -189,7 +207,7 @@
             <div id="book"></div>
           </details>
           <footer>
-            <span id="renderer">Rendu 3D</span><span>V0.13</span>
+            <span id="renderer">Rendu 3D</span><span>V0.14</span>
           </footer>
         </details>
       </div>

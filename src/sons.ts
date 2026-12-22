@@ -1,3 +1,4 @@
+import reperes from "./reperes.json";
 import { Vector3 } from "@babylonjs/core";
 const dossier = import.meta.env.BASE_URL + "assets/sons/";
 let ctx: AudioContext | undefined, sortie: GainNode, sec: GainNode;
@@ -37,7 +38,10 @@ function tampon(nom: string) {
     t = fetch(dossier + nom + ".mp3")
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
       .then((b) => ctx!.decodeAudioData(b))
-      .catch(() => undefined);
+      .catch(() => {
+        tampons.delete(nom);
+        return undefined;
+      });
     tampons.set(nom, t);
   }
   return t;
@@ -47,6 +51,7 @@ export function prechauffer(noms: string[]) {
 }
 export function ecouter(p: Vector3, yaw: number) {
   oreille.p.copyFrom(p);
+  if (enCours?.position && enCours.pan) placer(enCours.pan, enCours.position);
   oreille.yaw = yaw;
   if (!ctx) return;
   const l = ctx.listener,
@@ -153,12 +158,6 @@ export function nappe(nom: string, volume: number) {
 type Cri = { repos: string[]; mal: string[]; fin: string[]; attaque: string[] };
 const serie = (nom: string, n: number) =>
   Array.from({ length: n }, (_, i) => nom + (i + 1));
-const parleur = (nom: string): Cri => ({
-  repos: serie(nom + "_dit", 3),
-  attaque: serie(nom + "_dit", 3),
-  mal: serie(nom + "_mal", 2),
-  fin: [nom + "_fin1"],
-});
 const porc: Cri = {
   repos: serie("porc_grogne", 4),
   attaque: serie("porc_grogne", 4),
@@ -166,17 +165,6 @@ const porc: Cri = {
   fin: ["porc_cri1", "porc_cri2"],
 };
 export const cris: Record<string, Cri> = {
-  marcaire: parleur("marcaire"),
-  lanceur: parleur("lanceur"),
-  bucheron: parleur("bucheron"),
-  traileur: parleur("traileur"),
-  vtt: parleur("vtt"),
-  patron: {
-    repos: serie("patron_dit", 2),
-    attaque: serie("patron_dit", 2),
-    mal: ["patron_mal1"],
-    fin: ["patron_fin1"],
-  },
   porc,
   chamois: {
     repos: serie("chamois_bele", 2),
@@ -209,24 +197,184 @@ export const cris: Record<string, Cri> = {
     fin: ["sanglier_cri1"],
   },
 };
-const bavards = /marcaire|lanceur|bucheron|traileur|vtt|patron/;
-let parole = 0;
-/** Voices take turns; animals only avoid talking over themselves. */
+type Role = keyof typeof reperes;
+type Situation = keyof (typeof reperes)[Role];
+type Dialogue = {
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+  position?: Vector3;
+  pan?: PannerNode;
+};
+
+const distribution = (qui: string): qui is Role => Object.hasOwn(reperes, qui);
+const sacs = new Map<string, { libre: number[]; dernier: number }>();
+let enCours: Dialogue | undefined;
+let demande = 0,
+  libre = 0,
+  niveau = 0.85;
+let bus: GainNode | undefined;
+
+// Exhaust each set of takes before drawing again, including across bag boundaries.
+function choisir(role: Role, scene: Situation) {
+  const cle = role + scene;
+  const prises = reperes[role][scene];
+  const sac = sacs.get(cle) ?? { libre: [] as number[], dernier: -1 };
+  if (!sac.libre.length) sac.libre = prises.map((_, i) => i);
+  const choix = sac.libre.filter((i) => i !== sac.dernier);
+  const i = choix[Math.floor(Math.random() * choix.length)] ?? sac.libre[0];
+  sac.libre.splice(sac.libre.indexOf(i), 1);
+  sac.dernier = i;
+  sacs.set(cle, sac);
+  return prises[i];
+}
+
+function placer(pan: PannerNode, p: Vector3) {
+  pan.positionX.value = p.x;
+  pan.positionY.value = p.y + 1.55;
+  pan.positionZ.value = -p.z;
+}
+
+export function couperVoix() {
+  demande++;
+  libre = 0;
+  if (!ctx || !enCours) return;
+  const t = ctx.currentTime;
+  enCours.gain.gain.setTargetAtTime(0, t, 0.008);
+  enCours.source.stop(t + 0.04);
+  enCours = undefined;
+}
+
+async function parler(
+  role: Role,
+  situation: Situation,
+  position?: Vector3,
+  volume = 1,
+) {
+  const audio = ctx;
+  if (!audio || !niveau) return false;
+  const debut = audio.currentTime;
+  if (position) {
+    const distance = Vector3.Distance(position, oreille.p);
+    if (distance > (situation === "repos" ? 27 : 42)) return false;
+    // A fallen enemy cannot finish a taunt. Other speakers wait their turn.
+    if (situation === "fin" && enCours?.position === position) couperVoix();
+    if (debut < libre) return false;
+    libre = debut + 0.9;
+  } else couperVoix();
+  const id = ++demande;
+  const b = await tampon("voix14_" + role);
+  if (!b || demande !== id || !niveau) return false;
+  if (
+    position &&
+    (audio.state !== "running" || audio.currentTime - debut > 0.9)
+  )
+    return false;
+  const [offset, duree] = choisir(role, situation);
+  const source = audio.createBufferSource();
+  const gain = audio.createGain();
+  if (!bus) {
+    bus = audio.createGain();
+    bus.gain.value = niveau;
+    bus.connect(sortie);
+  }
+  source.buffer = b;
+  const t = audio.currentTime;
+  const fin = t + duree / 1000;
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(volume, t + 0.008);
+  gain.gain.setValueAtTime(volume, fin - 0.027);
+  gain.gain.linearRampToValueAtTime(0, fin);
+  source.connect(gain);
+  let pan: PannerNode | undefined;
+  if (position) {
+    pan = audio.createPanner();
+    pan.panningModel = mobile ? "equalpower" : "HRTF";
+    pan.refDistance = 6;
+    pan.rolloffFactor = 1;
+    placer(pan, position);
+    gain.connect(pan);
+    pan.connect(bus);
+  } else gain.connect(bus);
+  enCours = { source, gain, position, pan };
+  libre = fin + (situation === "repos" ? 1.6 : 0.55);
+  source.onended = () => {
+    source.disconnect();
+    gain.disconnect();
+    pan?.disconnect();
+    if (enCours?.source === source) enCours = undefined;
+  };
+  source.start(t, offset / 1000, duree / 1000);
+  return true;
+}
+
 export function crier(
   qui: string,
-  quoi: keyof Cri,
+  quoi: Situation,
   p: Vector3,
   volume = 1,
   rythme = 1,
 ) {
-  if (!ctx) return;
-  const c = cris[qui];
-  if (!c) return;
-  if (bavards.test(qui)) {
-    const t = ctx.currentTime;
-    const attente = quoi === "fin" ? 0.5 : quoi === "mal" ? 1 : 2.6;
-    if (t - parole < attente) return;
-    parole = t;
+  if (!ctx || ctx.state !== "running") return;
+  if (distribution(qui)) {
+    void parler(qui, quoi, p, volume * 1.15);
+  } else if (cris[qui] && quoi !== "lard" && quoi !== "munster") {
+    son(cris[qui][quoi], {
+      p,
+      volume: volume * 1.15,
+      rythme,
+      repos: 0.5,
+      portee: 60,
+    });
   }
-  son(c[quoi], { p, volume: volume * 1.15, rythme, repos: 0.5, portee: 60 });
+}
+
+export function reglerVoix() {
+  const curseur = document.querySelector<HTMLInputElement>("#volumeVoix")!;
+  const choix = document.querySelector<HTMLSelectElement>("#personnage")!;
+  const bouton = document.querySelector<HTMLButtonElement>("#ecouterVoix")!;
+  const sortieNiveau =
+    document.querySelector<HTMLOutputElement>("#niveauVoix")!;
+  const erreur = document.getElementById("erreurVoix")!;
+  const cle = "tofaille.volumeVoix";
+  try {
+    curseur.value = localStorage.getItem(cle) ?? "85";
+  } catch {}
+  const ajuster = () => {
+    niveau = curseur.valueAsNumber / 100;
+    sortieNiveau.value = curseur.value + " %";
+    bouton.disabled = !niveau;
+    if (bus && ctx) bus.gain.setTargetAtTime(niveau, ctx.currentTime, 0.02);
+    if (!niveau) couperVoix();
+  };
+  ajuster();
+  curseur.oninput = () => {
+    ajuster();
+    try {
+      localStorage.setItem(cle, curseur.value);
+    } catch {}
+  };
+  const scenes: Situation[] = [
+    "repos",
+    "attaque",
+    "mal",
+    "lard",
+    "munster",
+    "fin",
+  ];
+  let tour = 0;
+  choix.onchange = () => {
+    couperVoix();
+    tour = 0;
+    erreur.textContent = "";
+  };
+  bouton.onclick = async () => {
+    if (!distribution(choix.value)) return;
+    reveiller();
+    erreur.textContent = "";
+    bouton.disabled = true;
+    const ok = await parler(choix.value, scenes[tour++ % scenes.length]);
+    bouton.disabled = !niveau;
+    if (!ok && niveau && tour && !document.getElementById("overlay")!.hidden)
+      erreur.textContent = "Extrait indisponible. Réessaie dans un instant.";
+  };
 }

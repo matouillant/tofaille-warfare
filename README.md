@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.13.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.14.
 
 ## Jouer
 
@@ -82,6 +82,12 @@ Départ avec les patates uniquement. Une arme grisée sert de balise. Sélection
 
 La fumée empêche les nouveaux tirs à distance quand tu es dedans. Le cercle jaune estime le premier impact sur le décor sans prévoir les mouvements ennemis. Les ressources reviennent en 25 secondes de jeu, les cochons en 35 secondes. Chaque vague rend 20 PV.
 
+## Voix des personnages
+
+Dans **Réglages et aide**, choisis un personnage et clique plusieurs fois sur **Écouter** pour entendre ses réactions. Le curseur **Voix** règle uniquement les dialogues. Le navigateur conserve ce réglage sur cet appareil.
+
+Les six personnages disposent chacun de 19 répliques françaises. Le traileur cherche le ravitaillement, le bûcheron s’inquiète pour son casque et le patron donne des ordres. Les phrases changent selon la situation, y compris quand le lard attire un adversaire ou qu’il entre dans un nuage de munster.
+
 ## Rendu et sons
 
 Sur un PC équipé d’une carte graphique dédiée, sélectionner **Ultra PC** dans **Réglages et aide**. Une carte d’ombre de 4 096 pixels suit le joueur partout dans la vallée. Le soleil est au même endroit dans le ciel, dans les reflets et pour les ombres. S’y ajoute une occlusion ambiante sur les appareils compatibles. Les modes allégés réduisent la résolution du rendu et les effets.
@@ -118,7 +124,20 @@ Les modèles et textures sont versionnés dans `public/assets`. La compilation a
 
 ## Technique et licences
 
-Babylon.js, TypeScript, Vite, WebGPU, WebGL 2 et Havok. Modèles et textures de [Poly Haven](https://polyhaven.com/license) sous CC0. Personnages, animaux et captures de mouvement adaptés de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) © 2020 Microsoft sous licence MIT. `scripts/vivants/construire.sh` les reconstruit avec Blender (module Python `bpy`), ainsi que les sons. Les voix masculines sont publiées sous CC BY-SA 4.0. Voir public/CREDITS.txt.
+Babylon.js, TypeScript, Vite, WebGPU, WebGL 2 et Havok. Modèles et textures de [Poly Haven](https://polyhaven.com/license) sous CC0. Personnages, animaux et captures de mouvement adaptés de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) © 2020 Microsoft sous licence MIT. `scripts/vivants/construire.sh` les reconstruit avec Blender (module Python `bpy`), ainsi que les bruitages. Voir public/CREDITS.txt.
+
+### Régénérer les voix (facultatif)
+
+Les six fichiers MP3 et leurs repères sont versionnés. Le navigateur décode chaque banque à la demande. Aucune synthèse en ligne ne tourne pendant le jeu.
+
+Les textes et les timbres sont définis dans `scripts/vivants/repliques.json`. Dans un environnement Python 3.12 avec FFmpeg disponible, lancer depuis la racine du dépôt les commandes suivantes.
+
+```sh
+pip install 'pocket-tts==4.0.1' 'tokenizers==0.22.2' soundfile praat-parselmouth scipy
+python scripts/vivants/voix.py .vivants/prises
+```
+
+Le modèle français et les voix prédéfinies sont téléchargés au premier lancement. Pour refaire le mixage à partir des enregistrements locaux, ajouter `--mix-only`. Publier ensemble les MP3 et `src/reperes.json` après écoute des prises.
 
 
 ## Tests

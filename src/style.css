@@ -1551,10 +1551,57 @@ input,
 .panel {
   max-width: 440px;
 }
-.panel h1,
-h1 {
-  font-size: clamp(44px, 6vw, 82px);
-  margin: 0 0 22px;
+.panel h1 {
+  margin: 0 0 clamp(12px, 2.6vh, 26px);
+  line-height: 0;
+}
+.panel h1 img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: min(25vh, 180px);
+  object-fit: contain;
+  object-position: left center;
+  filter: drop-shadow(0 5px 8px #0005);
+}
+.partie h1 img,
+.panel:has(#modes:not([hidden])) h1 img {
+  max-height: 75px;
+}
+#volumeVoix {
+  margin-left: auto;
+  width: 46%;
+  accent-color: #c6e49a;
+}
+#niveauVoix {
+  min-width: 4.5em;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+#distribution {
+  gap: 8px;
+}
+#distribution select {
+  margin-left: auto;
+  min-width: 0;
+}
+#ecouterVoix {
+  background: #c6e49a;
+  color: #14251a;
+  border: none;
+  border-radius: 5px;
+  min-width: 6em;
+  padding: 10px 6px;
+  font-weight: 700;
+}
+#ecouterVoix:disabled { opacity: .5; cursor: default; }
+.partie #distribution, .partie #erreurVoix { display: none; }
+@media (max-width: 370px) {
+  #distribution label { position: absolute; clip-path: inset(50%); }
+  #distribution select { flex: 1; }
+}
+@media (max-height: 520px) {
+  #overlay .panel h1 img { max-height: clamp(44px, calc(100vh - 322px), 86px); }
 }
 #loadstatus:empty,
 #description:empty,

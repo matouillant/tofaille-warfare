@@ -1,4 +1,4 @@
-"""Sound bank: CC0 field recordings (ESC-50 / Freesound), Piper speech, and physically inspired synthesis."""
+"""Sound bank: CC0 field recordings (ESC-50 / Freesound), and physically inspired synthesis."""
 import numpy as np, soundfile as sf, scipy.signal as S, os, csv, re, subprocess, json, sys
 from fractions import Fraction
 SR=44100; rs=np.random.RandomState(11); OUT={}
@@ -149,30 +149,10 @@ def objects():
     t=T(9); br=np.cumsum(N(9)); br=bp(br,140,900); s=norm(br)*.7+.5*norm(bp(N(9),900,5200))*(.75+.25*np.sin(TAU*.31*t)); L=[(0,s,1)]
     for k in range(420): w=.015+.05*rs.rand(); f=300+1000*rs.rand(); L.append((8.8*rs.rand(),np.sin(TAU*(f*T(w)+f*T(w)**2/w*.8))*np.hanning(len(T(w))),.05+.09*rs.rand()))
     put('ambiance_eau',bed(mix(*L)[:9*SR]),.6)
-VOIX={ # speaker, speed, pitch, room
- 'marcaire':('g',1.18,.90,['Hé, toi là-bas !','Touche pas à mes tofailles !','Je vais t’apprendre à vivre !'],['Aïe !','Oh la vache !'],['Ah, ma soupe !']),
- 'lanceur':('g',1.32,1.04,['Je te vois !','Tiens, attrape ça !','Prends ça dans la tête !'],['Aïe, aïe, aïe !','Bien visé !'],['Je suis touché !']),
- 'bucheron':('g',1.08,.89,['Dégage de ma forêt !','Je vais te débiter en bûches !','Viens par ici, gamin !'],['Ça chatouille !','Hé, mon casque !'],['Oh, mon dos !']),
- 'traileur':('g',1.48,1.12,['Pardon, je suis en course !','À gauche, à gauche !','Allez, plus que vingt bornes !'],['Aïe, ma cheville !','Hé, mon chrono !'],['J’abandonne !']),
- 'vtt':('s',1.30,1.0,['Chaud devant !','Attention, je freine plus !','Dégage du sentier !'],['Eh, ça va pas ?','Aïe, mon genou !'],['Oh non, mon vélo !']),
- 'patron':('g',.98,.82,['C’est moi le patron ici !','Au travail, les gars !'],['Tu vas me le payer !'],['Je démissionne !'])}
-def voices():
-    from piper import PiperVoice,SynthesisConfig
-    def tts(d,onnx): return PiperVoice.load(f'{d}/{onnx}')
-    E={'g':tts('upmc-medium','fr_FR-upmc-medium.onnx'),'s':tts('siwis-medium','fr_FR-siwis-medium.onnx')}; T_={}
-    for who,(v,sp,pi,a,b,c) in VOIX.items():
-        for tag,L in(('dit',a),('mal',b),('fin',c)):
-            for i,s in enumerate(L):
-                # shift the pitch by resampling; the synthesis speed makes up for it
-                r=E[v].config.sample_rate; x=np.concatenate([c.audio_float_array for c in E[v].synthesize(s,SynthesisConfig(length_scale=pi/sp,speaker_id=1 if v=='g' else None))]).astype('f4'); f=Fraction(SR,r); x=S.resample_poly(x,f.numerator,f.denominator); x=speed(x,pi)
-                e=env(x,.03); on=np.flatnonzero(e>e.max()*.02); x=x[max(0,on[0]-900):on[-1]+2500]
-                x=bp(x,110,None); en=env(x,.04); x=x/(en+.18*en.max())*en.max()   # shouted: strong compression
-                x=np.tanh(1.7*norm(x,1)); x=x+.35*bp(x,1800,5200); n=f'{who}_{tag}{i+1}'; put(n,reverb(fade(x,.004,.03),.45,.10,300,4000),.9,4); T_[n]=s
-    json.dump(T_,open('textes.json','w'),ensure_ascii=False,indent=1)
 def save(folder):
     os.makedirs(folder,exist_ok=True); tot=0
     for n,(x,q) in OUT.items():
         sf.write('/tmp/s.wav',x.astype('f4'),SR); p=f'{folder}/{n}.mp3'; subprocess.run(['ffmpeg','-y','-loglevel','error','-i','/tmp/s.wav','-ac','1','-ar','32000' if n.startswith('amb') else '44100','-c:a','libmp3lame','-q:a',str(q),p],check=True); tot+=os.path.getsize(p)
     print(len(OUT),'sons',tot//1024,'Ko')
 if __name__=='__main__' and len(sys.argv)>1 and sys.argv[1]=='tout':
-    animals(); objects(); voices(); save(sys.argv[2])
+    animals(); objects(); save(sys.argv[2])

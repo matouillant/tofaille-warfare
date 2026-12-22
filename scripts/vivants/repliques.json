@@ -1,0 +1,56 @@
+{
+  "marcaire": {
+    "voix": "charles",
+    "repos": ["T'as faim, mon gars ?", "Ah, ça sent le feu de bois !", "C'est qui qu'a laissé sortir les cochons ?", "Hé, les patates, ça s'épluche !"],
+    "attaque": ["Tiens, du rab !", "Allez, à table !", "Tu vas goûter la spécialité !", "Et une pour la route !"],
+    "mal": ["Aïe, ma moustache !", "Oh là là !", "Hé, c'est chaud !", "Mais, doucement !"],
+    "fin": ["Ah ben ça... chapeau !", "J'vais m'asseoir, moi.", "Gardez-moi une part..."],
+    "lard": ["Oh, du lard fumé !", "Ça, ça va dans la poêle !"],
+    "munster": ["Ah, il est fait, celui-là !", "Ouvre la fenêtre !"]
+  },
+  "lanceur": {
+    "voix": "george",
+    "repos": ["On se fait une petite partie ?", "Hé, t'es caché où ?", "T'as déjà joué à la pétanque ?", "J'te vois, derrière ton sapin !"],
+    "attaque": ["Attrape !", "Hop là !", "En plein dans le mille !", "Celle-là, elle est pour toi !"],
+    "mal": ["Ah, bien joué !", "Ouille !", "Hé, tu triches !", "Oh, la vache !"],
+    "fin": ["Un partout, balle au centre !", "J'demande la revanche !", "Ah, c'était joli..."],
+    "lard": ["Attends, pause casse-croûte !", "Oh, tu partages ?"],
+    "munster": ["Pouah, c'est quoi cette odeur ?", "Ça pique les yeux !"]
+  },
+  "bucheron": {
+    "voix": "peter_yearsley",
+    "repos": ["T'entends ça ? Y a du monde.", "Moi, j'ai du bois à rentrer.", "On touche pas à mes sapins !", "Hé, t'as vu ma tronçonneuse ?"],
+    "attaque": ["Attention, ça tombe !", "Bouge de là !", "Un bon coup sec !", "Allez, du nerf !"],
+    "mal": ["Oh, mon casque !", "Aïe, nom de nom !", "Même pas mal !", "Oh, dans les côtes !"],
+    "fin": ["Ah... j'suis scié.", "Fin de chantier...", "Bon, j'rends ma hache."],
+    "lard": ["Qui fait griller du lard ?", "Ah, la pause de midi !"],
+    "munster": ["Ouh, ça dégage !", "J'arrive plus à respirer !"]
+  },
+  "traileur": {
+    "voix": "stuart_bell",
+    "repos": ["Encore... vingt bornes !", "Il est où le ravitaillement ?", "Allez, respire, ça grimpe !", "C'est bientôt le sommet ?"],
+    "attaque": ["À gauche !", "Pardon, je passe !", "Allez, accélère !", "Dernier sprint !"],
+    "mal": ["Ah, ma cheville !", "Aïe, une crampe !", "Hé, mon chrono !", "Ah, point de côté !"],
+    "fin": ["J'ai... plus de jambes.", "Je coupe la montre...", "Allez... j'abandonne."],
+    "lard": ["Enfin, le ravito !", "Ça change des bananes !"],
+    "munster": ["Oh non, pas en montée !", "De l'air, de l'air !"]
+  },
+  "vtt": {
+    "voix": "estelle",
+    "repos": ["C'est par où, la descente ?", "Eh, joli virage !", "Je vais encore crever, moi...", "Dis, tu connais un raccourci ?"],
+    "attaque": ["Chaud devant !", "J'ai plus de freins !", "Pousse-toi !", "Attention, à droite !"],
+    "mal": ["Aïe, mon genou !", "Hé, ça va pas ?", "Ah, ma roue !", "Oh non, ma chaîne !"],
+    "fin": ["Bon... je rentre à pied.", "Ah, j'ai déraillé !", "Et voilà... au fossé."],
+    "lard": ["Oh, ça mérite un arrêt !", "Hé, gardez-m'en un bout !"],
+    "munster": ["Qui a enlevé ses chaussures ?", "Vite, faut que je sorte !"]
+  },
+  "patron": {
+    "voix": "javert",
+    "repos": ["Alors, qui commande ici ?", "La pause est terminée !", "Bon, va falloir que je m'en mêle.", "On m'a parlé d'un problème..."],
+    "attaque": ["Tout le monde avec moi !", "À mon tour !", "Ça suffit, maintenant !", "Allez, au boulot !"],
+    "mal": ["Comment ça ?", "Ah, pas mal !", "Ça va te coûter cher !", "Oh, toi alors !"],
+    "fin": ["Le chef... c'est toi.", "Je prends ma retraite.", "Bon, c'est ma tournée..."],
+    "lard": ["Qui a sorti ma réserve ?", "Ah, la part du chef !"],
+    "munster": ["Mais qui a ouvert la cave ?", "Ça, c'est du caractère !"]
+  }
+}

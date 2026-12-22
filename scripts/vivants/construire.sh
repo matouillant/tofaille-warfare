@@ -29,7 +29,6 @@ python3 "$ici/sportifs.py" # outfits only
 for s in build vivres bras faune; do python3 "$ici/$s.py"; done
 python3 "$ici/icones.py" "$jeu"
 cd "$jeu" && mkdir -p public/assets/vivants && node scripts/optimise.mjs "$travail/glb" public/assets/vivants
-# Sounds: CC0 field recordings, Piper voices and synthesis (pip: piper-tts soundfile scipy; ffmpeg).
+# Field recordings and effects. Build the optional voice banks separately with voix.py.
 cd "$travail"
-for v in siwis upmc; do [ -d "$v-medium" ] || { mkdir "$v-medium"; curl -fsSL "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-$v-medium.tar.bz2" | tar xj --strip-components=1 -C "$v-medium"; }; done
 python3 "$ici/sons.py" tout "$jeu/public/assets/sons"

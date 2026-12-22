@@ -23,6 +23,8 @@ import { Champ, RAYON, cartographier, direct, praticable } from "./navigation";
 import { Effets, type Matiere } from "./effets";
 import {
   crier,
+  reglerVoix,
+  couperVoix,
   ecouter,
   nappe,
   prechauffer,
@@ -291,6 +293,7 @@ type Enemy = {
   cap: number; // heading of a rush or of the bike
   passe: number; // seconds left before turning back
   cri: number;
+  odeur?: "lard" | "munster";
   pousse: Vector3;
   vol?: Vector3; // landing spot while airborne
   alt: number;
@@ -1114,6 +1117,11 @@ function acteur(kind: number, root: TransformNode, boss?: Patron, dossard = fals
 const voixDe = (e: Enemy) =>
   e.boss && e.kind === 2 ? "patron" : fiches[e.kind].espece;
 const grave = (e: Enemy) => (e.boss ? (e.kind === 2 ? 1 : 0.8) : 1);
+// Emit a single reaction on entry, including on the other players' machines.
+function sentir(e: Enemy, odeur: Enemy["odeur"]) {
+  if (odeur && odeur !== e.odeur) crier(voixDe(e), odeur, e.root.position);
+  e.odeur = odeur;
+}
 function frapper(e: Enemy, geste: number) {
   e.coups++;
   e.geste = geste;
@@ -1154,7 +1162,14 @@ function animerVivants(dt: number) {
       p.z += (but[2] - p.z) * k;
       root.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * k;
     }
-  for (const e of enemies) e.corps.animer(dt, walk);
+  for (const e of enemies) {
+    e.corps.animer(dt, walk);
+    e.cri -= dt;
+    if (e.cri <= 0) {
+      e.cri = rng(6, 16);
+      if (!e.odeur) crier(voixDe(e), "repos", e.root.position, e.boss ? 1.4 : 1, grave(e));
+    }
+  }
   for (const s of supplies) s.corps?.animer(dt, walk);
   for (const c of [...chutes]) {
     c.t -= dt;
@@ -1361,7 +1376,7 @@ function gagner(n: number, motif: string, fort = false) {
 function annoncer(n: number, motif: string, fort: boolean) {
   ligne("+" + nombre(n) + " · " + motif, fort);
 }
-function damageEnemy(e: Enemy, base: number, partie: Partie = "corps") {
+function damageEnemy(e: Enemy, base: number, partie: Partie = "corps", reaction = true) {
   if (e.hp <= 0) return;
   const amount = Math.round(
     base * (partie === "tete" && e.boss ? 1.7 : effet[partie]),
@@ -1393,7 +1408,7 @@ function damageEnemy(e: Enemy, base: number, partie: Partie = "corps") {
       nextWave = 5;
       notify("Vague repoussée ! Prochaine vague dans 5 s.");
     }
-  } else if (Math.random() < 0.6) crier(voixDe(e), "mal", p, 1, grave(e));
+  } else if (reaction && Math.random() < 0.6) crier(voixDe(e), "mal", p, 1, grave(e));
 }
 function createProjectile(
   w: number,
@@ -1612,7 +1627,8 @@ function zone(p: Vector3, w: number, tireur = moi) {
       Vector3.Distance(e.root.position, p) < data[w].radius &&
       wallHit(p, e.root.position.add(V(0, 1, 0))) === Infinity
     ) {
-      damageEnemy(e, data[w].damage);
+      // Lard and munster have their own reactions when attraction or exposure begins.
+      damageEnemy(e, data[w].damage, "corps", w !== 3 && w !== 5);
     }
   for (const pig of supplies)
     if (
@@ -3275,6 +3291,7 @@ function sync() {
       e.pvMax,
       e.boss ? e.boss.nom : 0,
       e.corps.espece === "dossard24",
+      e.odeur === "munster" ? 2 : e.odeur ? 1 : 0,
     ]),
     loot: supplies.map((s) => [
       ...s.root.position.asArray(),
@@ -3332,7 +3349,7 @@ function readFrame(m: any) {
   niveau = niveaux.find((n) => n.id === m.niveau) ?? niveau;
   $("bait").textContent = String(m.bait);
   const seen = new Set<Enemy>();
-  for (const [id, k, x, y, z, rot, life, coups, geste, max, nom, dossard] of m.foes) {
+  for (const [id, k, x, y, z, rot, life, coups, geste, max, nom, dossard, odeur] of m.foes) {
     let e = enemies.find((q) => q.net === id);
     if (!e) {
       const boss = nom
@@ -3349,7 +3366,11 @@ function readFrame(m: any) {
     seen.add(e);
     e.but = [x, y, z, rot];
     if (k === 7) e.corps.enVol = y > walk(x, z) + 0.25;
-    if (life < e.hp) e.corps.toucher(e.hp - life);
+    sentir(e, odeur === 2 ? "munster" : odeur === 1 ? "lard" : undefined);
+    if (life < e.hp) {
+      e.corps.toucher(e.hp - life);
+      if (!e.odeur && Math.random() < 0.6) crier(voixDe(e), "mal", e.root.position, 1, grave(e));
+    }
     e.hp = life;
     if (coups !== e.coups) frapper(e, geste);
     e.coups = coups;
@@ -3538,11 +3559,6 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
   const degats = (n: number) =>
     Math.max(1, Math.round((n * (e.boss?.degats ?? 1) + wave - 1) * niveau.degats));
   e.slow = Math.max(0, e.slow - dt);
-  e.cri -= dt;
-  if (e.cri < 0) {
-    e.cri = rng(6, 16);
-    crier(voixDe(e), "repos", p, e.boss ? 1.4 : 1, grave(e));
-  }
   if (e.kind === 6) son("vtt_roue", { p, volume: 0.5, repos: 1.5, portee: 26 });
   const avancer = (mx: number, mz: number) => {
     // Whoever has been pushed into an obstacle may always walk out of it.
@@ -3887,7 +3903,9 @@ function update(dt: number, realDt = dt) {
     arriver(dt);
     for (const e of [...enemies]) {
       if (!active) return;
-      if (conduire(e, dt, baits)) lured++;
+      const attire = conduire(e, dt, baits);
+      if (attire) lured++;
+      sentir(e, e.exposure > 0 ? "munster" : attire ? "lard" : undefined);
     }
     $("bait").textContent = baits.length
       ? "🥓 " +
@@ -4089,6 +4107,7 @@ function start() {
   else begin();
 }
 function begin() {
+  couperVoix();
   $("modes").hidden = $("plusieurs").hidden = true;
   if (online && !mobile && !navigator.userActivation.isActive)
     notify("Clique dans le jeu pour activer la souris");
@@ -4570,6 +4589,7 @@ for (const n of niveaux) {
 }
 choisirNiveau(niveau);
 afficherRecords();
+reglerVoix();
 init().catch((e) => {
   console.error(e);
   $("loadstatus").textContent =

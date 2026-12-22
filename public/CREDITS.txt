@@ -1,4 +1,4 @@
-Tofaille Warfare 0.13
+Tofaille Warfare 0.14
 Characters, animals, first-person arm and motion capture: adapted from the Microsoft Rocketbox
 Avatar Library, Copyright (c) 2020 Microsoft, MIT License (full text at the end of this file).
 https://github.com/microsoft/Microsoft-Rocketbox
@@ -17,12 +17,17 @@ felix.blume, TheAcidRomance, JarredGibb, zwier, lolamadeus, Oneirophile, aminut,
 RutgerMuller, Ryding, dwareing, urupin and toiletrolltube, picked from the ESC-50 collection
 (https://github.com/karolpiczak/ESC-50), then trimmed, filtered and pitch-shifted.
 Shots, explosions and impacts are synthesised for this game.
-Spoken lines are synthetic voices made with Piper, then pitched, compressed and filtered:
-- female lines (vtt_dit, vtt_mal, vtt_fin): voice "siwis", trained on the SIWIS French Speech Synthesis Database,
-  University of Edinburgh, CC BY 4.0, https://datashare.is.ed.ac.uk/handle/10283/2353
-- all other lines (*_dit, *_mal, *_fin): voice "upmc" (speaker pierre), trained on upmc-pierre-data, MaryTTS / UPMC, CC BY-SA 4.0,
-  https://github.com/marytts/upmc-pierre-data. These audio files are shared under the same licence,
-  https://creativecommons.org/licenses/by-sa/4.0/
+Logo illustration generated for Tofaille Warfare with OpenAI and converted to WebP.
+French dialogue (scripts/vivants/voix.py) written for the game, generated offline
+with Kyutai Pocket TTS 4.0.1, French model, then edited for intonation, timing
+and levels with Praat, SciPy and FFmpeg. Built-in voices by role:
+marcaire / charles, lanceur / george, bucheron / peter_yearsley,
+traileur / stuart_bell, vtt / estelle, patron / javert.
+Kyutai, https://huggingface.co/kyutai/pocket-tts-without-voice-cloning
+https://huggingface.co/kyutai/tts-voices
+Model and voice bank MP3s (voix14_*) under CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
 Environment and food scans, CC0, https://polyhaven.com/license
 kloofendal_48d_partly_cloudy_puresky, fern_02, fir_tree_01 (twigs and bark), rock_moss_set_01,
 sweet_potato, grass_medium_01, grass_path_2, rocky_trail, brown_mud_rocks_01, grass_ground,
