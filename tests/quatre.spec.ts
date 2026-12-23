@@ -6,7 +6,7 @@ async function salon(browser: any, mode: string, nombre: number, errors: string[
   for (let i = 0; i < nombre; i++) {
     const p: Page = await browser.newPage({ viewport: { width: 640, height: 400 } });
     p.on("pageerror", (e) => errors.push(e.message));
-    await p.goto("/?local=1&carte=ferme");
+    await p.goto("/?local=1&libre&carte=ferme");
     await p.locator("#quality").selectOption("low", { force: true });
     await expect(p.locator("#plusieurs")).toBeVisible({ timeout: 90000 });
     await p.locator("#plusieurs").click();

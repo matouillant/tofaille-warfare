@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 test("Zones d’impact, points, difficulté, record et boss", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/?carte=ferme");
+  await page.goto("/?libre&carte=ferme");
   await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
   await expect(page.locator("#niveaux button")).toHaveCount(3);
   await page.locator("#niveaux button", { hasText: "Difficile" }).click();
@@ -77,7 +77,7 @@ test("Zones d’impact, points, difficulté, record et boss", async ({ page }) =
 
 for (const id of ["ferme", "scierie", "cretes"])
   test("Vagues variées et arrivées lointaines : " + id, async ({ page }) => {
-    await page.goto("/?carte=" + id);
+    await page.goto("/?libre&carte=" + id);
     await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
     const r = await page.evaluate(() => {
       const g = (window as any).__game;
@@ -125,7 +125,7 @@ test("Boutons tactiles : aucun texte sélectionnable, pas de menu", async ({ bro
     isMobile: true,
     hasTouch: true,
   });
-  await page.goto("http://127.0.0.1:4173/?carte=ferme");
+  await page.goto("http://127.0.0.1:4173/?libre&carte=ferme");
   await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
   await page.locator("#start").tap();
   const r = await page.evaluate(() => {

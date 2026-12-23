@@ -4,7 +4,7 @@ test("Nouveaux départs, végétation et lard jeté à l’opposé du joueur", a
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/?carte=ferme");
+  await page.goto("/?libre&carte=ferme");
   await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
   await page.locator("#start").click();
   const diff = await page.evaluate(() => {

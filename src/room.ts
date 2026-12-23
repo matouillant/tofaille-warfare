@@ -1,6 +1,6 @@
 import { allerA } from "./ecran";
 import type { DataConnection, Peer } from "peerjs";
-import { maps, level } from "./maps";
+import { grande, level, libre, maps } from "./maps";
 
 /** Two to four players. The host is the hub: everyone talks to it alone. */
 export type Format = {
@@ -451,11 +451,26 @@ export function salonPret() {
   impatient = false;
   localReady();
 }
+let volet = (_plusieurs: boolean) => {};
+/** Called when the menu goes from one player to several, and back. */
+export function surVolet(f: typeof volet) {
+  volet = f;
+}
 export function initRoom() {
   try {
     pseudo.value = net(localStorage.getItem("tofaille.pseudo"));
   } catch {}
   const create = (mode: string) => {
+    if (!grande) {
+      // The maps for one are too small: the room opens by itself on the large one.
+      const u = new URL(location.href);
+      u.hash = "";
+      u.searchParams.set("carte", level.soeur);
+      u.searchParams.set("creer", mode);
+      memoriser();
+      allerA(u.href);
+      return;
+    }
     const code = Array.from(
       crypto.getRandomValues(new Uint8Array(8)),
       (v) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[v % 32],
@@ -475,6 +490,11 @@ export function initRoom() {
         ui(b).setAttribute("aria-expanded", String(!ui(v).hidden));
       }
     };
+  const memoriser = () => {
+    try {
+      localStorage.setItem("tofaille.pseudo", net(pseudo.value));
+    } catch {}
+  };
   for (const b of ui("modes").querySelectorAll<HTMLButtonElement>("[data-mode]"))
     b.onclick = () => create(b.dataset.mode!);
   ui("join").onclick = () => {
@@ -488,6 +508,7 @@ export function initRoom() {
       const u = new URL(location.href);
       u.searchParams.set("carte", maps[Number(code[1])].id);
       u.hash = code;
+      memoriser();
       allerA(u.href);
       return;
     }
@@ -536,10 +557,30 @@ export function initRoom() {
   const plusieurs = (ouvrir: boolean) => {
     ui("modes").hidden = !ouvrir;
     ui("start").hidden = ui("plusieurs").hidden = ouvrir;
+    volet(ouvrir);
   };
   ui("plusieurs").onclick = () => plusieurs(true);
-  ui("retour").onclick = () => plusieurs(false);
+  ui("retour").onclick = () => {
+    if (!grande || libre) {
+      plusieurs(false);
+      return;
+    }
+    // Back to the maps for one.
+    const u = new URL(location.href);
+    u.hash = "";
+    u.searchParams.set("carte", level.soeur);
+    allerA(u.href);
+  };
   ui("plusieurs").hidden = false;
+  if (grande && !libre) plusieurs(true);
+  const demande = new URLSearchParams(location.search).get("creer");
+  if (demande) {
+    // Once only: neither the invitation nor a reload may open another room.
+    const u = new URL(location.href);
+    u.searchParams.delete("creer");
+    history.replaceState(null, "", u.href);
+    if (formats[demande] && location.hash.length < 2) create(demande);
+  }
   if (location.hash.length > 1) {
     field.value = location.hash.slice(1);
     ui("join").click();

@@ -15,7 +15,7 @@ for (const mode of ["duel", "chrono", "coop"])
         p.on("console", (m) => {
           if (m.type() === "error") console.log(m.text().slice(0, 200));
         });
-        await p.goto("/?local=1&carte=ferme");
+        await p.goto("/?local=1&libre&carte=ferme");
         await p.locator("#quality").selectOption("low", { force: true });
         await expect(p.locator("#plusieurs")).toBeVisible({ timeout: 60000 });
         await p.locator("#plusieurs").click();

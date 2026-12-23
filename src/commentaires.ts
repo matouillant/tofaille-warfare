@@ -71,6 +71,20 @@ export const repliques = {
   serie10: ["Intouchable. Même la pluie t'évite.", "Dix ! On te réserve un coin dans la vitrine de la mairie."],
   serie15: ["T'es plus un joueur, t'es une météo.", "Les rivaux ont créé un groupe de parole."],
   serie20: ["Légende locale. La fanfare est en route.", "On va donner ton nom à un sentier.", "Le ballon d'Alsace demande un autographe."],
+  percute: [
+    "Le vélo a la priorité. C'est lui qui le dit.",
+    "Livré en main propre, avec le guidon.",
+    "Il n'avait pas de freins. Toi non plus.",
+    "Le casque était pour lui, pas pour toi.",
+    "Sentier partagé, douleur partagée.",
+  ],
+  esquive: [
+    "Olé !",
+    "Lui, il va descendre à l'hôpital par la piste noire.",
+    "Encore un qui a confondu frein et sonnette.",
+    "Le sapin te remercie, il s'ennuyait.",
+    "Belle trajectoire. Mauvaise destination.",
+  ],
   defaite: [
     "La tofaille a gagné. Comme d'habitude.",
     "Tu seras servi avec une salade verte.",

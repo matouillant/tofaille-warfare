@@ -3,10 +3,10 @@
  * fetched behind it. Nothing here may import Babylon.
  */
 import "./style.css";
-import { level, maps } from "./maps";
+import { grande, level, libre, maps, solos } from "./maps";
 import { niveaux, type Niveau } from "./bestiaire";
 import { niveauChoisi, nombre, record, retenir } from "./records";
-import { initRoom, localReady, online, salonPret } from "./room";
+import { initRoom, localReady, online, salonPret, surVolet } from "./room";
 import { reglerVoix, reveiller } from "./sons";
 import { allerA, initEcran, pleinEcranVoulu, reglerVisee, surDepart } from "./ecran";
 import { ouvrirCave, remplirCave } from "./cave";
@@ -104,7 +104,7 @@ function echec(e: unknown) {
 // ---- Choices -------------------------------------------------------------------
 document.querySelector(".brand small")!.textContent = level.name;
 document.querySelector("#objective b")!.textContent = level.goal;
-for (const map of maps) {
+for (const map of [...solos, ...maps]) {
   const a = document.createElement("a");
   const url = new URL(location.href);
   url.hash = "";
@@ -112,10 +112,9 @@ for (const map of maps) {
   a.href = url.href;
   a.append(map.short, document.createElement("small"));
   a.dataset.id = map.id;
-  if (map === level) {
-    a.setAttribute("aria-current", "page");
-    a.onclick = (e) => e.preventDefault();
-  } else
+  a.title = map.name + " · " + map.detail;
+  if (map === level) a.onclick = (e) => e.preventDefault();
+  else
     a.onclick = (e) => {
       if (e.ctrlKey || e.metaKey || e.shiftKey) return; // another tab, as usual
       e.preventDefault();
@@ -123,6 +122,19 @@ for (const map of maps) {
     };
   $("maps").append(a);
 }
+/** Alone or with others: each has its own maps. */
+function montrerCartes(plusieurs: boolean) {
+  const liste = plusieurs || (grande && libre) ? maps : solos;
+  // The same landscape stands for the map that is loaded.
+  const ici = liste.includes(level) ? level.id : level.soeur;
+  for (const a of $("maps").querySelectorAll("a")) {
+    a.hidden = !liste.some((m) => m.id === a.dataset.id);
+    if (a.dataset.id === ici) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+}
+surVolet(montrerCartes);
+montrerCartes(grande);
 for (const n of niveaux) {
   const b = document.createElement("button");
   b.type = "button";

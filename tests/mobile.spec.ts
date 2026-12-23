@@ -8,7 +8,7 @@ test("Mobile : plein écran, manche sous le pouce, course et visée en tirant", 
   });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/?carte=ferme");
+  await page.goto("/?libre&carte=ferme");
   await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
   await expect(page.locator("#ecran")).toBeVisible();
   // The tap that starts the game also hides the browser.
@@ -108,7 +108,7 @@ test("Mobile : le plein écran survit à tous les choix du menu", async ({ brows
         : vrai(q);
   });
   const plein = () => page.evaluate(() => !!document.fullscreenElement);
-  await page.goto("/?carte=ferme");
+  await page.goto("/?libre&carte=ferme");
   await page.locator("#ecran").tap();
   await expect.poll(plein).toBe(true);
   await page.locator('[data-id="difficile"]').tap();

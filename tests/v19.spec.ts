@@ -63,7 +63,7 @@ test("Mobile : tir automatique, arme gardée en main, danger signalé, demi-tour
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem("tofaille.pleinEcran", "false"));
-  await page.goto("/?carte=ferme");
+  await page.goto("/?libre&carte=ferme");
   await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
   await page.locator("#start").tap();
   const r = await page.evaluate(() => {
@@ -132,7 +132,10 @@ test("Mobile : tir automatique, arme gardée en main, danger signalé, demi-tour
   expect(pris).toBeGreaterThan(0);
   await expect(page.locator("#weaponName")).toHaveText(avant!);
   await expect(page.locator(".slot.nouvelle")).toHaveAttribute("aria-label", /aucisson/);
-  await page.locator(".slot.nouvelle").tap();
+  // Offered next to the thumb, rather than in the bar only.
+  await expect(page.locator("#equiper")).toContainText("Saucisson");
+  await page.locator("#equiper").tap();
+  await expect(page.locator("#equiper")).toBeHidden();
   await expect(page.locator("#weaponName")).toContainText("aucisson");
   await expect(page.locator(".slot.nouvelle")).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -145,7 +148,7 @@ test("Mobile : la disposition « claw » ajoute un bouton de tir à gauche", asy
     localStorage.setItem("tofaille.pleinEcran", "false");
     localStorage.setItem("tofaille.tirAuto", "false");
   });
-  await page.goto("/?carte=ferme");
+  await page.goto("/?libre&carte=ferme");
   await page.locator("#aide > summary").tap();
   await page.locator("#disposition").selectOption("claw");
   await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });

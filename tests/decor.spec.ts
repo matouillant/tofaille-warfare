@@ -3,6 +3,9 @@ const lieux: Record<string, string[]> = {
   ferme: ["ferme · tuiles", "ferme · enseigne", "ferme · vitre", "remise · bardage"],
   scierie: ["scierie · planches", "roue · poutre", "pont · planches", "Torrent", "pile1 · ecorce"],
   cretes: ["balise · peint_rouge", "panneau · panneau", "croix · poutre", "cairn1 · roche", "remise · bardage"],
+  cour: ["ferme · tuiles", "Barrière", "pile1 · ecorce", "remise · bardage"],
+  bief: ["scierie · planches", "Barrière", "pont · planches", "Torrent"],
+  col: ["croix · poutre", "rocher1 · roche", "remise · bardage"],
 };
 for (const [id, attendus] of Object.entries(lieux))
   test("Décors en place : " + id, async ({ page }) => {
@@ -12,7 +15,7 @@ for (const [id, attendus] of Object.entries(lieux))
     page.on("response", (r) => {
       if (r.status() >= 400 && /assets|meshopt/.test(r.url())) manquants.push(r.url());
     });
-    await page.goto("/?carte=" + id);
+    await page.goto("/?libre&carte=" + id);
     await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
     const r = await page.evaluate((noms) => {
       const g = (window as any).__game,

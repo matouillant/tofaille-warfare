@@ -4,7 +4,7 @@ test("Munster cumulatif, soin, sanglier, noyau et pastille à retardement", asyn
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/?carte=ferme");
+  await page.goto("/?libre&carte=ferme");
   await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
   await page.locator("#start").click();
   const stats = await page.evaluate(() => {
@@ -50,7 +50,7 @@ test("Munster cumulatif, soin, sanglier, noyau et pastille à retardement", asyn
     goat.charge = 8;
     return life;
   });
-  expect(stats).toEqual([100, 43, 95, 38, 87, 30, 82, 92, 6, 7]);
+  expect(stats).toEqual([100, 46, 95, 41, 87, 33, 82, 92, 6, 7]);
   await page.screenshot({ path: "/tmp/v6.jpg" });
   await page.keyboard.press("v");
   await expect(page.locator("#scope")).toBeVisible();

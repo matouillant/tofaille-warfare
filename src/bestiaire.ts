@@ -15,7 +15,8 @@ export type Fiche = {
   nom: string;
   pv: number;
   gain: number; // extra life per wave
-  vitesse: number;
+  vitesse: number; // in the fight
+  course: number; // flat out, to get there
   degats: number;
   points: number;
   elan: number; // seconds between the wind-up and the blow
@@ -35,12 +36,15 @@ const homme: Boite[] = [
 const humain = { ombre: [0.95, 0.85] as [number, number], boites: homme };
 /** Indexed by kind. Kind 4 is the other player. */
 export const fiches: Fiche[] = [
+  // Health follows build: grouse < chamois < trail runner < rider < lynx < farmhand
+  // < thrower < logger < boar < stag. So does pace, the other way round for men.
   {
     espece: "marcaire",
     nom: "Marcaire",
-    pv: 62,
-    gain: 5,
+    pv: 64,
+    gain: 6,
     vitesse: 2.55,
+    course: 5.6,
     degats: 8,
     points: 100,
     elan: 0.52,
@@ -53,9 +57,10 @@ export const fiches: Fiche[] = [
   {
     espece: "lanceur",
     nom: "Lanceur",
-    pv: 78,
+    pv: 76,
     gain: 7,
     vitesse: 1.95,
+    course: 5.2,
     degats: 10,
     points: 140,
     elan: 0.52,
@@ -68,9 +73,10 @@ export const fiches: Fiche[] = [
   {
     espece: "bucheron",
     nom: "Bûcheron",
-    pv: 128,
-    gain: 12,
-    vitesse: 2.1,
+    pv: 120,
+    gain: 11,
+    vitesse: 2.0,
+    course: 4.7,
     degats: 19,
     points: 200,
     elan: 0.71,
@@ -83,9 +89,10 @@ export const fiches: Fiche[] = [
   {
     espece: "chamois",
     nom: "Chamois",
-    pv: 44,
-    gain: 6,
-    vitesse: 3.26,
+    pv: 42,
+    gain: 4,
+    vitesse: 3.4,
+    course: 8.2,
     degats: 9,
     points: 150,
     elan: 0.5,
@@ -108,6 +115,7 @@ export const fiches: Fiche[] = [
     pv: 100,
     gain: 0,
     vitesse: 0,
+    course: 0,
     degats: 0,
     points: 0,
     elan: 0,
@@ -120,9 +128,10 @@ export const fiches: Fiche[] = [
   {
     espece: "traileur",
     nom: "Traileur",
-    pv: 55,
+    pv: 50,
     gain: 5,
-    vitesse: 4.1,
+    vitesse: 4.8,
+    course: 8,
     degats: 11,
     points: 150,
     elan: 0.5,
@@ -135,10 +144,11 @@ export const fiches: Fiche[] = [
   {
     espece: "vtt",
     nom: "Vététiste",
-    pv: 70,
-    gain: 6,
-    vitesse: 6.2,
-    degats: 15,
+    pv: 58,
+    gain: 5,
+    vitesse: 6.6,
+    course: 8.6,
+    degats: 24,
     points: 180,
     elan: 0.36,
     recharge: 1.9,
@@ -155,9 +165,10 @@ export const fiches: Fiche[] = [
   {
     espece: "tetras",
     nom: "Grand tétras",
-    pv: 26,
-    gain: 3,
+    pv: 24,
+    gain: 2,
     vitesse: 2.5,
+    course: 5.4,
     degats: 6,
     points: 90,
     elan: 0.4,
@@ -175,9 +186,10 @@ export const fiches: Fiche[] = [
   {
     espece: "cerf",
     nom: "Cerf",
-    pv: 150,
-    gain: 13,
+    pv: 200,
+    gain: 17,
     vitesse: 3.3,
+    course: 7.4,
     degats: 21,
     points: 260,
     elan: 0.53,
@@ -199,7 +211,8 @@ export const fiches: Fiche[] = [
     nom: "Lynx",
     pv: 60,
     gain: 6,
-    vitesse: 4.2,
+    vitesse: 4.4,
+    course: 8.2,
     degats: 14,
     points: 200,
     elan: 0.42,
@@ -217,9 +230,10 @@ export const fiches: Fiche[] = [
   {
     espece: "sanglier",
     nom: "Sanglier",
-    pv: 120,
-    gain: 11,
+    pv: 155,
+    gain: 14,
     vitesse: 3.1,
+    course: 6.4,
     degats: 18,
     points: 230,
     elan: 0.43,
@@ -313,7 +327,7 @@ const milieux: Record<string, [kind: number, vague: number][]> = {
     [9, 5],
   ],
 };
-export const population = milieux[level.id];
+export const population = milieux[level.base];
 let precedente = "";
 export function oublier() {
   precedente = "";
@@ -389,19 +403,19 @@ export const patrons: Patron[] = [
   ...(
     {
       ferme: [
-        { kind: 10, nom: "LE SOLITAIRE", echelle: 1.6, pv: 8, degats: 1.4, vitesse: 1, mignons: "MARCASSINS" },
+        { kind: 10, nom: "LE SOLITAIRE", echelle: 1.6, pv: 6, degats: 1.4, vitesse: 1, mignons: "MARCASSINS" },
         { kind: 0, nom: "LE PÈRE MARCAIRE", echelle: 1.35, pv: 13, degats: 2, vitesse: 1.1, mignons: "MINI-MARCAIRES" },
       ],
       scierie: [
         { kind: 2, nom: "LE PATRON", echelle: 1.38, pv: 8, degats: 1.4, vitesse: 1.15, mignons: "MINI-BÛCHERONS" },
-        { kind: 8, nom: "LE DIX-CORS", echelle: 1.3, pv: 8, degats: 1.4, vitesse: 1, mignons: "MINI-CERFS" },
+        { kind: 8, nom: "LE DIX-CORS", echelle: 1.3, pv: 6, degats: 1.4, vitesse: 1, mignons: "MINI-CERFS" },
       ],
       cretes: [
-        { kind: 3, nom: "LE ROI DES CRÊTES", echelle: 1.75, pv: 20, degats: 2.2, vitesse: 1, mignons: "CABRIS" },
+        { kind: 3, nom: "LE ROI DES CRÊTES", echelle: 1.75, pv: 21, degats: 2.2, vitesse: 1, mignons: "CABRIS" },
         { kind: 9, nom: "LE GRIPPEMINAUD", echelle: 1.8, pv: 17, degats: 1.6, vitesse: 0.95, mignons: "MINI-LYNX" },
       ],
     } as Record<string, Patron[]>
-  )[level.id],
+  )[level.base],
 ];
 export function patron(vague: number, niveau: Niveau): Patron | undefined {
   if (vague % niveau.boss) return;

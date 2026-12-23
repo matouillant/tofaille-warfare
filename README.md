@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.19.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.20.
 
 ## Jouer
 
@@ -9,7 +9,7 @@ FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-aube
 - PC : ZQSD / WASD ou flèches, souris pour viser, clic gauche pour lancer. Molette ou 1–8 pour changer d’objet. Maj : sprint ; espace : saut ; Ctrl : accroupissement ; Échap : pause.
 - Mobile : le manche vient sous le pouce gauche ; poussé à fond vers l’avant, il fait courir. Le pouce droit vise, y compris sans lâcher le bouton de tir. Lancer la partie passe en plein écran, à l’horizontale si le téléphone le permet (iPhone : Partager, puis « Sur l’écran d’accueil »).
 - Changer de carte ou quitter un salon garde le plein écran.
-- Tir automatique au doigt, activé par défaut : l’arme part toute seule quand un adversaire est dans le viseur, sauf les armes en cloche. L’arme en main ne change alors plus au ramassage : la nouvelle clignote dans la barre.
+- Tir automatique au doigt, activé par défaut : l’arme part toute seule quand un adversaire est dans le viseur, sauf les armes en cloche. Au doigt, l’arme en main ne change plus au ramassage : un bouton « Équiper » apparaît à droite pendant douze secondes.
 - Aide à la visée au doigt, forte par défaut : le regard ralentit sur un adversaire, glisse vers lui, et un tir droit qui passe à côté est corrigé de 4,5° au plus (2,5° en légère). Jamais à la souris, ni contre d’autres joueurs.
 - Danger : un arc rouge montre d’où vient le coup, une flèche signale les adversaires proches et hors de vue, la touche X ou le bouton demi-tour fait face au plus pressant.
 - Mini-carte orientée dans le sens du regard : adversaires en rouge, armes en jaune, tartes en rose, équipiers à leur couleur. En compétition, un adversaire n’y apparaît que juste après avoir tiré.
@@ -53,10 +53,12 @@ Les vagues comptent 7, 9, 11 adversaires et ainsi de suite en Moyen. Chaque cart
 | Marcaire, lanceur de patates | Au contact, ou à distance |
 | Bûcheron casqué | Lent, frappe fort à la hache |
 | Traileur | Rapide, pique avec ses bâtons. Le dossard 24, barbu à casquette, court une fois par vague |
-| Vététiste | Fonce, passe et revient |
+| Vététiste | Kamikaze : lâche les freins à 17 m, fonce sur le joueur et finit par terre, qu’il touche ou non. Un pas de côté au dernier moment l’évite et rapporte des points |
 | Chamois, cerf, sanglier | Chargent tête baissée |
 | Lynx | S’approche ramassé, puis bondit |
 | Grand tétras | Arrive en vol et pique |
+
+Chacun a sa résistance et sa vitesse. Du plus fragile au plus solide : tétras, chamois, traileur, vététiste, lynx, marcaire, lanceur, bûcheron, sanglier, cerf. Le traileur court près de deux fois plus vite que le bûcheron, de loin comme au contact.
 
 Personne n’apparaît sous tes yeux. Les adversaires sortent de la forêt, remontent le sentier, poussent la porte d’un bâtiment ou descendent des arbres, par un ou deux, chaque groupe de son côté. Inutile de les chercher : ils partent à une trentaine de mètres, courent jusqu’à toi, et celui qui n’avance plus ressort de la forêt plus près. Quand il n’y a presque personne au contact, les suivants se pressent ; quand tu es encerclé, ils ralentissent. Un boss arrive toutes les 5, 4 ou 3 vagues selon la difficulté, avec sa barre de vie et sa garde de mignons : le même adversaire en miniature, plus rapide mais fragile. Il rappelle ses mignons aux deux tiers puis au tiers de sa vie ; le battre empêche les derniers d’entrer.
 
@@ -82,9 +84,19 @@ La ferme, la scierie et les crêtes ont chacune un sol distinct. La végétation
 
 Choisis une carte depuis le menu ou la pause. Changer de carte commence une nouvelle partie. Les lieux et altitudes sont fictifs.
 
+En solo, trois cartes ramassées d’une soixantaine de mètres, fermées par une clôture ou un murger. Les adversaires entrent par les brèches :
+
+- [La cour](https://matouillant.github.io/tofaille-warfare/?carte=cour) · ferme-auberge, pré clos, piles de bois
+- [Le bief](https://matouillant.github.io/tofaille-warfare/?carte=bief) · scierie, torrent et trois ponts
+- [Le col](https://matouillant.github.io/tofaille-warfare/?carte=col) · croix du col, refuge et rochers
+
+En multijoueur, les trois grandes cartes ouvertes :
+
 - [La ferme-auberge](https://matouillant.github.io/tofaille-warfare/?carte=ferme) · prairie et salle de ferme
-- [La scierie](https://matouillant.github.io/tofaille-warfare/?carte=scierie) · deux ponts, passage à gué et hangar
+- [La scierie](https://matouillant.github.io/tofaille-warfare/?carte=scierie) · trois ponts, passage à gué et hangar
 - [Les crêtes](https://matouillant.github.io/tofaille-warfare/?carte=cretes) · sentier balisé, vallon et col
+
+`?libre&carte=ferme` permet de jouer seul sur une grande carte, pour les essais.
 
 Les emplacements ci-dessous concernent la ferme. Les indications du guide en jeu suivent la carte.
 

@@ -8,7 +8,7 @@ test("Cache : rien n’est retéléchargé, une version périmée est remplacée
   });
   const pret = async () => {
     const page = await ctx.newPage();
-    await page.goto("/?carte=ferme");
+    await page.goto("/?libre&carte=ferme");
     await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
     return page;
   };

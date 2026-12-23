@@ -100,7 +100,7 @@ test("Détail automatique : ce qui recompile attend une accalmie", () => {
 test("Végétation amincie dans le jeu : le reste demeure, les arbres proches aussi", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/?carte=ferme");
+  await page.goto("/?libre&carte=ferme");
   await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
   await expect(page.locator("#quality")).toHaveValue("auto");
   await expect(page.locator("#renderer")).toContainText("végétation");

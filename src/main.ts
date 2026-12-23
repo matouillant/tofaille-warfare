@@ -47,15 +47,15 @@ import {
 } from "./accueil";
 import { actif } from "./cave";
 import { Regulateur, SOMMET, cranDe, images, verts, type Detail, type Vert } from "./detail";
-import { aideVisee, resterAllume, sensibilite, surDepart, tirAuto, vibrer } from "./ecran";
+import { aideVisee, resterAllume, sensibilite, surDepart, tactile, tirAuto, vibrer } from "./ecran";
 import { Alertes, type Menace } from "./alertes";
-import { Commentateur, PALIER, type Fait } from "./commentaires";
+import { Commentateur, PALIER, type Annonce, type Fait } from "./commentaires";
 import { dessiner, peindre, type Point } from "./minicarte";
 import { choisir, derive, forte, frein, legere, plier, type Cible, type Ecart } from "./visee";
 import { compter, essouffle, souffler, suivreProgression, abandonne, toutArreter } from "./souffle";
 import { GroundCover, meadowGrass, contact } from "./biome";
 import { planter } from "./foret";
-import { batir, semer } from "./batiments";
+import { matiere, batir, semer } from "./batiments";
 import { torrent, type Remous } from "./eau";
 import { Ombres } from "./ombres";
 import {
@@ -86,10 +86,16 @@ import {
   bouts,
   bridge,
   batie,
+  grande,
+  dedans,
+  ramener,
+  lisiere,
+  cloture,
 } from "./maps";
 import { entry, body, floorHit, type Bounds as Volume } from "./contacts";
 import {
   HDRCubeTexture,
+  Vector4,
   PhotoDome,
   DynamicTexture,
   ImageProcessingConfiguration,
@@ -298,7 +304,7 @@ const data = [
 let ammo = data.map((_, i) => (i ? 0 : Infinity));
 let held: TransformNode,
   potatoSource: AbstractMesh[] = [];
-type Obstacle = { x: number; z: number; rx: number; rz: number };
+type Obstacle = { x: number; z: number; rx: number; rz: number; /** part of the fence */ bord?: boolean };
 const obstacles: Obstacle[] = [];
 type Enemy = {
   net?: number;
@@ -313,6 +319,7 @@ type Enemy = {
   pvMax: number;
   cap: number; // heading of a rush or of the bike
   passe: number; // seconds left before turning back
+  elance: number; // rider: seconds since he let go of the brakes, 0 before that
   cri: number;
   odeur?: "lard" | "munster";
   pousse: Vector3;
@@ -465,16 +472,9 @@ function cyl(
   return q;
 }
 /** Collisions of the sawmill and of the ridge; their models come later, see decor(). */
-const rondins: [number, number][] = [
-  [-8, -4],
-  [13, -4],
-  [-6, 13],
-  [19, 12],
-  [-22, -5],
-  [31, 13],
-  [16, 24],
-  [-24, 27],
-];
+const rondins = level.piles ?? [],
+  planchiers = level.planches ?? [],
+  rocs = level.rocs ?? [];
 const cairns: [number, number][] = [
   [14, 12],
   [-18, -14],
@@ -483,10 +483,88 @@ const cairns: [number, number][] = [
   [9, -1],
   [-5, -21],
 ];
-const planchiers: [number, number, number][] = [
-  [16.2, 18.6, 1.57],
-  [-13.5, 22, 0.25],
-];
+/** Wood stacks and boulders to take cover behind. */
+function abris() {
+  for (const [x, z] of rondins) {
+    const h = terrain(x, z);
+    plein(x - 2.24, h, z - 1.02, x + 2.24, h + 0.75, z + 1.02);
+    plein(x - 2.24, h + 0.75, z - 0.65, x + 2.24, h + 1.5, z + 0.65, "bois", false);
+  }
+  for (const [x, z, a] of planchiers) {
+    const [u, v] = a > 1 ? [0.7, 2] : [2.05, 1.05],
+      h = terrain(x, z);
+    plein(x - u, h, z - v, x + u, h + 0.75, z + v);
+  }
+  for (const [x, z, k] of rocs) {
+    const h = terrain(x, z);
+    plein(x - k * 0.72, h - 0.5, z - k * 0.72, x + k * 0.72, h + k * 0.62, z + k * 0.72, "pierre");
+  }
+}
+/** Boulders on the ridge, a rail fence elsewhere: the edge of a map for one. */
+const murger = mountain
+  ? cloture.flatMap(([ax, az, bx, bz], i) =>
+      [0.25, 0.75].map((u, j): [number, number, number, number] => {
+        const n = i * 2 + j;
+        return [ax + (bx - ax) * u, az + (bz - az) * u, 0.62 + 0.3 * Math.abs(Math.sin(n * 2.3)), n * 1.7];
+      }),
+    )
+  : [];
+function clore() {
+  for (const [x, z, k] of murger) {
+    const h = terrain(x, z);
+    solids.push({ min: V(x - k * 0.7, h - 0.5, z - k * 0.7), max: V(x + k * 0.7, h + k * 0.5, z + k * 0.7), m: "pierre" });
+  }
+  for (const [ax, az, bx, bz] of cloture)
+    for (let u = 0; u <= 1; u += 0.2)
+      obstacles.push({ x: ax + (bx - ax) * u, z: az + (bz - az) * u, rx: 0.24, rz: 0.24, bord: true });
+}
+/** Posts and two rails, all in one mesh. */
+function barriere(leger: boolean) {
+  const pieces: Mesh[] = [];
+  const poutre = (l: number, h: number, e: number, x: number, y: number, z: number, cap: number, pente: number) => {
+    // Texture laid at the scale of the wood, whatever the length of the piece.
+    const m = MeshBuilder.CreateBox(
+      "Barrière",
+      { width: l, height: h, depth: e, faceUV: Array.from({ length: 6 }, () => new Vector4(0, 0, Math.max(l, h) / 2.4, 0.16)) },
+      scene,
+    );
+    m.rotation.set(0, cap, pente);
+    m.position.set(x, y, z);
+    pieces.push(m);
+  };
+  const vus = new Set<string>();
+  cloture.forEach(([ax, az, bx, bz], i) => {
+    for (const [x, z] of [
+      [ax, az],
+      [bx, bz],
+    ]) {
+      const cle = x.toFixed(2) + z.toFixed(2);
+      if (vus.has(cle)) continue;
+      vus.add(cle);
+      poutre(0.15, 1.6, 0.15, x, terrain(x, z) + 0.44, z, i * 1.3, 0.05 * Math.sin(i * 2.1));
+    }
+    const ya = terrain(ax, az),
+      yb = terrain(bx, bz),
+      l = Math.hypot(bx - ax, bz - az);
+    for (const h of [0.48, 0.98])
+      poutre(
+        Math.hypot(l, yb - ya) + 0.3, 0.13, 0.06,
+        (ax + bx) / 2, (ya + yb) / 2 + h + 0.03 * Math.sin(i * 3.7 + h), (az + bz) / 2,
+        -Math.atan2(bz - az, bx - ax), Math.atan2(yb - ya, l) + 0.012 * Math.sin(i * 5 + h),
+      );
+  });
+  const m = Mesh.MergeMeshes(pieces, true, true);
+  if (!m) return;
+  m.name = "Barrière";
+  m.material = matiere("bois_gris", scene, leger);
+  // The scans of the buildings expect half-scale vertex colours.
+  m.setVerticesData("color", new Float32Array(m.getTotalVertices() * 4).fill(0.5));
+  m.hasVertexAlpha = false;
+  m.receiveShadows = true;
+  m.isPickable = false;
+  m.freezeWorldMatrix();
+  shadow.addShadowCaster(m);
+}
 const balises = Array.from({ length: 22 }, (_, k) => {
   const z = (k - 9) * 6 + 2;
   return [trail(z) + (k % 2 ? 2.45 : -2.45), z] as [number, number];
@@ -532,14 +610,6 @@ function landmarks() {
     const h = 5.98 - Math.abs(i * 0.24) * 0.388;
     solids.push({ min: V(9 + i * 0.24 - 0.12, h - 0.16, 8.15), max: V(9 + i * 0.24 + 0.12, h + 0.1, 18.85), m: "bois" });
   }
-  for (const [x, z] of rondins) {
-    plein(x - 2.24, 0, z - 1.02, x + 2.24, 0.75, z + 1.02);
-    plein(x - 2.24, 0.75, z - 0.65, x + 2.24, 1.5, z + 0.65, "bois", false);
-  }
-  for (const [x, z, a] of planchiers) {
-    const [u, v] = a > 1 ? [0.7, 2] : [2.05, 1.05];
-    plein(x - u, 0, z - v, x + u, 0.75, z + v);
-  }
   obstacle(7, 7.3, 2.13, 0.69);
   solids.push({ min: V(4.98, -0.38, 6.65), max: V(9.02, 3.69, 7.96) });
 }
@@ -562,6 +632,7 @@ function eparpiller() {
       x = trail(z) + (i % 2 ? 1 : -1) * rand(1.89, 17);
       size = rand(0.088, 0.46);
       if (i < 110) {
+        if (!grande) continue;
         x = rand(-69, -33);
         z = rand(8, 78);
         size = rand(2, 8);
@@ -587,9 +658,16 @@ async function decor() {
     k: s,
   });
   const petits = blocs.filter((b) => b[2] < 1.5),
-    grands = blocs.filter((b) => b[2] >= 1.5);
+    grands = blocs.filter((b) => b[2] >= 1.5),
+    pierres = [...petits, ...murger, ...rocs.map(([x, z, k]): [number, number, number, number] => [x, z, k, x * 2])];
   for (let i = 0; i < 3; i++)
-    lots.push(semer(scene, "rocher" + (i + 1), petits.filter((_, j) => j % 3 === i).map(pose), leger));
+    lots.push(semer(scene, "rocher" + (i + 1), pierres.filter((_, j) => j % 3 === i).map(pose), leger));
+  if (cloture.length && !mountain) barriere(leger);
+  const tas = (n: number) => rondins.filter((_, i) => i % 2 === n).map(([x, z]) => ({ x, y: terrain(x, z), z, ry: n * Math.PI }));
+  if (rondins.length)
+    lots.push(semer(scene, "pile1", tas(0), leger, ombre), semer(scene, "pile2", tas(1), leger, ombre));
+  if (planchiers.length)
+    lots.push(semer(scene, "planchier", planchiers.map(([x, z, ry]) => ({ x, y: terrain(x, z), z, ry })), leger, ombre));
   if (grands.length)
     for (let i = 0; i < 2; i++)
       lots.push(semer(scene, "falaise" + (i + 1), grands.filter((_, j) => j % 2 === i).map(pose), leger));
@@ -637,9 +715,6 @@ async function decor() {
     lots.push(
       batir(scene, "scierie", leger, ombre),
       semer(scene, "pont", ponts.map((x) => ({ x, y: 0, z: 4 })), leger, ombre),
-      semer(scene, "pile1", rondins.filter((_, i) => i % 2 === 0).map(([x, z]) => ({ x, y: terrain(x, z), z })), leger, ombre),
-      semer(scene, "pile2", rondins.filter((_, i) => i % 2).map(([x, z]) => ({ x, y: terrain(x, z), z, ry: Math.PI })), leger, ombre),
-      semer(scene, "planchier", planchiers.map(([x, z, ry]) => ({ x, y: terrain(x, z), z, ry })), leger, ombre),
       batir(scene, "roue", leger, ombre).then(({ racine }) => {
         racine.position.set(7, 1.66, 7.3);
         scene.onBeforeRenderObservable.add(() => {
@@ -1167,15 +1242,26 @@ function updateInventory() {
     : " illimité";
 }
 /**
- * With the automatic fire, a weapon in hand is a weapon that fires: walking over another
- * one must not change it. It waits in the bar, blinking.
+ * On a phone, walking over a weapon must not change the one in hand: it is offered next
+ * to the thumb for a while, and keeps blinking in the bar.
  */
 function equiper(w: number) {
-  if (!tirAuto && !fireHeld && pending < 0) selectWeapon(w);
+  if (!tactile && !fireHeld && pending < 0) selectWeapon(w);
   else {
-    if (tirAuto && w !== weapon) nouvelle = w;
+    if (tactile && w !== weapon) proposer(w);
     updateInventory();
   }
+}
+let offreFin = 0;
+function proposer(w: number) {
+  nouvelle = w;
+  const b = $("equiper");
+  b.hidden = w < 0;
+  if (w < 0) return;
+  offreFin = elapsed + 12;
+  b.querySelector("i")!.style.backgroundImage = "url(" + actif(assets + "vivres/" + w + ".webp") + ")";
+  b.querySelector("span")!.textContent = data[w].short;
+  b.setAttribute("aria-label", "Équiper : " + data[w].name);
 }
 function selectWeapon(i: number) {
   if (pending >= 0) return;
@@ -1185,7 +1271,7 @@ function selectWeapon(i: number) {
   }
   throwing = duration = surCible = 0;
   weapon = i;
-  if (nouvelle === i) nouvelle = -1;
+  if (nouvelle === i) proposer(-1);
   heldObject(weapon);
   scope(false);
   updateInventory();
@@ -1293,6 +1379,7 @@ function acteur(kind: number, root: TransformNode, boss?: Patron, dossard = fals
     arme: false,
     cap: 0,
     passe: 0,
+    elance: 0,
     cri: rng(0.3, 7),
     pousse: V(),
     alt: 0,
@@ -1329,14 +1416,15 @@ function frapper(e: Enemy, geste: number) {
   if (Math.random() < 0.45) crier(voixDe(e), "attaque", p, 1, grave(e));
 }
 // The fallen stay on the ground for a while, then sink out of sight.
-const chutes: { e: Enemy; t: number }[] = [];
+const chutes: { e: Enemy; t: number; v: number }[] = [];
 function abattre(e: Enemy) {
   const p = e.root.position;
   if (e.alt > 0.2 || p.y > walk(p.x, p.z) + 0.2) e.alt = 0.01;
   e.corps.tomber(walk);
   crier(voixDe(e), "fin", p, 1, grave(e));
   son(["corps1", "corps2"], { p, delai: 0.62, volume: 0.8 });
-  chutes.push({ e, t: 6.5 });
+  // A bike does not stop with its rider.
+  chutes.push({ e, t: 6.5, v: e.kind === 6 ? 6.5 : 0 });
   if (chutes.length > (software ? 3 : mobile ? 6 : 14)) enterrer(chutes.shift()!);
 }
 function enterrer({ e }: { e: Enemy }) {
@@ -1369,8 +1457,17 @@ function animerVivants(dt: number) {
     c.t -= dt;
     c.e.corps.animer(dt);
     // What is shot in flight drops to the ground.
-    const q = c.e.root.position,
-      sol = walk(q.x, q.z);
+    const q = c.e.root.position;
+    if (c.v > 0.2) {
+      const x = q.x + Math.sin(c.e.root.rotation.y) * c.v * dt,
+        z = q.z + Math.cos(c.e.root.rotation.y) * c.v * dt;
+      if (blocked(x, z, 0.3)) c.v = 0;
+      else {
+        q.set(x, walk(x, z), z);
+        c.v *= Math.exp(-dt * 3.2);
+      }
+    }
+    const sol = walk(q.x, q.z);
     if (c.t >= 1.2 && q.y > sol) {
       c.e.alt += dt * 9.8;
       q.y = Math.max(sol, q.y - c.e.alt * dt);
@@ -1431,6 +1528,8 @@ function cachette(j: Joueur): [number, number] {
   const essayer = (x: number, z: number, prime: number) => {
     const d = loinDe(x, z);
     if (d < 19 || blocked(x, z, 0.5) || !praticable(x, z)) return;
+    // Alone, they come from the other side of the fence.
+    if (!grande && (dedans(x, z, -1.5) || !dedans(x, z, -18))) return;
     const chemin = champ.distance(x, z);
     if (!Number.isFinite(chemin)) return;
     const cap = Math.atan2(x - but.x, z - but.z);
@@ -1467,6 +1566,10 @@ function cachette(j: Joueur): [number, number] {
     // Beyond the known paths: straight from the side of the clearing.
     const cap = Math.atan2(-but.x, -but.z);
     mieux = [but.x + Math.sin(cap) * 34, but.z + Math.cos(cap) * 34];
+    if (level.enclos) {
+      const { x, z } = level.enclos;
+      mieux = ramener(x * 2 - but.x + Math.sin(cap) * 60, z * 2 - but.z + Math.cos(cap) * 60, -3);
+    }
   }
   dernierCap = Math.atan2(mieux[0] - but.x, mieux[1] - but.z);
   return mieux;
@@ -1481,7 +1584,11 @@ function entree(kind: number, j: Joueur): Lieu {
   }
   // The barn door or the trail, as long as they are not at the other end of the map.
   const choix = (par === "porte" ? portes : par === "sentier" ? bouts : []).filter(
-    ([x, z]) => loinDe(x, z) > 15 && champs[j.place].distance(x, z) < 42,
+    ([x, z]) =>
+      loinDe(x, z) > 15 &&
+      champs[j.place].distance(x, z) < (grande ? 42 : 50) &&
+      // The end of the trail is close to a map for one: nobody may see them appear.
+      (grande || par !== "sentier" || !expose(x, z)),
   );
   const [x, z] = choix.length
     ? choix[Math.floor(Math.random() * choix.length)]
@@ -1516,7 +1623,8 @@ function installer(a: Venu, vers = soi.pos) {
     e.alt = rng(9, 12);
     e.corps.enVol = true;
     const t = rng(0, 6.28);
-    e.vol = V(vers.x + Math.sin(t) * 7, 0, vers.z + Math.cos(t) * 7);
+    const [u, v] = ramener(vers.x + Math.sin(t) * 7, vers.z + Math.cos(t) * 7, 1.5);
+    e.vol = V(u, 0, v);
     root.position.y += e.alt;
     son("tetras_vol", { p: root.position, repos: 0.6 });
   } else if (f.par.includes("lisiere") && Math.hypot(x, z) > 30)
@@ -1677,7 +1785,9 @@ let medailleFin = 0,
   serieVue = -1;
 function commenter(f: Fait) {
   const a = commentateur.elimination(elapsed, f);
-  if (!a) return;
+  if (a) medailler(a);
+}
+function medailler(a: Annonce) {
   const m = $("medaille");
   m.replaceChildren();
   for (const [balise, texte] of [["b", a.titre], ["span", a.texte]]) {
@@ -1763,6 +1873,7 @@ function surveiller(dt: number) {
         // Rushing, or winding up.
         urgent:
           (!!fiches[e.kind].charge && e.charge > 2.45) ||
+          e.elance > 0 ||
           (e.attack > 0 && e.attack <= fiches[e.kind].elan && e.coups > 0),
       }))
     : [];
@@ -1773,6 +1884,7 @@ function surveiller(dt: number) {
   alertes.tick(elapsed, o, menaces, demi, l, h);
   $("demitour").classList.toggle("alerte", !!alertes.pire);
   $("vignette").classList.toggle("faible", hp > 0 && hp <= 30);
+  if (nouvelle >= 0 && elapsed > offreFin) $("equiper").hidden = true;
   if (medailleFin && elapsed > medailleFin) {
     medailleFin = 0;
     $("medaille").hidden = true;
@@ -1796,6 +1908,21 @@ function surveiller(dt: number) {
       points.push({ x: j.pos.x, z: j.pos.z, genre: "allie", couleur: teinteDe(j).couleur });
   }
   dessiner($<HTMLCanvasElement>("carte"), fondCarte, o, points);
+}
+/** Off the field, whoever or whatever brought him down. */
+function eliminer(e: Enemy) {
+  e.hp = 0;
+  abattre(e);
+  enemies.splice(enemies.indexOf(e), 1);
+  if (e.boss) {
+    // Without him, those who had not come in yet stay at home.
+    for (let i = file.length - 1; i >= 0; i--) if (file[i].mini) file.splice(i, 1);
+    reserve = file.length;
+  }
+  if (!enemies.length && !file.length) {
+    nextWave = 5;
+    notify("Vague repoussée ! Prochaine vague dans 5 s.");
+  }
 }
 function damageEnemy(e: Enemy, base: number, partie: Partie = "corps", reaction = true) {
   if (e.hp <= 0) return;
@@ -1829,17 +1956,7 @@ function damageEnemy(e: Enemy, base: number, partie: Partie = "corps", reaction 
       e.boss ? e.boss.nom : (e.mini ? "Mignon · " : "") + f.nom + (partie === "tete" ? " · en pleine tête" : ""),
       partie === "tete" || !!e.boss,
     );
-    abattre(e);
-    enemies.splice(enemies.indexOf(e), 1);
-    if (e.boss) {
-      // Without him, those who had not come in yet stay at home.
-      for (let i = file.length - 1; i >= 0; i--) if (file[i].mini) file.splice(i, 1);
-      reserve = file.length;
-    }
-    if (!enemies.length && !file.length) {
-      nextWave = 5;
-      notify("Vague repoussée ! Prochaine vague dans 5 s.");
-    }
+    eliminer(e);
   } else if (reaction && Math.random() < 0.6) crier(voixDe(e), "mal", p, 1, grave(e));
 }
 function createProjectile(
@@ -2334,6 +2451,7 @@ function chooseHome(w: number, anchor: Vector3, self?: Supply) {
       z = anchor.z + Math.cos(angle) * distance;
     if (
       blocked(x, z, w === 5 ? 1.46 : 0.75) ||
+      !dedans(x, z, 1.8) ||
       (mill && Math.abs(z - 4) < 5.35) ||
       Math.hypot(x, z + 7) < 3 ||
       depart(x, z) ||
@@ -2532,11 +2650,13 @@ function resetSupplies() {
   resultUntil = hitTime = damageTime = 0;
   for (const [w, x, z] of [
     ...level.loot,
-    [6, -12, -11],
-    [7, 13, -5],
-    [8, 5, -12],
-    [8, -6, -3],
-    [8, 0, 19],
+    ...(level.rares ?? [
+      [6, -12, -11],
+      [7, 13, -5],
+      [8, 5, -12],
+      [8, -6, -3],
+      [8, 0, 19],
+    ]),
   ]) {
     const root = new TransformNode(w === 5 ? "Cochon" : "Récolte", scene),
       label = document.createElement("div");
@@ -3929,6 +4049,7 @@ function receive(m: any, place: number) {
   }
   if (m.t === "coup" && Number.isFinite(m.x) && Number.isFinite(m.z)) etreTouche(m);
   if (m.t === "prime") toucherPrime(!!m.plein);
+  if (m.t === "velo") raconterVelo(!!m.touche);
   if (m.t === "mort") faireDePart(m.v, m.a);
   if (m.t === "zone") zone(Vector3.FromArray(m.p), m.w);
   if (m.t === "impact")
@@ -3992,6 +4113,29 @@ function veiller(e: Enemy, dt: number, j: Joueur, chemin: number) {
   e.record = Infinity;
   e.traine = e.sur = 0;
   e.root.rotation.y = Math.atan2(j.pos.x - x, j.pos.z - z);
+}
+/** Top speed of a rider who has let go of the brakes. */
+const RUEE = 11.5;
+/** The rider goes over the handlebars: he is out, whether he has hit somebody or not. */
+function culbuter(e: Enemy, vers: Joueur, touche: boolean) {
+  const p = e.root.position;
+  effets.foulee(p, 1.8);
+  son("terre1", { p, volume: 1.2 });
+  if (!touche) gagner(fiches[6].points / 2, "Vététiste au tapis");
+  if (vers === soi) raconterVelo(touche);
+  else sendTo(vers.place, { t: "velo", touche });
+  eliminer(e);
+}
+function raconterVelo(touche: boolean) {
+  if (touche) {
+    effets.secousse = Math.max(effets.secousse, 0.75);
+    vibrer(120);
+  }
+  medailler({
+    titre: touche ? "PERCUTÉ" : "ESQUIVE",
+    texte: commentateur.phrase(touche ? "percute" : "esquive"),
+    fort: false,
+  });
 }
 /** Drive one rival for a frame. True when it follows a bait. */
 function conduire(e: Enemy, dt: number, baits: Zone[]) {
@@ -4131,10 +4275,13 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
       (z) => z.kind === 5 && Vector3.Distance(z.pos, pos) < z.radius,
     );
   let vitesse =
-    (f.vitesse * (e.boss?.vitesse ?? (e.mini ? MIGNON.vitesse : 1)) + Math.min(2.4, wave * 0.12)) *
+    f.vitesse *
+    (e.boss?.vitesse ?? (e.mini ? MIGNON.vitesse : 1)) *
+    // The same share for everyone: a logger never catches up with a trail runner.
+    (1 + Math.min(0.45, wave * 0.03)) *
     niveau.vitesse;
-  // Whoever is far runs flat out, and only falls back to its own pace in the fight.
-  if (chemin > 12 && !bait) vitesse = Math.max(vitesse, Math.min(7.4, 3 + (chemin - 12) * 0.34));
+  // Whoever is far runs flat out, each at its own top speed, and slows down for the fight.
+  if (!bait) vitesse += Math.max(0, f.course - vitesse) * clamp((chemin - 9) / 7, 0, 1);
   // Rush: straight ahead, so a side step avoids it.
   const rue = !!f.charge && e.charge > 2.45;
   if (f.charge) {
@@ -4166,13 +4313,39 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
       e.attack = f.recharge;
     }
   } else if (e.kind === 6) {
-    // A bike cannot turn on the spot: it sweeps past, then comes round again.
+    const cap = Math.atan2(pos.x - p.x, pos.z - p.z),
+      ecart = Math.abs(Math.atan2(Math.sin(cap - e.root.rotation.y), Math.cos(cap - e.root.rotation.y)));
     e.passe = Math.max(0, e.passe - dt);
-    if (!e.passe) tourner(Math.atan2(dx, dz), 2.5);
+    if (bait) e.elance = 0;
+    else if (!e.elance && vue && dist < 17 && ecart < 0.45) {
+      // No brakes: from here on it ends on the ground, with or without the player.
+      e.elance = 0.001;
+      son("vtt_sonnette", { p, volume: 1.2, repos: 0.6 });
+      crier("vtt", "attaque", p, 1.3);
+      if (Math.random() < 0.5) notify("Vététiste kamikaze !");
+    }
+    if (e.elance) {
+      e.elance += dt;
+      // The faster he goes, the less he steers: a side step at the last moment avoids him.
+      if (ecart < 1.2) tourner(cap, dist > 7 ? 2 : 0.35);
+      vitesse = Math.min(RUEE * niveau.vitesse, vitesse + e.elance * 7);
+    } else if (!e.passe) tourner(Math.atan2(dx, dz), 2.5);
     const v = vitesse * frein * dt,
-      c = e.root.rotation.y;
-    if (bait && reste < 1.6) tourner(c + 1, 3);
-    else if (!avancer(Math.sin(c) * v, Math.cos(c) * v)) {
+      c = e.root.rotation.y,
+      passe = avancer(Math.sin(c) * v, Math.cos(c) * v);
+    if (e.elance) {
+      p.y = walk(p.x, p.z);
+      if (Math.hypot(pos.x - p.x, pos.z - p.z) < 1.2) {
+        hurt(cible, degats(f.degats), -1, p);
+        culbuter(e, cible, true);
+        return false;
+      }
+      if (!passe || (ecart > 1.5 && dist > 2.4) || e.elance > 4.5) {
+        culbuter(e, cible, false);
+        return false;
+      }
+    } else if (bait && reste < 1.6) tourner(c + 1, 3);
+    else if (!passe) {
       e.passe = 0.45;
       e.root.rotation.y += 5 * dt;
     }
@@ -4213,6 +4386,8 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
     e.arme = false;
     return true;
   }
+  // The bike is his only weapon.
+  if (e.kind === 6) return false;
   if (e.kind === 9 && vue && dist > 3.2 * k && dist < 8 * Math.min(1.25, k) && e.charge <= 0) {
     e.charge = rng(3, 5.5);
     const u = 1 - (0.9 * k) / dist;
@@ -4257,16 +4432,12 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
     e.arme =
       e.kind === 1 && dist >= 2.8 && dist < tir && !conceal && Math.random() < (e.boss ? 0.9 : 0.65);
     if (e.arme) frapper(e, 2);
-    else if (dist < portee + (e.kind === 6 ? 2.6 : 0.6)) frapper(e, 1);
+    else if (dist < portee + 0.6) frapper(e, 1);
   }
   if (e.attack <= 0) {
     if (dist < portee && wallHit(p.add(V(0, 0.9, 0)), pos) === Infinity) {
       hurt(cible, degats(f.degats), -1, p);
       e.attack = f.recharge;
-      if (e.kind === 6) {
-        e.passe = 1.1;
-        son("vtt_sonnette", { p, volume: 0.7, repos: 2 });
-      }
     } else if (e.arme && dist < tir && !conceal) {
       const from = p.add(V(0, 1.62 * k, 0)),
         vers = pos.subtract(from).normalize(),
@@ -4279,7 +4450,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
         createProjectile(0, from, V(vers.x * c + vers.z * q, vers.y, vers.z * c - vers.x * q), true);
       }
       e.attack = 2.6;
-    } else e.attack = e.kind === 6 ? f.elan + 0.1 : 0.8;
+    } else e.attack = 0.8;
   }
   return false;
 }
@@ -4291,7 +4462,8 @@ function secouer(p: Vector3) {
   son("terre1", { p, volume: 1.6, rythme: 0.6 });
   son("pierre1", { p, volume: 0.8, rythme: 0.6 });
 }
-let marche = 0;
+let marche = 0,
+  rappel = 0;
 function pasDuJoueur(d: number) {
   if (!grounded) return;
   marche += d;
@@ -4337,6 +4509,22 @@ function update(dt: number, realDt = dt) {
   const pos = cam.position;
   if (!blocked(pos.x + dx, pos.z) && Math.abs(pos.x + dx) < 247) pos.x += dx;
   if (!blocked(pos.x, pos.z + dz) && Math.abs(pos.z + dz) < 247) pos.z += dz;
+  if (!dedans(pos.x, pos.z, 0.7)) {
+    // Back along the edge: one slides on it instead of getting stuck.
+    const [x, z] = ramener(pos.x, pos.z, 0.7);
+    if (!blocked(x, z)) {
+      pos.x = x;
+      pos.z = z;
+    } else {
+      pos.x -= dx;
+      pos.z -= dz;
+    }
+    // Where there is no fence, say why.
+    if (elapsed > rappel && !cloture.some(([ax, az, bx, bz]) => Math.hypot((ax + bx) / 2 - x, (az + bz) / 2 - z) < 2.4)) {
+      rappel = elapsed + 9;
+      notify("Reste dans " + (mountain ? "le col" : "l’enclos") + ", ils arrivent par là");
+    }
+  }
   const floor = walk(pos.x, pos.z) + (keys.has("control") ? 1.05 : 1.68);
   vertical -= 12 * dt;
   pos.y += vertical * dt;
@@ -4535,6 +4723,8 @@ function reset() {
   selectWeapon(0);
   gameover = false;
   nouvelle = -1;
+  proposer(-1);
+  rappel = 0;
   pivot = surCible = medailleFin = carteA = 0;
   touche = -99;
   soi.suite = 0;
@@ -4845,6 +5035,7 @@ function controls() {
     b.onpointerup = b.onpointercancel = () => (fireHeld = false);
   }
   appui("demitour", demiTour);
+  appui("equiper", () => nouvelle >= 0 && selectWeapon(nouvelle));
   // The stick comes under the thumb, wherever it lands on the left. Pushed right to the
   // edge, forward: running.
   const joystick = $("joystick"),
@@ -4999,6 +5190,8 @@ export async function init() {
   await souffler();
   if (meadow) farm();
   else landmarks();
+  abris();
+  clore();
   batiment();
   eparpiller();
   avancement(0.25);
@@ -5044,14 +5237,17 @@ export async function init() {
   fondCarte = await peindre(
     {
       sol: (x, z) =>
-        mill && Math.abs(z - 4) < 4.4 && !bridge(x, z)
+        !dedans(x, z)
+          ? [22, 34, 26]
+          : mill && Math.abs(z - 4) < 4.4 && !bridge(x, z)
           ? [58, 104, 122]
           : batie(x, z)
             ? [138, 132, 114]
             : Math.abs(x - trail(z)) < 1.7 && Math.abs(z) < 68
               ? [140, 124, 88]
               : ((h) => [48 + h, 72 + h, 52 + h] as [number, number, number])(clamp(terrain(x, z) * 1.4, -14, 34)),
-      obstacles,
+      obstacles: obstacles.filter((o) => !o.bord && dedans(o.x, o.z)),
+      lisiere,
     },
     () => (essouffle() ? souffler() : undefined),
   );

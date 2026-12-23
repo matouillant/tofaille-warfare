@@ -14,9 +14,11 @@ export type Fond = {
   /** Colour of the ground, as three bytes. */
   sol(x: number, z: number): [number, number, number];
   obstacles: { x: number; z: number; rx: number; rz: number }[];
+  /** Edge of the enclosure, when there is one. */
+  lisiere: [number, number][];
 };
 /** Draws the world once and for all, line after line so that the menu stays lively. */
-export async function peindre({ sol, obstacles }: Fond, souffler: () => Promise<void> | undefined) {
+export async function peindre({ sol, obstacles, lisiere }: Fond, souffler: () => Promise<void> | undefined) {
   const n = ETENDUE * 2,
     brut = document.createElement("canvas");
   brut.width = brut.height = n;
@@ -49,6 +51,14 @@ export async function peindre({ sol, obstacles }: Fond, souffler: () => Promise<
         f.fillRect(o.x - o.rx + ETENDUE, ETENDUE - o.z - o.rz, o.rx * 2, o.rz * 2);
       }
     }
+  if (lisiere.length) {
+    f.strokeStyle = "#e8dfb8";
+    f.lineWidth = 0.7;
+    f.setLineDash([2.2, 1.1]);
+    f.beginPath();
+    for (const [x, z] of lisiere) f.lineTo(x + ETENDUE, ETENDUE - z);
+    f.stroke();
+  }
   return fond;
 }
 /** Place on the square map, from -1 to 1, and whether it had to be brought back to the edge. */

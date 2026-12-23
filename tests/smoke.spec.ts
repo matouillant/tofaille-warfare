@@ -109,7 +109,7 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
       const g = (window as any).__game;
       return [g.restants, g.convoquer(0, 30, 0).hp];
     }),
-  ).toEqual([9, 72]);
+  ).toEqual([9, 76]);
   await page.keyboard.press("g");
   await expect(page.locator("#book button")).toHaveCount(8);
   await page.locator("#restart").click();

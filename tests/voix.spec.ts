@@ -15,7 +15,7 @@ test("Accueil, écoute des six personnages et réaction au lard", async ({
     };
   });
   await page.setViewportSize({ width: 360, height: 640 });
-  await page.goto("/?carte=ferme");
+  await page.goto("/?libre&carte=ferme");
   await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
   expect(
     await page
@@ -76,7 +76,7 @@ for (const { texte, scenes, syllabes } of [
   { texte: "Putain de merde !", scenes: ["mal", "fin"], syllabes: [[270, 370], [860, 990], [1320, 2540]] },
 ] as const)
   test("Bûcherons, vraie réplique enregistrée : " + texte, async ({ page }) => {
-    await page.goto("/?carte=scierie");
+    await page.goto("/?libre&carte=scierie");
     const [debut, duree] = reperes.bucheron[scenes[0]].at(-1)!;
     for (const s of scenes) {
       expect(reperes.bucheron[s].at(-1)).toEqual([debut, duree]);

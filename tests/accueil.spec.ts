@@ -10,9 +10,9 @@ test("Accueil utilisable pendant le chargement, départ automatique", async ({ p
     await verrou;
     await r.continue();
   });
-  await page.goto("/?carte=ferme");
+  await page.goto("/?libre&carte=ferme");
   await expect(page.locator("#chargement")).toBeVisible();
-  await expect(page.locator("#maps a")).toHaveCount(3);
+  await expect(page.locator("#maps a:visible")).toHaveCount(3);
   await page.locator('[data-id="difficile"]').click();
   await expect(page.locator('[data-id="difficile"]')).toHaveAttribute("aria-checked", "true");
   await page.locator("#aide > summary").click();
@@ -56,7 +56,7 @@ test("Salon : prêt avant la fin du chargement", async ({ browser }) => {
     await verrou;
     await r.continue();
   });
-  await a.goto("/?local=1&carte=ferme");
+  await a.goto("/?local=1&libre&carte=ferme");
   await expect(a.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
   await a.locator("#plusieurs").click();
   await a.locator("#coop").click();
@@ -78,9 +78,9 @@ test("Salon : prêt avant la fin du chargement", async ({ browser }) => {
   await b.close();
 });
 
-for (const carte of ["ferme", "scierie", "cretes"])
+for (const carte of ["ferme", "scierie", "cretes", "cour", "bief", "col"])
   test("Ennemis variés et vite au contact, sans bouger : " + carte, async ({ page }) => {
-    await page.goto("/?carte=" + carte);
+    await page.goto("/?libre&carte=" + carte);
     await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
     const r = await page.evaluate(() => {
       const g = (window as any).__game;

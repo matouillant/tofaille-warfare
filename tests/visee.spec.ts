@@ -44,7 +44,7 @@ for (const aide of [true, false])
       // The former switch wrote "false": it still means none.
       localStorage.setItem("tofaille.aideVisee", a ? "2" : "false");
     }, aide);
-    await page.goto("/?carte=ferme");
+    await page.goto("/?libre&carte=ferme");
     await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
     await page.locator("#start").tap();
     const r = await page.evaluate(() => {
@@ -76,7 +76,7 @@ for (const aide of [true, false])
   });
 
 test("Souris : aucune aide", async ({ page }) => {
-  await page.goto("/?carte=ferme");
+  await page.goto("/?libre&carte=ferme");
   await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
   await expect(page.locator("#aide-visee")).toBeHidden();
   const proie = await page.evaluate(() => {

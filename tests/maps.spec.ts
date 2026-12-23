@@ -4,8 +4,8 @@ for (const id of ["cretes", "scierie", "ferme"])
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.setViewportSize({ width: 960, height: 540 });
-    await page.goto("/?carte=" + id);
-    await expect(page.locator("#maps a")).toHaveCount(3);
+    await page.goto("/?libre&carte=" + id);
+    await expect(page.locator("#maps a:visible")).toHaveCount(3);
     await expect(page.locator("#maps [aria-current]")).toHaveAttribute(
       "data-id",
       id,

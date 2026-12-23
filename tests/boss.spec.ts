@@ -4,7 +4,7 @@ for (const carte of ["ferme", "scierie", "cretes"])
   test("Boss et ses mignons : " + carte, async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto("/?carte=" + carte);
+    await page.goto("/?libre&carte=" + carte);
     await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
     const r = await page.evaluate(() => {
       const g = (window as any).__game;
