@@ -2846,3 +2846,126 @@ header {
     margin-top: 10px;
   }
 }
+
+/* ---- V0.24 : a phone held sideways ---------------------------------------- */
+#partner .lent {
+  color: #ffbf57;
+}
+#room #camp {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  border: 1px solid #cce4ac78;
+  border-radius: 6px;
+  background: #162c25dd;
+  color: #f5fff0;
+  font-size: 14px;
+  font-weight: 700;
+}
+/* Menu open: nothing of the game may lie under the thumbs, or over the buttons. */
+@media (pointer: coarse) {
+  body:has(#overlay:not([hidden])) #hud {
+    visibility: hidden;
+  }
+}
+/* Low and wide: what the game is on the left, what there is to choose on the right. */
+@media (max-height: 520px) and (min-width: 560px) {
+  #overlay .panel {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: clamp(18px, 3.4vw, 36px);
+    align-items: start;
+    width: 100%;
+    max-width: 900px;
+    /* The full screen button stands in the corner. */
+    padding-right: 58px;
+  }
+  .entete {
+    position: sticky;
+    top: 0;
+  }
+  #overlay .panel h1,
+  #overlay:not([data-vue="solo"]) .panel h1 {
+    margin-bottom: 12px;
+  }
+  #overlay .panel h1 img,
+  #overlay[data-vue="multi"] .panel h1 img {
+    width: 100%;
+    max-height: 112px;
+  }
+  #overlay .partie h1 img,
+  #overlay.partie .panel h1 img {
+    max-height: 64px;
+  }
+  .partie #loadstatus {
+    font-size: 26px;
+  }
+  #onglets,
+  .contenu > :first-child:not([hidden]),
+  #overlay[data-vue="multi"] #modes {
+    margin-top: 0;
+  }
+  #ecran {
+    min-width: 0;
+    padding: 0;
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+  }
+  #ecran span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  #salle {
+    grid-template-columns: 1fr;
+  }
+  #room #token {
+    font-size: 27px;
+    letter-spacing: 3px;
+  }
+  #room #copy {
+    min-height: 44px;
+  }
+  #resume {
+    margin-top: 0;
+  }
+  #reglages {
+    margin-top: 0;
+  }
+  #start,
+  #creer {
+    margin-top: 10px;
+  }
+  /* The width gives back some height: buttons for thumbs. */
+  .contenu #maps a,
+  .contenu #niveaux button,
+  .contenu .segments button,
+  .contenu #modes input,
+  .contenu #modes button {
+    min-height: 44px;
+  }
+  .contenu #start,
+  .contenu #creer {
+    min-height: 48px;
+  }
+  .contenu #leave {
+    margin-top: 0;
+  }
+  .contenu #aide {
+    margin-top: 2px;
+  }
+  /* In a room there is more to choose: each title goes beside its buttons. */
+  #overlay[data-vue="salon"] .contenu .choix:not([hidden]):not(:has(#maps)):not(:has(#niveaux[hidden])) {
+    display: grid;
+    grid-template-columns: 84px 1fr;
+    align-items: center;
+    margin-bottom: 7px;
+  }
+  #overlay[data-vue="salon"] .contenu h2 {
+    margin: 0;
+    font-size: 12px;
+  }
+  #overlay[data-vue="salon"] .contenu #leave {
+    padding: 9px;
+  }
+}

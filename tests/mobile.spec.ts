@@ -157,3 +157,47 @@ test("Mobile : le plein écran survit à tous les choix du menu", async ({ brows
   expect(errors).toEqual([]);
   await page.close();
 });
+
+test("Menu en paysage : deux colonnes, tout sous la main sans défiler", async ({ browser }) => {
+  for (const [width, height] of [
+    [667, 331],
+    [844, 390],
+    [915, 360],
+  ]) {
+    const p = await browser.newPage({ viewport: { width, height }, isMobile: true, hasTouch: true });
+    await p.route(/assets\/main-.*\.js$/, () => {});
+    await p.goto("/?local=1");
+    const deborde = () =>
+      p.evaluate(() => {
+        const o = document.querySelector("#overlay")!;
+        return [o.scrollHeight - o.clientHeight, o.scrollWidth - o.clientWidth];
+      });
+    const boite = async (s: string) => {
+      await expect(p.locator(s), s).toBeVisible();
+      return (await p.locator(s).boundingBox())!;
+    };
+    /** On the right of the tabs, inside the screen, and large enough for a thumb. */
+    const range = async (gauche: string, droite: string[]) => {
+      const g = await boite(gauche),
+        e = await boite("#ecran");
+      for (const s of droite) {
+        const b = await boite(s);
+        expect(b.x).toBeGreaterThan(g.x + g.width);
+        expect(b.y + b.height).toBeLessThanOrEqual(height);
+        expect(b.height).toBeGreaterThanOrEqual(44);
+        expect(b.x + b.width <= e.x || b.y >= e.y + e.height).toBe(true);
+      }
+    };
+    await expect(p.locator("#start")).toBeVisible();
+    expect(await deborde()).toEqual([0, 0]);
+    await range("#onglets", ["#maps a:visible >> nth=2", "#niveaux button >> nth=2", "#start"]);
+    await p.locator("#ongletMulti").tap();
+    expect(await deborde()).toEqual([0, 0]);
+    await range("#onglets", ["#join", "#pseudo", "#maps a:visible >> nth=2", "#creer"]);
+    await p.locator("#creer").tap();
+    await expect(p.locator("#salle li")).toHaveCount(1, { timeout: 20000 });
+    expect(await deborde()).toEqual([0, 0]);
+    await range("#sharing", ['[data-v="versus"]', "#niveaux button >> nth=2"]);
+    await p.close();
+  }
+});

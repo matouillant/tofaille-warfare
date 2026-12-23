@@ -117,6 +117,7 @@
         <span>Plein écran</span>
       </button>
       <div class="panel">
+        <div class="entete">
         <h1><img src="./assets/tofaille.webp" width="1056" height="398" alt="Tofaille Warfare" fetchpriority="high" /></h1>
         <div id="loadstatus" role="status"></div>
         <p id="description"></p>
@@ -124,6 +125,17 @@
           <button type="button" id="ongletSolo" role="tab">Solo</button
           ><button type="button" id="ongletMulti" role="tab">Multijoueur</button>
         </div>
+        <section id="room" hidden>
+          <div class="duo" id="sharing" hidden>
+            <strong id="token" aria-label="Code du salon"></strong
+            ><button type="button" id="copy">Inviter</button>
+          </div>
+          <div id="roomStatus" role="status"></div>
+          <ul id="salle" aria-label="Joueurs du salon"></ul>
+          <button type="button" id="camp" hidden>Changer d’équipe</button>
+        </section>
+        </div>
+        <div class="contenu">
         <section id="modes" hidden>
           <h2><label for="roomCode">Rejoindre un salon</label></h2>
           <div class="duo">
@@ -150,15 +162,7 @@
           <div id="mapdesc"></div>
         </div>
         <button type="button" id="creer" hidden>CRÉER UN SALON</button>
-        <section id="room" hidden>
-          <div class="duo" id="sharing" hidden>
-            <strong id="token" aria-label="Code du salon"></strong
-            ><button type="button" id="copy">Inviter</button>
-          </div>
-          <div id="roomStatus" role="status"></div>
-          <ul id="salle" aria-label="Joueurs du salon"></ul>
           <p id="resume" hidden></p>
-          <button type="button" id="camp" hidden>Changer d’équipe</button>
           <div id="reglages" hidden>
             <div class="choix">
               <h2 id="titreJeu">Jeu</h2>
@@ -182,7 +186,6 @@
               </div>
             </div>
           </div>
-        </section>
         <div class="choix">
           <h2 id="titreNiveau">Difficulté</h2>
           <div id="niveaux" role="radiogroup" aria-labelledby="titreNiveau"></div>
@@ -261,9 +264,10 @@
             <div id="book"></div>
           </details>
           <footer>
-            <span id="renderer">Rendu 3D</span><span>V0.23</span>
+            <span id="renderer">Rendu 3D</span><span>V0.24</span>
           </footer>
         </details>
+        </div>
       </div>
     </div>
     <script type="module" src="/src/accueil.ts"></script>

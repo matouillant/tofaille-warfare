@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.23.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.24.
 
 ## Jouer
 
@@ -40,7 +40,7 @@ En coop, les PNJ attaquent le joueur debout le plus proche, et les vagues grossi
 
 En compétition, chaque joueur commence avec 100 PV et les patates, sans ennemi contrôlé par le jeu. L’élimination revient au dernier adversaire qui a touché, même si le munster finit le travail. Sans adversaire en cause, le point va au camp d’en face, ou se perd en chacun pour soi. Après 3 secondes, tu reviens avec 100 PV et ton équipement. Si un joueur part, la partie continue tant qu’il reste deux camps.
 
-L’hôte calcule les impacts, la vie, les ressources et les vagues. Son jeu doit rester à l’écran pendant la partie. Chacun peut être sur son propre réseau : box, 4G, entreprise. Les données de partie passent par un petit relais en ligne (dossier `relais/`, hébergé sur Vercel), qui ne conserve rien. S’il ne répond pas, le jeu essaie une liaison directe par WebRTC via PeerJS, que certains réseaux bloquent. Ni le micro ni la caméra ne servent. Une coupure de moins de 12 secondes, ou un passage du wifi à la 4G, n’interrompt pas la partie. Partage le lien avec un joueur de confiance. La partie se termine en cas de déconnexion et il faut recréer un salon. Ce mode amical ne dispose pas de protection anti-triche.
+L’hôte calcule les impacts, la vie, les ressources et les vagues. Son jeu doit rester à l’écran pendant la partie. Chacun peut être sur son propre réseau : box, 4G, entreprise. Les données de partie passent par un petit relais en ligne (dossier `relais/`, hébergé sur Vercel), qui ne conserve rien. S’il ne répond pas, le jeu essaie une liaison directe par WebRTC via PeerJS, que certains réseaux bloquent. Ni le micro ni la caméra ne servent. Une coupure de moins de 12 secondes, ou un passage du wifi à la 4G, n’interrompt pas la partie. La distance se voit le moins possible (`src/reseau.ts`) : tes tirs partent et marquent tout de suite chez toi, les autres se déplacent sans à-coups même quand les messages arrivent irrégulièrement, et l’hôte juge chaque tir sur ce que le tireur voyait à cet instant, jusqu’à 0,45 seconde en arrière. Les dégâts restent décidés par l’hôte. Au-delà de 280 ms d’aller-retour, l’invité voit « Connexion lente ». Partage le lien avec un joueur de confiance. La partie se termine en cas de déconnexion et il faut recréer un salon. Ce mode amical ne dispose pas de protection anti-triche.
 
 ## Survie et équipement
  

@@ -71,6 +71,7 @@ import {
   suspend,
   brancher,
 } from "./room";
+import { CREDIT, Horloge, Piste, recul } from "./reseau";
 import {
   maps,
   level,
@@ -332,7 +333,10 @@ type Enemy = {
   pas: number;
   // Progress towards the target: last checked place, time without any, detour left.
   jalon: Vector3;
-  but?: number[]; // guest: last place sent by the host
+  /** Where it has been: what a guest shows, and what the host judges his shots on. */
+  piste?: Piste;
+  /** Guest: when a hit of ours was last shown, that the host has not confirmed yet. */
+  promis?: number;
   sur: number;
   bloque: number;
   // Shortest way left so far, and time since it last got shorter.
@@ -360,10 +364,19 @@ type Projectile = {
   hit: Set<Enemy | Supply>;
   from: Vector3;
   hostile: boolean;
+  /** Number of the throw, for its thrower. */
+  n: number;
+  /** Host: how far back the thrower was seeing the others, in seconds. */
+  recul: number;
+  /** Guest: shown at once, without waiting for the host, who alone decides on damage. */
+  fictif: boolean;
 };
 const projectiles: Projectile[] = [];
 type Zone = {
   tireur: number;
+  n: number;
+  /** Guest: shown before the host has said so; until when without his word. */
+  attendue?: number;
   root: TransformNode;
   mesh: Mesh;
   time: number;
@@ -1112,8 +1125,11 @@ function gesture(dt: number, bob: number) {
     const forward = trajectoire(w);
     const from = cam.position.clone();
     lancers++;
-    if (guest) send({ t: "shoot", ...pose(), dir: forward.asArray(), w });
-    else createProjectile(w, from, forward);
+    if (guest) {
+      // Off at once here; the host hears of it, and of what we could see at that time.
+      send({ t: "shoot", ...pose(), dir: forward.asArray(), w, vu: horloge.connue ? horloge.montre(ici()) : null });
+      createProjectile(w, from, forward, false, moi, { n: lancers, fictif: true });
+    } else createProjectile(w, from, forward);
     if (w === 7) {
       son("tir");
       son("verrou", { delai: 0.42, volume: 0.8 });
@@ -1432,19 +1448,29 @@ function enterrer({ e }: { e: Enemy }) {
   e.parts.forEach((p) => shadow.removeShadowCaster(p));
   retire(e);
 }
+/** Follows a track exactly, and absorbs the corrections instead of jumping. */
+function glisser(root: TransformNode, q: { x: number; y: number; z: number; cap: number }, dt: number) {
+  const p = root.position,
+    d = Math.hypot(q.x - p.x, q.z - p.z),
+    k = d > 4 || d < 0.3 + 14 * dt ? 1 : 1 - Math.exp(-dt * 18),
+    c = q.cap - root.rotation.y;
+  p.x += (q.x - p.x) * k;
+  p.y += (q.y - p.y) * k;
+  p.z += (q.z - p.z) * k;
+  root.rotation.y += Math.atan2(Math.sin(c), Math.cos(c)) * k;
+}
 function animerVivants(dt: number) {
-  if (guest)
-    for (const { root, but } of enemies) {
-      if (!but) continue;
-      const p = root.position,
-        d = but[3] - root.rotation.y,
-        k =
-          Math.hypot(but[0] - p.x, but[2] - p.z) > 4 ? 1 : 1 - Math.exp(-dt * 16);
-      p.x += (but[0] - p.x) * k;
-      p.y += (but[1] - p.y) * k;
-      p.z += (but[2] - p.z) * k;
-      root.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * k;
+  if (guest) {
+    const t = horloge.montre(ici());
+    for (const { root, piste } of enemies) {
+      const q = piste?.lire(t);
+      if (q) glisser(root, q, dt);
     }
+    for (const { mesh, piste } of ghosts.values()) {
+      const q = piste.lire(t);
+      if (q) mesh.position.set(q.x, q.y, q.z);
+    }
+  }
   for (const e of enemies) {
     e.corps.animer(dt, walk);
     e.cri -= dt;
@@ -1959,6 +1985,7 @@ function createProjectile(
   dir: Vector3,
   hostile = false,
   tireur = moi,
+  { n = 0, recul = 0, fictif = false } = {},
 ) {
   const d = data[w];
   const m = MeshBuilder.CreateSphere(
@@ -2009,6 +2036,9 @@ function createProjectile(
     from: from.clone(),
     hostile,
     tireur,
+    n,
+    recul,
+    fictif,
   });
 }
 function fire() {
@@ -2096,10 +2126,10 @@ function detonate(z: Zone) {
   boum(center, z.radius);
   notify("Ça sent le sapin !");
 }
-function zone(p: Vector3, w: number, tireur = moi) {
+function zone(p: Vector3, w: number, tireur = moi, n = 0, promise = false) {
   if (w !== 6)
     son(w === 1 ? "marmite" : w === 3 ? "munster" : "ecrase1", { p, volume: 1.1 });
-  if (online && !guest) send({ t: "zone", p: p.asArray(), w });
+  if (online && !guest) send({ t: "zone", p: p.asArray(), w, a: tireur, k: n });
   const root = new TransformNode("Effet culinaire", scene);
   root.position.copyFrom(p);
   root.position.y = walk(p.x, p.z) + 0.04;
@@ -2139,6 +2169,8 @@ function zone(p: Vector3, w: number, tireur = moi) {
       mesh,
       time: 1.2,
       tireur,
+      n,
+      attendue: promise ? elapsed + 1.5 : 0,
       radius: data[w].radius,
       kind: w,
       pos: root.position.clone(),
@@ -2155,6 +2187,8 @@ function zone(p: Vector3, w: number, tireur = moi) {
   }
   zones.push({
     tireur,
+    n,
+    attendue: promise ? elapsed + 1.5 : 0,
     root,
     mesh,
     time: w === 1 ? 6 : 8,
@@ -3148,13 +3182,15 @@ function heurter(p: Vector3, n: Vector3, m: Matiere, w: number, tete = false) {
   if (tete) son(["tete1", "tete2"], { p, volume: 0.6 });
 }
 /** Rotation from the world to a creature, which may be tilted by the slope. */
-const versLui = ({ rotation: r }: TransformNode) =>
+const versLui = ({ rotation: r }: { rotation: Vector3 }) =>
   Matrix.RotationYawPitchRoll(r.y, r.x, r.z).transpose();
 /** First box met by a segment, in the creature's own axes. */
-function percuter(a: Vector3, b: Vector3, e: Enemy, r: number) {
-  const o = e.root.position,
+function percuter(a: Vector3, b: Vector3, e: Enemy, r: number, avant = 0) {
+  // `avant`: seconds to go back, to what the thrower was seeing.
+  const q = avant ? e.piste?.lire(elapsed - avant) : undefined,
+    o = q ? V(q.x, q.y, q.z) : e.root.position,
     k = taille(e),
-    rot = versLui(e.root);
+    rot = versLui(q ? { rotation: V(e.root.rotation.x, q.cap, e.root.rotation.z) } : e.root);
   const de = Vector3.TransformCoordinates(a.subtract(o), rot),
     vers = Vector3.TransformCoordinates(b.subtract(o), rot);
   let t = Infinity,
@@ -3179,6 +3215,21 @@ function percuter(a: Vector3, b: Vector3, e: Enemy, r: number) {
   if (partie === "corps" && tete <= 1 && de.y + (vers.y - de.y) * t > epaules)
     partie = "tete";
   return { t, partie };
+}
+/** Guest: hits seen here, whose number is still on its way. */
+let pressenties: number[] = [];
+/** Guest: the hit is felt at once; the damage comes with the host's answer. */
+function pressentir(e?: Enemy, partie: Partie = "corps") {
+  pressenties = pressenties.filter((t) => elapsed - t < 1);
+  pressenties.push(elapsed);
+  hitTime = 0.32;
+  const tete = partie === "tete";
+  $("hitmarker").classList.toggle("tete", tete);
+  $("hitmarker").style.color = tete ? "#ff9d5c" : "#edffc3";
+  if (tete) son(["tete1", "tete2"]);
+  if (!e) return;
+  e.promis = elapsed;
+  e.corps.toucher(12, Math.random() < 0.5 ? -1 : 1);
 }
 function advance(p: Projectile, dt: number) {
   origine = p.tireur;
@@ -3218,12 +3269,11 @@ function advance(p: Projectile, dt: number) {
   if (!p.tagged && (p.hostile || versus))
     for (const j of joueurs) {
       if (!j.hp || (!p.hostile && !adverse(p.tireur, j))) continue;
-      const q = j.pos;
       hits.push({
         t: body(
           a,
           b,
-          V(q.x, q.y - (j.bas ? 1.05 : 1.68), q.z),
+          p.hostile ? pieds(j) : montre(j, p.recul),
           r,
           j.bas ? 1.25 : 1.9,
         ),
@@ -3238,7 +3288,7 @@ function advance(p: Projectile, dt: number) {
       });
     for (const e of enemies)
       if (!p.hit.has(e))
-        hits.push({ ...percuter(a, b, e, r), e });
+        hits.push({ ...percuter(a, b, e, r, p.recul), e });
     for (const pig of supplies)
       if (pig.hp > 0 && !p.hit.has(pig))
         hits.push({ t: pigHit(a, b, pig, r), pig });
@@ -3252,11 +3302,21 @@ function advance(p: Projectile, dt: number) {
     const n = a.subtract(b).normalize();
     if (hit.player !== soi)
       heurter(at, n, "corps", p.w, hit.partie === "tete");
+    if (p.fictif) {
+      if (hit.e) p.hit.add(hit.e);
+      if (hit.pig) p.hit.add(hit.pig);
+      if (hit.player) p.tagged = true;
+      if (d.radius) zone(at, p.w, moi, p.n, true);
+      else pressentir(hit.e, hit.partie);
+      if (p.w === 2) continue;
+      removeProjectile(p);
+      return;
+    }
     if (online)
-      send({ t: "impact", p: at.asArray(), n: n.asArray(), m: "corps", w: p.w });
+      send({ t: "impact", p: at.asArray(), n: n.asArray(), m: "corps", w: p.w, a: p.hostile ? -1 : p.tireur });
     if (p.hostile)
       hurt(hit.player!, Math.round((5 + wave) * niveau.degats), -1, p.from);
-    else if (d.radius) zone(at, p.w, p.tireur);
+    else if (d.radius) zone(at, p.w, p.tireur, p.n);
     else if (hit.player) {
       p.tagged = true;
       duelHit(hit.player, d.damage, p.tireur);
@@ -3276,10 +3336,9 @@ function advance(p: Projectile, dt: number) {
     const at = Vector3.Lerp(a, b, block);
     const { n, m } = surface(at, auSol <= auMur);
     heurter(at, n, m, p.w);
-    if (online) send({ t: "impact", p: at.asArray(), n: n.asArray(), m, w: p.w });
-    if (!p.hostile) {
-      if (d.radius) zone(at, p.w, p.tireur);
-    }
+    if (online && !guest)
+      send({ t: "impact", p: at.asArray(), n: n.asArray(), m, w: p.w, a: p.hostile ? -1 : p.tireur });
+    if (!p.hostile && d.radius) zone(at, p.w, p.tireur, p.n, p.fictif);
     removeProjectile(p);
     return;
   }
@@ -3311,6 +3370,13 @@ type Joueur = {
   vus?: number; // throws already seen, and when the last one was
   bruit?: number;
   suite?: number; // rivals knocked out since last touched
+  /** Places received, on the clock of whoever sent them. */
+  piste: Piste;
+  horloge: Horloge;
+  /** Host: where the others have seen him, on our clock. */
+  trace: Piste;
+  /** Host: their clock in the last message, sent back to them to time the way. */
+  echo: number;
   avatar?: Enemy;
   tag?: HTMLElement;
 };
@@ -3362,15 +3428,30 @@ const soi: Joueur = {
   agresseur: -1,
   quand: -99,
   elims: 0,
+  piste: new Piste(),
+  horloge: new Horloge(),
+  trace: new Piste(),
+  echo: 0,
 };
 let joueurs: Joueur[] = [soi];
+/** Guest: the host's clock, the way there and back in seconds. */
+let horloge = new Horloge(),
+  retard = 0;
+const ici = () => performance.now() / 1000;
+const yeux = (j: Joueur) => (j.bas ? 1.05 : 1.68);
+const pieds = (j: Joueur) => V(j.pos.x, j.pos.y - yeux(j), j.pos.z);
+/** Where a player is seen standing, `avant` seconds ago. Shots are judged on that. */
+function montre(j: Joueur, avant = 0) {
+  const q = avant ? j.trace.lire(elapsed - avant) : undefined;
+  return q ? V(q.x, q.y, q.z) : j === soi || !j.avatar ? pieds(j) : j.avatar.root.position;
+}
 const autres = () => joueurs.filter((j) => j !== soi);
 const joueur = (place: number) => joueurs.find((j) => j.place === place);
 /** May this seat hurt that player? */
 const adverse = (place: number, j: Joueur) =>
   versus && place !== j.place && joueur(place)?.camp !== j.camp;
 const teinteDe = (j: Joueur) => camps[versus ? j.camp : j.place];
-const ghosts = new Map<number, Mesh>();
+const ghosts = new Map<number, { mesh: Mesh; piste: Piste }>();
 /** Nearest place where somebody can stand. */
 function degager(x: number, z: number) {
   for (let r = 0; r < 9; r += 0.6)
@@ -3488,7 +3569,10 @@ function congedier(j: Joueur) {
 }
 function setupPair() {
   for (const j of autres()) congedier(j);
-  ghosts.forEach((m) => m.dispose());
+  ghosts.forEach((g) => g.mesh.dispose());
+  horloge = new Horloge();
+  retard = 0;
+  pressenties = [];
   ghosts.clear();
   score = format.sorte === "libre" ? [0, 0, 0, 0] : [0, 0];
   remaining = format.duree || 180;
@@ -3515,6 +3599,10 @@ function setupPair() {
       agresseur: -1,
       quand: -99,
       elims: 0,
+      piste: new Piste(),
+      horloge: new Horloge(),
+      trace: new Piste(),
+      echo: 0,
     });
   });
   for (const j of joueurs) {
@@ -3744,6 +3832,8 @@ function tickPair(dt: number) {
       j.hp = versus ? 100 : 70;
       j.retour = j.exposition = 0;
       j.pos.copyFrom(p);
+      j.piste.oublier();
+      j.trace.oublier();
       j.vie++;
       sendTo(j.place, { t: "revive", p: p.asArray(), vie: j.vie });
     }
@@ -3777,18 +3867,21 @@ function displayPair(dt: number) {
     l.textContent = "K.-O. · Retour " + Math.ceil(respawn) + " s";
     tableau.unshift(l);
   }
+  if (guest && retard > 0.28) {
+    const l = document.createElement("i");
+    l.className = "lent";
+    l.textContent = "Connexion lente · " + Math.round(retard * 100) * 10 + " ms";
+    tableau.push(l);
+  }
   $("partner").replaceChildren(...tableau);
   for (const j of autres()) {
     const a = j.avatar!.root,
       corps = j.avatar!.corps,
-      feet = j.pos.subtract(V(0, j.bas ? 1.05 : 1.68, 0));
+      vu = j.piste.lire((guest ? horloge : j.horloge).montre(ici())),
+      feet = pieds(j);
     if (j.hp && corps.mort) corps.relever();
     if (!corps.mort) {
-      // Poses arrive twenty times a second: glide from one to the next.
-      const k = Vector3.Distance(a.position, feet) > 3 ? 1 : 1 - Math.exp(-dt * 16),
-        d = j.yaw - a.rotation.y;
-      Vector3.LerpToRef(a.position, feet, k, a.position);
-      a.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * k;
+      glisser(a, vu ?? { x: feet.x, y: feet.y, z: feet.z, cap: j.yaw }, dt);
       corps.accroupi = j.bas;
       if (!j.hp) corps.tomber(walk);
       else if (j.tirs !== j.avatar!.coups) {
@@ -3801,7 +3894,7 @@ function displayPair(dt: number) {
       allie = !versus || j.camp === soi.camp;
     tag.hidden = true;
     // Friends are always marked, opponents only when in sight.
-    if (j.hp && (allie || wallHit(cam.position, j.pos) === Infinity)) {
+    if (j.hp && (allie || wallHit(cam.position, a.position.add(V(0, yeux(j), 0))) === Infinity)) {
       tag.textContent =
         format.places === 2 ? (versus ? "RIVAL" : "ALLIÉ") : j.nom;
       project(tag, a.position.add(V(0, (j.bas ? 1.05 : 1.68) + 0.52, 0)));
@@ -3824,10 +3917,16 @@ function pose() {
     y: yaw,
     c: keys.has("control"),
     n: lancers,
+    h: elapsed,
   };
 }
 function sync() {
-  if (elapsed - lastSent < 0.048) return;
+  if (!guest)
+    for (const j of joueurs) {
+      const q = montre(j);
+      j.trace.noter(elapsed, q.x, q.y, q.z);
+    }
+  if (elapsed - lastSent < (guest ? 0.03 : 0.048)) return;
   lastSent = elapsed;
   if (guest) {
     send({ t: "pose", ...pose() });
@@ -3837,16 +3936,18 @@ function sync() {
     t: "frame",
     score,
     remaining,
+    // The others are sent as they are shown here: already smoothed.
     joueurs: joueurs.map((j) => [
       j.place,
-      ...j.pos.asArray(),
-      j.yaw,
+      ...montre(j).asArray(),
+      j === soi ? yaw : j.avatar!.root.rotation.y,
       j.bas,
       j.tirs,
       j.hp,
       j.retour,
       j.elims,
       j.exposition,
+      j.echo,
     ]),
     wave,
     kills,
@@ -3880,6 +3981,7 @@ function sync() {
       p.mesh.uniqueId,
       p.w,
       ...p.mesh.position.asArray(),
+      p.hostile ? -1 : p.tireur,
     ]),
   });
 }
@@ -3890,19 +3992,23 @@ const lieu = (p: unknown[]) =>
 function readFrame(m: any) {
   score = m.score;
   remaining = m.remaining;
-  for (const [place, x, y, z, cap, bas, tirs, vie, retour, elims, expo] of m.joueurs) {
+  const h = Number(m.elapsed) || 0;
+  horloge.recu(h, ici());
+  for (const [place, x, y, z, cap, bas, tirs, vie, retour, elims, expo, echo] of m.joueurs) {
     const j = joueur(place);
     if (!j || !lieu([x, y, z, cap])) continue;
     j.elims = elims;
     j.retour = retour;
     if (j !== soi) {
-      j.pos.set(x, y, z);
-      j.yaw = cap;
       j.bas = !!bas;
+      j.pos.set(x, y + yeux(j), z);
+      j.yaw = cap;
+      j.piste.noter(h, x, y, z, cap);
       j.tirs = Number(tirs) || 0;
       j.hp = vie;
       continue;
     }
+    if (echo) retard += (clamp(elapsed - echo, 0, 2) - retard) * (retard ? 0.05 : 1);
     if (vie < hp) {
       etreTouche();
       damageTime = 0.24;
@@ -3939,11 +4045,13 @@ function readFrame(m: any) {
       e.hp = life;
     }
     seen.add(e);
-    e.but = [x, y, z, rot];
+    (e.piste ??= new Piste()).noter(h, x, y, z, rot);
     if (k === 7) e.corps.enVol = y > walk(x, z) + 0.25;
     sentir(e, odeur === 2 ? "munster" : odeur === 1 ? "lard" : undefined);
     if (life < e.hp) {
-      e.corps.toucher(e.hp - life);
+      // Already flinching, when the shot was ours.
+      if (elapsed - (e.promis ?? -9) < 1) e.promis = undefined;
+      else e.corps.toucher(e.hp - life);
       if (!e.odeur && Math.random() < 0.6) crier(voixDe(e), "mal", e.root.position, 1, grave(e));
     }
     e.hp = life;
@@ -3966,24 +4074,25 @@ function readFrame(m: any) {
     if (rebuild) model(s);
   });
   const ids = new Set<number>();
-  for (const [id, w, x, y, z] of m.shots) {
+  for (const [id, w, x, y, z, a] of m.shots) {
+    if (a === moi) continue; // ours has long been on its way
     ids.add(id);
     if (!ghosts.has(id))
-      ghosts.set(
-        id,
-        ball(
+      ghosts.set(id, {
+        mesh: ball(
           "Lancer",
           w === 7 ? 0.06 : 0.22,
-          V(),
+          V(x, y, z),
           V(1, 1, 1),
           material("food" + w, data[w].color),
         ),
-      );
-    ghosts.get(id)!.position.set(x, y, z);
+        piste: new Piste(),
+      });
+    ghosts.get(id)!.piste.noter(h, x, y, z);
   }
   for (const [id, g] of ghosts)
     if (!ids.has(id)) {
-      g.dispose();
+      g.mesh.dispose();
       ghosts.delete(id);
     }
 }
@@ -4015,10 +4124,15 @@ function receive(m: any, place: number) {
     j.bas = !!m.c;
     j.yaw = m.y;
     j.tirs = Number(m.n) || 0;
+    if (Number.isFinite(m.h)) {
+      j.echo = m.h;
+      j.horloge.recu(m.h, ici());
+      j.piste.noter(m.h, m.p[0], m.p[1] - yeux(j), m.p[2], m.y);
+    }
     if (
       active &&
       m.t === "shoot" &&
-      j.repos <= 0.015 &&
+      j.repos <= CREDIT &&
       Number.isInteger(m.w) &&
       j.stock[m.w] > 0 &&
       Array.isArray(m.dir) &&
@@ -4026,13 +4140,14 @@ function receive(m: any, place: number) {
       m.dir.every(Number.isFinite)
     ) {
       j.stock[m.w]--;
-      j.repos = data[m.w].delay * 0.88;
+      j.repos += data[m.w].delay * 0.88;
       createProjectile(
         m.w,
         j.pos.clone(),
         Vector3.FromArray(m.dir).normalize(),
         false,
         place,
+        { n: j.tirs, recul: recul(elapsed, m.vu) },
       );
     }
     return;
@@ -4060,17 +4175,30 @@ function receive(m: any, place: number) {
   if (m.t === "prime") toucherPrime(!!m.plein);
   if (m.t === "velo") raconterVelo(!!m.touche);
   if (m.t === "mort") faireDePart(m.v, m.a);
-  if (m.t === "zone") zone(Vector3.FromArray(m.p), m.w);
-  if (m.t === "impact")
+  if (m.t === "zone") {
+    const p = Vector3.FromArray(m.p),
+      deja = m.a === moi ? zones.find((z) => z.attendue && z.n === m.k && z.kind === m.w) : undefined;
+    if (deja) deja.attendue = 0;
+    if (deja && Math.hypot(deja.pos.x - p.x, deja.pos.z - p.z) < 0.8) return;
+    if (deja) {
+      // It has landed elsewhere: the host is right.
+      deja.mesh.material?.dispose();
+      deja.root.dispose();
+      zones.splice(zones.indexOf(deja), 1);
+    }
+    zone(p, m.w, m.a, m.k);
+  }
+  if (m.t === "impact" && m.a !== moi)
     heurter(Vector3.FromArray(m.p), Vector3.FromArray(m.n), m.m, m.w);
   if (m.t === "choc") secouer(Vector3.FromArray(m.p));
   if (m.t === "gain") annoncer(m.n, m.motif, m.fort);
   if (m.t === "hit") {
-    hitTime = 0.32;
+    const senti = pressenties.shift() !== undefined;
+    if (!senti) hitTime = 0.32;
     resultUntil = elapsed + 0.9;
     $("result").textContent =
       m.life > 0 ? "−" + m.n + " PV · " + m.life + " PV restants" : "K.-O.";
-    if (m.z === "tete") son(["tete1", "tete2"]);
+    if (m.z === "tete" && !senti) son(["tete1", "tete2"]);
     if (m.life <= 0 && m.r) commenter({ tete: m.z === "tete", boss: !!m.b, pv: hp });
   }
 }
@@ -4580,12 +4708,17 @@ function update(dt: number, realDt = dt) {
         Math.ceil(baits[0].time) +
         " s"
       : "";
+    if (online)
+      for (const e of enemies) {
+        const p = e.root.position;
+        (e.piste ??= new Piste()).noter(elapsed, p.x, p.y, p.z, e.root.rotation.y);
+      }
     for (const p of [...projectiles]) {
       if (!active) break;
       advance(p, dt);
     }
     origine = moi;
-  }
+  } else for (const p of [...projectiles]) advance(p, dt);
   if (mountain)
     $("alt").textContent =
       Math.round(1150 + walk(pos.x, pos.z)) + " m · altitude";
@@ -4594,6 +4727,7 @@ function update(dt: number, realDt = dt) {
   markers();
   for (const z of [...zones]) {
     z.time -= dt;
+    if (z.attendue && elapsed > z.attendue) z.time = 0;
     if (z.kind !== 6 && z.time > 0.8) effets.nuee(z.pos, z.radius, z.kind, dt);
     if (z.kind === 6)
       (z.mesh.material as StandardMaterial).alpha =
@@ -4888,6 +5022,9 @@ function begin() {
     started = true;
   }
   clockBase = performance.now();
+  // The clocks have not run together during the pause.
+  horloge.oublier();
+  for (const j of joueurs) j.horloge.oublier();
   active = true;
   $<HTMLDetailsElement>("aide").open = $<HTMLDetailsElement>("manual").open = false;
   $("overlay").hidden = true;
@@ -5354,6 +5491,9 @@ export async function init() {
         remote: autres()[0]?.pos,
         respawn,
         gameover,
+        retard,
+        delai: horloge.delai,
+        ghosts: ghosts.size,
       };
     },
     scene,
