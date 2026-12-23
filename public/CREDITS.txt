@@ -25,6 +25,9 @@ marcaire / charles, lanceur / george, bucheron / peter_yearsley,
 traileur / stuart_bell, vtt / estelle, patron / javert.
 Two lines of the bucheron ("Ferme ta gueule !", "Putain de merde !") are real recordings
 supplied by the author of the game; they are not covered by the licence below.
+Six lines shared by the human rivals (voix21_communes.mp3) are excerpts from the television series
+Kaamelott, supplied by the author of the game. All rights remain with their owners; they are not
+covered by any licence given here.
 Kyutai, https://huggingface.co/kyutai/pocket-tts-without-voice-cloning
 https://huggingface.co/kyutai/tts-voices
 Model and voice bank MP3s (voix14_*) under CC BY 4.0

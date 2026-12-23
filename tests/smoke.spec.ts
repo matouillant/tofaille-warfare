@@ -36,8 +36,8 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
     });
   });
   await page.mouse.click(640, 360);
-  // Eye level is face level: 34 becomes 75.
-  await expect(page.locator("#result")).toContainText("TÊTE ! −75 PV", {
+  // Eye level is face level: 27 becomes 59.
+  await expect(page.locator("#result")).toContainText("TÊTE ! −59 PV", {
     timeout: 20000,
   });
   await page.keyboard.press("6");
@@ -70,7 +70,7 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
     c.y = 1.68;
     return [wall, door, pig.hp];
   });
-  expect(result).toEqual([0, 34, 0]);
+  expect(result).toEqual([0, 27, 0]);
   await expect(page.locator("#weaponName")).toHaveText("Lard appât");
   for (const w of [4, 2, 3, 1]) {
     await page.evaluate((w) => {

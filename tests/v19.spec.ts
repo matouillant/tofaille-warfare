@@ -109,7 +109,7 @@ test("Mobile : tir automatique, arme gardée en main, danger signalé, demi-tour
     g.hp = 50;
     for (let i = 0; i < 5; i++) g.damageEnemy(g.convoquer(0, 0, -21), 999);
     const prime = g.hp;
-    // Alone on a phone, the breath comes back, up to a point.
+    // Nothing comes back by itself.
     g.vague([]);
     g.hp = 20;
     for (let i = 0; i < 500; i++) g.pas(1 / 30);
@@ -122,7 +122,7 @@ test("Mobile : tir automatique, arme gardée en main, danger signalé, demi-tour
   expect(r.face).toBeLessThan(0.15);
   expect(r.coup).toEqual({ pris: true, arcs: 1, serie: 0 });
   expect(r.prime).toBe(75);
-  expect(r.souffle).toBe(60);
+  expect(r.souffle).toBe(20);
   // Walking over a weapon fills the bag and leaves the hand alone.
   const avant = await page.locator("#weaponName").textContent();
   const pris = await page.evaluate(() => {

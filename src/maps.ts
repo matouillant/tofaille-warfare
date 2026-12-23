@@ -7,10 +7,8 @@ export type Carte = {
   short: string;
   detail: string;
   goal: string;
-  hints: string[];
-  loot: number[][];
-  /** Rifle, noisette and pies; the usual places when absent. */
-  rares?: number[][];
+  /** Blueberry pies. Weapons have no place of their own: it is drawn for each game. */
+  tartes: Lieu[];
   /** Building with an open door; the usual one when absent. */
   porte?: Lieu;
   piles?: Lieu[];
@@ -32,22 +30,10 @@ export const maps: Carte[] = [
     short: "Ferme",
     detail: "Prairie · Combat rapproché",
     goal: "Défends la ferme-auberge",
-    hints: [
-      "Entre dans la ferme, au fond de la salle",
-      "Cherche la clôture ouest",
-      "Cherche la meule à droite de la ferme",
-    ],
-    loot: [
-      [4, -3, -2],
-      [4, 13, -16],
-      [4, -17, -6],
-      [4, 22, 8],
-      [5, 8, 0],
-      [5, -11, -13],
-      [5, 19, -9],
-      [1, 0, 13],
-      [2, -18, 4],
-      [3, 17, 12],
+    tartes: [
+      [5, -12],
+      [-6, -3],
+      [0, 19],
     ],
   },
   {
@@ -58,22 +44,10 @@ export const maps: Carte[] = [
     short: "Scierie",
     detail: "Rivière · Deux ponts et un gué",
     goal: "Tiens les deux rives",
-    hints: [
-      "Rejoins le grand hangar de la scierie",
-      "Traverse la passerelle ouest",
-      "Va derrière les piles de bois à l’est",
-    ],
-    loot: [
-      [4, -4, -1],
-      [4, 4, 13],
-      [4, 20, -10],
-      [4, -21, -9],
-      [5, 8, -7],
-      [5, -11, 15],
-      [5, 24, 16],
-      [1, 9, 12],
-      [2, -20, 14],
-      [3, 25, -4],
+    tartes: [
+      [5, -12],
+      [-6, -3],
+      [0, 19],
     ],
     piles: [
       [-8, -4],
@@ -98,22 +72,10 @@ export const maps: Carte[] = [
     short: "Crêtes",
     detail: "Montagne · Fort dénivelé",
     goal: "Défends le col",
-    hints: [
-      "Monte jusqu’à la croix du col",
-      "Descends dans le vallon à gauche",
-      "Rejoins le cairn sur la pente est",
-    ],
-    loot: [
-      [4, -3, -3],
-      [4, 9, 14],
-      [4, -13, -20],
-      [4, 17, -8],
-      [5, 8, -13],
-      [5, -12, 9],
-      [5, -9, 33],
-      [1, 2, 27],
-      [2, -22, -14],
-      [3, 20, 14],
+    tartes: [
+      [5, -12],
+      [-6, -3],
+      [0, 19],
     ],
   },
 ];
@@ -127,26 +89,9 @@ export const solos: Carte[] = [
     short: "La cour",
     detail: "Pré clos · Combat rapproché",
     goal: "Tiens la cour",
-    hints: [
-      "Entre dans la ferme, au fond de la salle",
-      "Cherche derrière les piles de bois à l’est",
-      "Cherche au fond du pré, au sud",
-    ],
-    loot: [
-      [4, -4, -12],
-      [4, 14, -15],
-      [4, 26, 6],
-      [5, 9, 0],
-      [5, 13, -21],
-      [1, 0, 13],
-      [2, 20, -2],
-      [3, 4, -24],
-    ],
-    rares: [
-      [6, -12, -5],
-      [7, 15, 12],
-      [8, 7, -11],
-      [8, -9, 1],
+    tartes: [
+      [7, -11],
+      [-9, 1],
     ],
     porte: [25, -14],
     piles: [
@@ -169,26 +114,9 @@ export const solos: Carte[] = [
     short: "Le bief",
     detail: "Torrent · Trois ponts à tenir",
     goal: "Tiens les trois ponts",
-    hints: [
-      "Rejoins le grand hangar de la scierie",
-      "Traverse la passerelle ouest",
-      "Va derrière les piles de bois à l’est",
-    ],
-    loot: [
-      [4, -4, -9],
-      [4, -4, 18],
-      [4, 25, -5],
-      [5, 9, -8],
-      [5, -12, 14],
-      [1, 9, 12],
-      [2, -16, -5],
-      [3, 27, 14],
-    ],
-    rares: [
-      [6, -10, -14],
-      [7, 19, 20],
-      [8, 6, -14],
-      [8, 0, 22],
+    tartes: [
+      [6, -14],
+      [0, 22],
     ],
     porte: [21, -14],
     piles: [
@@ -212,26 +140,9 @@ export const solos: Carte[] = [
     short: "Le col",
     detail: "Chaume · Rochers et pentes",
     goal: "Tiens le col",
-    hints: [
-      "Monte jusqu’à la croix du col",
-      "Cherche entre les rochers à l’ouest",
-      "Rejoins le cairn sur la pente est",
-    ],
-    loot: [
-      [4, -4, -3],
-      [4, 11, 15],
-      [4, -14, 25],
-      [5, 9, 3],
-      [5, -9, 12],
-      [1, 3, 26],
-      [2, -18, 8],
-      [3, 20, 20],
-    ],
-    rares: [
-      [6, -10, 0],
-      [7, 14, 29],
-      [8, 7, -7],
-      [8, -4, 18],
+    tartes: [
+      [7, -7],
+      [-4, 18],
     ],
     porte: [22, 0],
     rocs: [
@@ -328,6 +239,8 @@ export function bridge(x: number, z: number) {
 export function floor(x: number, z: number) {
   return bridge(x, z) ? 0.12 : terrain(x, z);
 }
+/** Every weapon is on every map; the common ones several times on the large maps. */
+export const provisions = grande ? [1, 2, 3, 4, 4, 4, 4, 5, 5, 5, 6, 7] : [1, 2, 3, 4, 4, 4, 5, 5, 6, 7];
 export function clear(x: number, z: number): boolean {
   return (
     (mill &&
@@ -341,7 +254,7 @@ export function clear(x: number, z: number): boolean {
     (!!enclos && dedans(x, z, -1.4) && !dedans(x, z, 1.2)) ||
     bouts.some(([a, b]) => Math.hypot(x - a, z - b) < 6) ||
     (Math.abs(x - trail(z)) < 2.6 && Math.abs(z) < 66 && !(meadow && z > 6 && z < 16)) ||
-    level.loot.some(([, a, b]) => Math.hypot(x - a, z - b) < 2.4)
+    level.tartes.some(([a, b]) => Math.hypot(x - a, z - b) < 2.4)
   );
 }
 /** Doors rivals walk out of, and the ends of the trail. */

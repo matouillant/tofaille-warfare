@@ -85,15 +85,15 @@ for (const mode of ["duel", "chrono", "coop"])
           });
         await ready();
       }
-      for (let i = 1; i <= 3; i++) {
+      for (let i = 1; i <= 4; i++) {
         await b.evaluate(() => {
           (window as any).__game.selectWeapon(0);
           (window as any).__game.fire();
         });
-        if (i < 3)
+        if (i < 4)
           await expect
             .poll(async () => (await game(a))[1], { timeout: 12000 })
-            .toBe(100 - 34 * i);
+            .toBe(100 - 27 * i);
         else
           await expect.poll(() => score(b), { timeout: 12000 }).toEqual([0, 1]);
       }
@@ -153,7 +153,7 @@ for (const mode of ["duel", "chrono", "coop"])
             () => p.evaluate(() => (window as any).__game.enemyList[0].hp),
             { timeout: 12000 },
           )
-          .toBe(125);
+          .toBe(141);
       // The guest hears about what he knocks out, and from where he is struck.
       await a.evaluate(() => {
         const g = (window as any).__game,

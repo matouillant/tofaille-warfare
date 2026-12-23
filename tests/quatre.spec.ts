@@ -127,7 +127,7 @@ test("2 vs 2 : équipes, tir allié sans effet, score commun", async ({ browser 
   });
   await c.waitForTimeout(500);
   await c.evaluate(() => (window as any).__game.fire());
-  await expect.poll(async () => (await etat(b)).hp[0], { timeout: 12000 }).toBe(66);
+  await expect.poll(async () => (await etat(b)).hp[0], { timeout: 12000 }).toBe(73);
   // A pause and a departure do not end the match.
   await b.keyboard.press("Escape");
   for (const p of pages) await expect(p.locator("#overlay")).toBeVisible({ timeout: 12000 });

@@ -1,3 +1,4 @@
+import communes from "./communes.json";
 import reperes from "./reperes.json";
 import { actif } from "./cave";
 import type { Vector3 } from "@babylonjs/core";
@@ -220,10 +221,11 @@ let demande = 0,
   niveau = 0.85;
 let bus: GainNode | undefined;
 
+/** Share of the attacks shouted with a line that all human rivals have in common. */
+const PART_COMMUNE = 0.6;
+const repliquesCommunes = Object.values(communes);
 // Exhaust each set of takes before drawing again, including across bag boundaries.
-function choisir(role: Role, scene: Situation) {
-  const cle = role + scene;
-  const prises = reperes[role][scene];
+function choisir(cle: string, prises: number[][]) {
   const sac = sacs.get(cle) ?? { libre: [] as number[], dernier: -1 };
   if (!sac.libre.length) sac.libre = prises.map((_, i) => i);
   const choix = sac.libre.filter((i) => i !== sac.dernier);
@@ -268,14 +270,18 @@ async function parler(
     libre = debut + 0.9;
   } else couperVoix();
   const id = ++demande;
-  const b = await tampon("voix14_" + role);
+  const commune = situation === "attaque" && Math.random() < PART_COMMUNE;
+  const b = await tampon(commune ? "voix21_communes" : "voix14_" + role);
   if (!b || demande !== id || !niveau) return false;
   if (
     position &&
     (audio.state !== "running" || audio.currentTime - debut > 0.9)
   )
     return false;
-  const [offset, duree] = choisir(role, situation);
+  // One bag for everybody: no two rivals in a row shout the same thing.
+  const [offset, duree] = commune
+    ? choisir("communes", repliquesCommunes)
+    : choisir(role + situation, reperes[role][situation]);
   const source = audio.createBufferSource();
   const gain = audio.createGain();
   if (!bus) {

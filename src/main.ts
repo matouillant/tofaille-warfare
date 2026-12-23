@@ -91,6 +91,7 @@ import {
   ramener,
   lisiere,
   cloture,
+  provisions,
 } from "./maps";
 import { entry, body, floorHit, type Bounds as Volume } from "./contacts";
 import {
@@ -203,7 +204,7 @@ const data = [
     type: "PROJECTILE DIRECT",
     count: Infinity,
     delay: 0.32,
-    damage: 34,
+    damage: 27,
     speed: 30,
     radius: 0,
     color: "#b99353",
@@ -1719,6 +1720,9 @@ function convier(distribution: number[], premier = 0.2) {
   }
 }
 const champs = [0, 1, 2, 3].map(() => new Champ());
+/** Where one can walk to from the start, worked out once. */
+const acces = new Champ();
+let accesPret = false;
 function retire(e: Enemy) {
   e.corps.dispose();
   e.root.dispose();
@@ -1834,12 +1838,9 @@ function afficherSerie() {
 let alertes: Alertes,
   fondCarte: HTMLCanvasElement | undefined,
   carteA = 0,
-  touche = -99, // last time struck
-  repit = 0,
   pivot = 0; // what is left of an about-turn
 /** Somebody has just struck, from there. */
 function etreTouche(de?: { x: number; z: number }) {
-  touche = elapsed;
   commentateur.touche();
   if (de) alertes?.coup(de.x, de.z, elapsed);
 }
@@ -1854,13 +1855,6 @@ function surveiller(dt: number) {
     yaw += pas;
     pivot = Math.abs(pivot - pas) < 1e-4 ? 0 : pivot - pas;
   }
-  // On a phone and alone, getting one's breath back is enough to stay in the game.
-  if (mobile && !online && hp > 0 && hp < 60 && elapsed - touche > 5) {
-    repit += dt * 6;
-    const n = Math.floor(repit);
-    repit -= n;
-    hp = Math.min(60, hp + n);
-  } else repit = 0;
   const o = { x: cam.position.x, z: cam.position.z, cap: yaw },
     l = innerWidth,
     h = innerHeight,
@@ -2246,21 +2240,23 @@ type Supply = {
   hp: number;
   ready: number;
   label: HTMLElement;
-  anchor: Vector3;
+  anchor?: Vector3; // pies only
   home: Vector3;
 };
 const supplies: Supply[] = [];
 let tracked = 4;
 const clues = [
   "Disponible dès le départ",
-  ...level.hints,
-  "Cueille les buissons bleus dans la clairière",
+  "Cherche la marmite : elle change de place à chaque partie",
+  "Cherche la caisse de saucissons : elle change de place à chaque partie",
+  "Cherche la caisse de munsters : elle change de place à chaque partie",
+  "Cueille les buissons bleus",
   "Abats un cochon puis ramasse le lard",
-  "Repère les bonbons verts vers le sud-ouest",
-  "Rejoins le râtelier à l’est. Clic droit ou V pour zoomer",
+  "Repère les bonbons verts",
+  "Trouve le râtelier. Clic droit ou V pour zoomer",
 ];
 const specs = [
-  "34 dégâts · Tir droit, réserve illimitée",
+  "27 dégâts · Tir droit, réserve illimitée",
   "65 dégâts · Rayon 5 m, ralentit 6 s",
   "44 dégâts par passage · Traverse et revient",
   "24 à l’impact · 6 m · Poison croissant pour tous, 8 s",
@@ -2419,7 +2415,7 @@ async function vegetation() {
         (mill && Math.abs(z - 4) < 4.4) ||
         (meadow && Math.abs(x) < 6 && z > 6 && z < 16) ||
         batie(x, z) ||
-        level.loot.some(([, u, v]) => Math.hypot(x - u, z - v) < 1)
+        level.tartes.some(([u, v]) => Math.hypot(x - u, z - v) < 1)
       )
         continue;
       const count = list === grass ? 1 : 3;
@@ -2440,34 +2436,55 @@ async function vegetation() {
     }
   }
 }
-// Pick a valid resource point around a named landmark, including on respawns.
-function chooseHome(w: number, anchor: Vector3, self?: Supply) {
-  const spread =
-    w === 1 && meadow ? 1.75 : w === 1 && mill ? 2.45 : w === 4 ? 5.8 : 4;
-  for (let k = 0; k < 100; k++) {
-    const angle = rng(0, Math.PI * 2),
-      distance = rng(0.55, spread);
-    const x = anchor.x + Math.sin(angle) * distance,
-      z = anchor.z + Math.cos(angle) * distance;
+/** How far from the centre weapons may be on a map without a fence. */
+const ETENDUE = 34;
+/**
+ * A place for a weapon, anywhere on the map: nobody knows it in advance. Pies stay around
+ * their usual spot (`anchor`), since a wounded player has no time to search.
+ */
+function chooseHome(w: number, anchor?: Vector3, self?: Supply) {
+  const { x: cx, z: cz, r } = level.enclos ?? { x: 0, z: 0, r: ETENDUE };
+  let secours: Vector3 | undefined;
+  for (let k = 0; k < 400; k++) {
+    const a = rng(0, Math.PI * 2),
+      // As many per square metre near the edge as in the middle.
+      d = anchor ? rng(0.55, 4) : Math.sqrt(rng(0, 1)) * r,
+      x = (anchor?.x ?? cx) + Math.sin(a) * d,
+      z = (anchor?.z ?? cz) + Math.cos(a) * d;
     if (
       blocked(x, z, w === 5 ? 1.46 : 0.75) ||
-      !dedans(x, z, 1.8) ||
+      (accesPret && !Number.isFinite(acces.distance(x, z))) ||
+      !dedans(x, z, 2.2) ||
       (mill && Math.abs(z - 4) < 5.35) ||
-      Math.hypot(x, z + 7) < 3 ||
+      Math.hypot(x, z + 7) < (anchor ? 3 : 8) ||
       depart(x, z) ||
       (Math.abs(x) < (w === 5 ? 1.6 : 0.9) && z < 8 && z > -8)
     )
       continue;
+    const libre = (ecart: number, lot = (_: Supply) => true) =>
+      !supplies.some((s) => s !== self && lot(s) && Math.hypot(s.home.x - x, s.home.z - z) < ecart);
+    if (!libre(2.7)) continue;
+    const lieu = V(x, walk(x, z), z);
+    // Boulders are wider than what stops a walker: nothing may lie inside one.
     if (
-      supplies.some(
-        (s) => s !== self && Math.hypot(s.home.x - x, s.home.z - z) < 2.7,
+      [0, 0.6, -0.6].some((u) =>
+        [0, 0.6, -0.6].some((v) => wallHit(lieu.add(V(u, 1.68, v)), lieu.add(V(0, 0.4, 0))) !== Infinity),
       )
     )
       continue;
-    if (self && Math.hypot(self.home.x - x, self.home.z - z) < 1) continue;
-    return V(x, walk(x, z), z);
+    if (anchor) return lieu;
+    secours ??= lieu;
+    if (
+      libre(5.5) &&
+      libre(15, (s) => s.w === w) &&
+      // Neither under the low branches of a fir nor under somebody's nose.
+      !troncs.some(([u, v]) => Math.hypot(u - x, v - z) < 2.4) &&
+      loinDe(x, z) > 9 &&
+      (!self || Math.hypot(self.home.x - x, self.home.z - z) > 10)
+    )
+      return lieu;
   }
-  return anchor.clone();
+  return secours ?? anchor?.clone() ?? V(cx, walk(cx, cz), cz);
 }
 // A single flood fill per piece of bacon, shared by every attracted rival.
 function scentField(pos: Vector3) {
@@ -2648,21 +2665,12 @@ function resetSupplies() {
   labels.clear();
   tracked = 4;
   resultUntil = hitTime = damageTime = 0;
-  for (const [w, x, z] of [
-    ...level.loot,
-    ...(level.rares ?? [
-      [6, -12, -11],
-      [7, 13, -5],
-      [8, 5, -12],
-      [8, -6, -3],
-      [8, 0, 19],
-    ]),
-  ]) {
+  for (const [w, x, z] of [...provisions.map((w) => [w]), ...level.tartes.map(([x, z]) => [8, x, z])]) {
     const root = new TransformNode(w === 5 ? "Cochon" : "Récolte", scene),
       label = document.createElement("div");
     label.className = "pin";
     $("hud").append(label);
-    const anchor = V(x, walk(x, z), z),
+    const anchor = w === 8 ? V(x, walk(x, z), z) : undefined,
       home = chooseHome(w, anchor);
     root.position.copyFrom(home);
     const s: Supply = {
@@ -2670,7 +2678,7 @@ function resetSupplies() {
       anchor,
       label,
       w,
-      hp: w === 5 ? 60 : 0,
+      hp: w === 5 ? 52 : 0,
       ready: 0,
       home,
       pas: rng(0, 6),
@@ -2718,10 +2726,10 @@ function gather() {
     if (guest ? s.ready : s.ready > elapsed) continue;
     if (s.ready) {
       s.ready = 0;
-      s.home = chooseHome(w, s.anchor, s);
+      s.home = chooseHome(w, s.anchor, s); // never twice in the same place
       root.setEnabled(true);
       root.position.copyFrom(s.home);
-      s.hp = w === 5 ? 60 : 0;
+      s.hp = w === 5 ? 52 : 0;
       model(s);
     }
     if (s.hp && !guest) {
@@ -4726,7 +4734,6 @@ function reset() {
   proposer(-1);
   rappel = 0;
   pivot = surCible = medailleFin = carteA = 0;
-  touche = -99;
   soi.suite = 0;
   commentateur.recommencer();
   alertes.vider();
@@ -4892,7 +4899,7 @@ function begin() {
   void resterAllume(true);
   silence(false);
   prechauffer(
-    "tir verrou explosion1 explosion2 corps1 corps2 tete1 tete2 terre1 terre2 bois1 bois2 pierre1 ecrase1 ecrase2 lancer1 lancer2 pas1 pas2 pas3 pas4 vague boss".split(" "),
+    "tir verrou explosion1 explosion2 corps1 corps2 tete1 tete2 terre1 terre2 bois1 bois2 pierre1 ecrase1 ecrase2 lancer1 lancer2 pas1 pas2 pas3 pas4 vague boss voix21_communes".split(" "),
   );
   nappe("ambiance_foret", 0.32);
   if (mill) nappe("ambiance_eau", 0.2);
@@ -5260,6 +5267,8 @@ export async function init() {
           : 0,
     blocked,
   );
+  acces.tout(0, -7);
+  accesPret = true;
   avancement(0.93);
   heldObject(0);
   gesture(0, 0);

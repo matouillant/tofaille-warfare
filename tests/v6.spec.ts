@@ -61,6 +61,8 @@ test("Munster cumulatif, soin, sanglier, noyau et pastille à retardement", asyn
     const v = (x: number, y: number, z: number) => g.position.set(x, y, z);
     const goat = g.enemyList.find((e: any) => e.kind === 10),
       axe = g.enemyList.find((e: any) => e.kind === 5);
+    // Everybody else out of the line of fire: only the boar is aimed at.
+    g.enemyList.forEach((e: any, i: number) => e.root.position.set(20 + i, 0, -12));
     goat.root.position.set(0, 0, -2);
     g.createProjectile(7, v(0, 0.8, -7), v(0, 0, 1));
     g.advance(g.shots.at(-1), 0.05);

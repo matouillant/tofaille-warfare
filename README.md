@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.20.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.21.
 
 ## Jouer
 
@@ -13,7 +13,6 @@ FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-aube
 - Aide à la visée au doigt, forte par défaut : le regard ralentit sur un adversaire, glisse vers lui, et un tir droit qui passe à côté est corrigé de 4,5° au plus (2,5° en légère). Jamais à la souris, ni contre d’autres joueurs.
 - Danger : un arc rouge montre d’où vient le coup, une flèche signale les adversaires proches et hors de vue, la touche X ou le bouton demi-tour fait face au plus pressant.
 - Mini-carte orientée dans le sens du regard : adversaires en rouge, armes en jaune, tartes en rose, équipiers à leur couleur. En compétition, un adversaire n’y apparaît que juste après avoir tiré.
-- Seul sur mobile, les PV remontent doucement jusqu’à 60 après cinq secondes sans être touché.
 - Réglages : sensibilité de la visée, tir automatique, aide à la visée, commandes (deux pouces ou claw à trois doigts), voix, qualité graphique.
 
 ## Fluidité et téléchargements
@@ -78,7 +77,7 @@ Personne n’apparaît sous tes yeux. Les adversaires sortent de la forêt, remo
 
 Trois tartes aux brimbelles par carte rendent chacune jusqu’à 35 PV par proximité, sans dépasser 100. Elles reviennent après 30 s. Suis la flèche verte dès que tu es blessé.
  
-Les adversaires arrivent de directions différentes à chaque partie. Les provisions changent de place dans leur secteur. Pour détourner un groupe, lance du lard derrière lui. À l’impact, les rivaux à moins de 18 m suivent l’odeur pendant 8 secondes. Le compteur affiche combien ont mordu à l’appât.
+Les adversaires arrivent de directions différentes à chaque partie. Toutes les armes sont sur toutes les cartes, à des places tirées au hasard à chaque partie ; une arme ramassée revient ailleurs. Seules les tartes restent dans leur secteur. Pour détourner un groupe, lance du lard derrière lui. À l’impact, les rivaux à moins de 18 m suivent l’odeur pendant 8 secondes. Le compteur affiche combien ont mordu à l’appât.
 
 La ferme, la scierie et les crêtes ont chacune un sol distinct. La végétation comprend des touffes d’herbe et des buissons en 3D.
 
@@ -98,20 +97,18 @@ En multijoueur, les trois grandes cartes ouvertes :
 
 `?libre&carte=ferme` permet de jouer seul sur une grande carte, pour les essais.
 
-Les emplacements ci-dessous concernent la ferme. Les indications du guide en jeu suivent la carte.
-
 Départ avec les patates uniquement. Une arme grisée sert de balise. Sélectionne-la pour afficher une flèche et une distance. Ouvre le guide avec G ou via la pause. La collecte se fait par proximité.
 
 | Arme | Dégâts | Effet et collecte |
 | --- | --- | --- |
-| Patate | 34 | Tir direct illimité |
-| Tofailles | 65 | Ralentit sur 5 m pendant 6 s. Dans la ferme |
-| Saucisson | 44 par passage | Traverse et revient. Clôture ouest |
+| Patate | 27 | Tir direct illimité |
+| Tofailles | 65 | Ralentit sur 5 m pendant 6 s |
+| Saucisson | 44 par passage | Traverse et revient |
 | Munster | 24 sur les rivaux à l’impact | Nuage de 6 m pendant 8 s. 5, 8, 11, 14 PV perdus puis 3 de plus chaque seconde, toi inclus. Sors pour remettre le compteur à zéro. |
 | Brimbelles | 12 par baie | Maintenir le tir. Buissons bleus |
 | Lard | 15 | Appât sur 18 m et fumée sur 7 m pendant 8 s. Abattre un cochon et passer dessus pour prendre le lard |
-| Pastille explosive du sapin | 135 | Rayon de 5,5 m après 1,2 s au sol. Cherche les bonbons verts au sud-ouest. |
-| Mirabelle longue portée | 175 | 10 noyaux sur le râtelier à l’est. Clic droit, V ou bouton ×4 pour la lunette. |
+| Pastille explosive du sapin | 135 | Rayon de 5,5 m après 1,2 s au sol. Bonbons verts. |
+| Mirabelle longue portée | 175 | 10 noyaux sur un râtelier. Clic droit, V ou bouton ×4 pour la lunette. |
 
 La fumée empêche les nouveaux tirs à distance quand tu es dedans. Le cercle jaune estime le premier impact sur le décor sans prévoir les mouvements ennemis. Les ressources reviennent en 25 secondes de jeu, les cochons en 35 secondes. Chaque vague rend 20 PV.
 
@@ -119,7 +116,7 @@ La fumée empêche les nouveaux tirs à distance quand tu es dedans. Le cercle j
 
 Dans **Réglages et aide**, choisis un personnage et clique plusieurs fois sur **Écouter** pour entendre ses réactions. Le curseur **Voix** règle uniquement les dialogues. Le navigateur conserve ce réglage sur cet appareil.
 
-Les six personnages disposent chacun de 19 répliques françaises. Les bûcherons en ont deux de plus, de vrais enregistrements : « Ferme ta gueule ! » quand ils te repèrent ou attaquent, « Putain de merde ! » quand ils prennent un coup ou tombent. Le traileur cherche le ravitaillement, le bûcheron s’inquiète pour son casque et le patron donne des ordres. Les phrases changent selon la situation, y compris quand le lard attire un adversaire ou qu’il entre dans un nuage de munster.
+Les six personnages disposent chacun de 19 répliques françaises. Les bûcherons en ont deux de plus, de vrais enregistrements : « Ferme ta gueule ! » quand ils te repèrent ou attaquent, « Putain de merde ! » quand ils prennent un coup ou tombent. À l’attaque, les six partagent en plus six extraits de la série Kaamelott (`scripts/vivants/communes.py`), tirés six fois sur dix. Le traileur cherche le ravitaillement, le bûcheron s’inquiète pour son casque et le patron donne des ordres. Les phrases changent selon la situation, y compris quand le lard attire un adversaire ou qu’il entre dans un nuage de munster.
 
 ## Rendu et sons
 

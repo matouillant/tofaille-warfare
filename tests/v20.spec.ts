@@ -103,7 +103,7 @@ test("Vététiste kamikaze, allures et résistances", async ({ page }) => {
     const lancer = (f: (d: number) => void) => {
       g.vague([]);
       c.set(0, 1.68, -7);
-      g.hp = 100;
+      g.hp = 60;
       const e = g.convoquer(6, 0, -30),
         points = g.points;
       let max = 0,
@@ -140,7 +140,7 @@ test("Vététiste kamikaze, allures et résistances", async ({ page }) => {
       return (d0 - Math.hypot(p.x, p.z + 7)) / 0.75;
     };
     return {
-      choc: [choc.hors, choc.mort, choc.titre, choc.pv < 80, choc.points, choc.max > 9],
+      choc: [choc.hors, choc.mort, choc.titre, choc.pv < 40, choc.points, choc.max > 9],
       glisse,
       esquive: [esquive.hors, esquive.mort, esquive.titre, esquive.pv, esquive.points > 0],
       loin: [5, 0].map((k) => allure(k, -40)),
@@ -151,7 +151,7 @@ test("Vététiste kamikaze, allures et résistances", async ({ page }) => {
   });
   expect(r.choc).toEqual([true, true, "PERCUTÉ", true, 0, true]);
   expect(r.glisse).toBeGreaterThan(1);
-  expect(r.esquive).toEqual([true, true, "ESQUIVE", 100, true]);
+  expect(r.esquive).toEqual([true, true, "ESQUIVE", 60, true]);
   expect(r.loin[0]).toBeGreaterThan(r.loin[1] * 1.25);
   expect(r.pres[0]).toBeGreaterThan(r.pres[1] * 1.25);
   // A logger is slower still.
