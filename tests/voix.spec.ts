@@ -85,7 +85,7 @@ for (const { texte, scenes, syllabes } of [
     await page.goto("/?libre&carte=scierie");
     const [debut, duree] = reperes.bucheron[scenes[0]].at(-1)!;
     for (const s of scenes) {
-      expect(reperes.bucheron[s].at(-1)).toEqual([debut, duree]);
+      expect(reperes.bucheron[s].at(-1)).toEqual([debut, duree, expect.any(Number)]);
       expect(textes.bucheron[s].at(-1)).toBe(texte);
     }
     // As decoded by the browser: the syllables where expected, silence all around.

@@ -101,11 +101,17 @@ test("2 vs 2 : équipes, tir allié sans effet, score commun", async ({ browser 
         camps: [0, 1, 1, 0],
         noms: ["Ana", "Bob", "Cléo", "Dan"],
       });
-  // Teammates start on the same side, away from the others.
-  const x = await a.evaluate(() =>
-    (window as any).__game.net.joueurs.map((j: any) => Math.sign(j.pos.x)),
-  );
-  expect(x).toEqual([-1, 1, 1, -1]);
+  // Teammates start within reach of each other, far away from the others.
+  const loin = await a.evaluate(() => {
+    const j = (window as any).__game.net.joueurs,
+      d = (p: number, q: number) => Math.hypot(j[p].pos.x - j[q].pos.x, j[p].pos.z - j[q].pos.z);
+    return { amis: [d(0, 3), d(1, 2)], rivaux: [d(0, 1), d(0, 2), d(3, 1), d(3, 2)] };
+  });
+  for (const d of loin.amis) {
+    expect(d).toBeGreaterThan(8);
+    expect(d).toBeLessThan(30);
+  }
+  expect(Math.min(...loin.rivaux)).toBeGreaterThan(55);
   await tirer(a, 0, 3);
   await tirer(a, 1, 2);
   await a.waitForTimeout(400);
@@ -170,7 +176,7 @@ test("Chacun pour soi : quatre camps, crédit du tueur, chrono", async ({ browse
     for (const p of j) for (const q of j) if (p !== q) m = Math.min(m, Math.hypot(p.pos.x - q.pos.x, p.pos.z - q.pos.z));
     return m;
   });
-  expect(ecart).toBeGreaterThan(12);
+  expect(ecart).toBeGreaterThan(40);
   await tirer(a, 2, 1);
   await tirer(a, 2, 3);
   for (const p of pages)
@@ -183,7 +189,14 @@ test("Chacun pour soi : quatre camps, crédit du tueur, chrono", async ({ browse
   await passer(a, 310);
   for (const [p, t] of [[a, "DÉFAITE"], [b, "DÉFAITE"], [c, "VICTOIRE"], [d, "DÉFAITE"]] as const)
     await expect(p.locator("#loadstatus")).toHaveText(t, { timeout: 15000 });
-  await expect(d.locator("#description")).toContainText("Cléo 2 · Bob 1");
+  // The same table for everybody: first the most knocked out, then the least often down.
+  for (const p of pages) {
+    await expect(p.locator("#bilan tr")).toHaveCount(5);
+    expect(await p.locator("#bilan td:nth-child(2)").evaluateAll((l) => l.map((e) => e.firstChild!.firstChild!.textContent!.slice(0, 3)))).toEqual(["Clé", "Bob", "Ana", "Dan"]);
+    expect(await p.locator("#bilan td:nth-child(3)").allTextContents()).toEqual(["2", "1", "0", "0"]);
+    expect(await p.locator("#bilan td:nth-child(4)").allTextContents()).toEqual(["0", "1", "1", "1"]);
+  }
+  await expect(d.locator("#bilan .moi")).toContainText("Dan (toi)");
   await prets(pages);
   await expect.poll(async () => (await etat(d)).score, { timeout: 15000 }).toEqual([0, 0, 0, 0]);
   expect(errors).toEqual([]);

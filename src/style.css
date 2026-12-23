@@ -2876,9 +2876,10 @@ header {
     column-gap: clamp(18px, 3.4vw, 36px);
     align-items: start;
     width: 100%;
-    max-width: 900px;
-    /* The full screen button stands in the corner. */
-    padding-right: 58px;
+    max-width: none;
+  }
+  #overlay {
+    padding: max(12px, var(--mh)) max(18px, var(--md)) max(10px, var(--mb)) 18px;
   }
   .entete {
     position: sticky;
@@ -2905,16 +2906,13 @@ header {
   #overlay[data-vue="multi"] #modes {
     margin-top: 0;
   }
+  /* In the free corner, below the tabs or the players: the choices take the whole width. */
   #ecran {
-    min-width: 0;
-    padding: 0;
-    width: 44px;
-    height: 44px;
-    justify-content: center;
-  }
-  #ecran span {
-    position: absolute;
-    clip-path: inset(50%);
+    top: auto;
+    right: auto;
+    bottom: max(10px, var(--mb));
+    left: max(18px, var(--mg));
+    padding: 0 12px;
   }
   #salle {
     grid-template-columns: 1fr;
@@ -2949,13 +2947,13 @@ header {
     min-height: 48px;
   }
   .contenu #leave {
-    margin-top: 0;
+    margin-top: 6px;
   }
   .contenu #aide {
     margin-top: 2px;
   }
   /* In a room there is more to choose: each title goes beside its buttons. */
-  #overlay[data-vue="salon"] .contenu .choix:not([hidden]):not(:has(#maps)):not(:has(#niveaux[hidden])) {
+  #overlay[data-vue="salon"] .contenu .choix:not([hidden]):not(:has(#maps[hidden])):not(:has(#niveaux[hidden])) {
     display: grid;
     grid-template-columns: 84px 1fr;
     align-items: center;
@@ -2967,5 +2965,172 @@ header {
   }
   #overlay[data-vue="salon"] .contenu #leave {
     padding: 9px;
+  }
+}
+
+/* ---- V0.25 : the end of a game, and the bar of weapons ----------------------- */
+#bilan {
+  margin: 0 0 16px;
+}
+#bilan[hidden],
+#terminer[hidden] {
+  display: none;
+}
+#bilan table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#bilan th {
+  padding: 0 4px 5px;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
+  color: #c9d6c6;
+}
+#bilan td {
+  padding: 7px 4px;
+  text-align: right;
+  background: #10231ce6;
+  border-bottom: 4px solid transparent;
+  background-clip: padding-box;
+}
+#bilan td:first-child {
+  width: 26px;
+  text-align: center;
+  font-weight: 800;
+  border-left: 4px solid var(--camp);
+}
+#bilan :is(th, td):nth-child(2) {
+  text-align: left;
+}
+#bilan td:nth-child(2) {
+  font-weight: 700;
+}
+#bilan td:nth-child(3) {
+  font-size: 17px;
+  font-weight: 800;
+}
+#bilan small {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #ffd98a;
+}
+#bilan .moi td {
+  background-color: #2b4a34e6;
+}
+#overlay:has(#bilan:not([hidden])) {
+  background: #08120ee0;
+}
+#overlay:has(#bilan:not([hidden])) .panel {
+  max-width: 560px;
+}
+#terminer {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  border: 1px solid #cce4ac78;
+  border-radius: 5px;
+  background: #162c25dd;
+  color: #f5fff0;
+  font-size: 14px;
+  font-weight: 700;
+}
+#terminer:hover {
+  background: #436447;
+}
+#terminer + #leave {
+  margin-top: 8px;
+}
+/* On a computer: the players on one side, what they have done on the other. */
+@media (min-width: 1000px) and (min-height: 521px) {
+  #overlay:has(#bilan:not([hidden])) .panel {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: 40px;
+    align-items: start;
+    max-width: 1120px;
+  }
+}
+@media (max-width: 420px) {
+  #bilan table {
+    font-size: 13px;
+  }
+  #bilan :is(th, td):nth-child(7) {
+    display: none;
+  }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  #overlay:has(#bilan:not([hidden])) .panel {
+    max-width: none;
+  }
+  #bilan {
+    margin-bottom: 10px;
+  }
+  #bilan td {
+    padding: 4px;
+    border-bottom-width: 3px;
+  }
+}
+/* The key on a keycap above the weapon; how many are left, in large, next to it. */
+.slot u {
+  top: auto;
+  right: 5px;
+  bottom: 17px;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  text-shadow:
+    0 0 3px #0c1a13,
+    0 0 3px #0c1a13,
+    0 1px 2px #0c1a13;
+}
+.slot.active u {
+  text-shadow:
+    0 0 3px #e4ecd8,
+    0 0 3px #e4ecd8;
+}
+.slot.locked {
+  opacity: 0.5;
+  border-bottom-style: dashed;
+}
+@media not (pointer: coarse) {
+  #inventory {
+    align-items: end;
+  }
+  .slot {
+    overflow: visible;
+    height: 60px;
+  }
+  .slot i {
+    top: -13px;
+    left: 50%;
+    translate: -50%;
+    min-width: 22px;
+    height: 21px;
+    border-radius: 4px;
+    background: #e9efdf;
+    box-shadow: 0 3px 0 #93a28b;
+    color: #17241b;
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 21px;
+  }
+  .slot.active i {
+    background: var(--or);
+    box-shadow: 0 3px 0 #9a7a35;
+  }
+  .slot .vivre {
+    margin-top: 5px;
+  }
+}
+@media (pointer: coarse) {
+  .slot u {
+    bottom: 3px;
+    right: 4px;
+    font-size: 13px;
   }
 }

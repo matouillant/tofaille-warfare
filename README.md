@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.24.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.25.
 
 ## Jouer
 
@@ -9,7 +9,7 @@ FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-aube
 - PC : ZQSD / WASD ou flèches, souris pour viser, clic gauche pour lancer. Molette ou 1–8 pour changer d’objet. Maj : sprint ; espace : saut ; Ctrl : accroupissement ; Échap : pause.
 - Mobile : le manche vient sous le pouce gauche ; poussé à fond vers l’avant, il fait courir. Le pouce droit vise, y compris sans lâcher le bouton de tir. Lancer la partie passe en plein écran, à l’horizontale si le téléphone le permet (iPhone : Partager, puis « Sur l’écran d’accueil »).
 - Changer de carte ou quitter un salon garde le plein écran.
-- Tir automatique au doigt, activé par défaut : l’arme part toute seule quand un adversaire est dans le viseur, sauf les armes en cloche. Au doigt, l’arme en main ne change plus au ramassage : un bouton « Équiper » apparaît à droite pendant douze secondes.
+- Tir automatique au doigt, activé par défaut : l’arme part toute seule quand un adversaire est dans le viseur, sauf les armes en cloche. L’arme en main ne change jamais au ramassage : au doigt, un bouton « Équiper » apparaît à droite pendant douze secondes ; sur ordinateur, l’arme clignote dans la barre et sa touche la prend en main.
 - Aide à la visée au doigt, forte par défaut : le regard ralentit sur un adversaire, glisse vers lui, et un tir droit qui passe à côté est corrigé de 4,5° au plus (2,5° en légère). Jamais à la souris, ni contre d’autres joueurs.
 - Danger : un arc rouge montre d’où vient le coup, une flèche signale les adversaires proches et hors de vue, la touche X ou le bouton demi-tour fait face au plus pressant.
 - Mini-carte orientée dans le sens du regard : adversaires en rouge, armes en jaune, tartes en rose, équipiers à leur couleur. En compétition, un adversaire n’y apparaît que juste après avoir tiré.
@@ -33,6 +33,9 @@ FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-aube
 2. **Inviter** envoie le lien. Les autres peuvent aussi saisir le code de cinq caractères et toucher **Rejoindre**.
 3. Personne n’annonce le nombre de joueurs : le jeu proposé suit le nombre de présents. L’hôte choisit coop ou compétition, la difficulté, la fin de partie et, à quatre, 2 contre 2 ou chacun pour soi. En 2 contre 2, **Changer d’équipe** permet de choisir son camp.
 4. Les invités touchent **Je suis prêt**, l’hôte touche **Lancer**. Échap met tout le monde en pause, et tous doivent reprendre.
+5. À la fin, un tableau classe les joueurs : éliminations, morts, dégâts, précision, meilleure série. L’hôte peut alors changer de carte, de jeu ou de difficulté et relancer, sans que personne ne quitte le salon. Pendant une partie, il passe par la pause puis **Arrêter la partie et changer de jeu**.
+
+Les joueurs partent loin les uns des autres : une vingtaine de mètres en coop, plus de soixante en compétition, à des endroits différents à chaque manche.
 
 L’hôte peut quitter l’écran un moment pour envoyer le code : le salon l’attend, et les invités réessaient seuls pendant deux minutes.
 
@@ -74,12 +77,12 @@ Personne n’apparaît sous tes yeux. Les adversaires sortent de la forêt, remo
 
 - Tête : dégâts × 2,2 (× 1,7 sur un boss). Corps : × 1. Bras, jambes et pattes : × 0,7.
 - Chaque point de dégât rapporte un point, chaque adversaire éliminé une prime, plus élevée pour les espèces difficiles et les boss. Le tout est multiplié par la difficulté.
-- Série : tous les cinq adversaires éliminés sans être touché, +25 PV ; tous les dix, les armes du sac sont aussi rechargées. Les enchaînements sont commentés (`src/commentaires.ts`).
+- Série : tous les cinq adversaires éliminés sans être touché, +25 PV ; tous les dix, les armes du sac sont aussi rechargées. Les enchaînements sont commentés à partir de cinq, puis tous les cinq (`src/commentaires.ts`).
 - Le meilleur score de chaque carte est enregistré dans le navigateur et affiché dans le menu.
 
 Trois tartes aux brimbelles par carte rendent chacune jusqu’à 35 PV par proximité, sans dépasser 100. Elles reviennent après 30 s. Suis la flèche verte dès que tu es blessé.
  
-Les adversaires arrivent de directions différentes à chaque partie. Toutes les armes sont sur toutes les cartes, à des places tirées au hasard à chaque partie ; une arme ramassée revient ailleurs. Seules les tartes restent dans leur secteur. Pour détourner un groupe, lance du lard derrière lui. À l’impact, les rivaux à moins de 18 m suivent l’odeur pendant 8 secondes. Le compteur affiche combien ont mordu à l’appât.
+Les adversaires arrivent de directions différentes à chaque partie. Toutes les armes sont sur toutes les cartes, à des places tirées au hasard à chaque partie ; une arme ramassée revient ailleurs. Sur les grandes cartes, il y en a une vingtaine, jusqu’à plus de 70 mètres du centre. Les tartes restent dans leur secteur, sauf trois de plus sur les grandes cartes. Pour détourner un groupe, lance du lard derrière lui. À l’impact, les rivaux à moins de 18 m suivent l’odeur pendant 8 secondes. Le compteur affiche combien ont mordu à l’appât.
 
 La ferme, la scierie et les crêtes ont chacune un sol distinct. La végétation comprend des touffes d’herbe et des buissons en 3D.
 
@@ -121,6 +124,8 @@ Dans **Réglages et aide**, choisis un personnage et clique plusieurs fois sur *
 Les six personnages disposent chacun de 19 répliques françaises. Les bûcherons en ont deux de plus, de vrais enregistrements : « Ferme ta gueule ! » quand ils te repèrent ou attaquent, « Putain de merde ! » quand ils prennent un coup ou tombent. Ces deux-là sortent deux fois plus souvent que les autres. À l’attaque, les six partagent en plus six extraits de la série Kaamelott (`scripts/vivants/communes.py`), tirés six fois sur dix (quatre pour les bûcherons). Le traileur cherche le ravitaillement, le bûcheron s’inquiète pour son casque et le patron donne des ordres. Les phrases changent selon la situation, y compris quand le lard attire un adversaire ou qu’il entre dans un nuage de munster.
 
 ## Rendu et sons
+
+Tous les sons sont mis au même niveau par `scripts/vivants/volumes.py`, famille par famille, à relancer après tout ajout. Les vrais enregistrements et les extraits passent un peu au-dessus, et les bruitages baissent quand quelqu’un parle.
 
 Sur un PC équipé d’une carte graphique dédiée, sélectionner **Ultra PC** dans **Réglages et aide**. Une carte d’ombre de 4 096 pixels suit le joueur partout dans la vallée. Le soleil est au même endroit dans le ciel, dans les reflets et pour les ombres. S’y ajoute une occlusion ambiante sur les appareils compatibles. Les modes allégés réduisent la résolution du rendu et les effets.
 

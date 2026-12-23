@@ -49,6 +49,22 @@ for (const mode of ["duel", "chrono", "coop"])
     await ready();
     for (const p of pages)
       await p.evaluate(() => (window as any).__game.engine.setHardwareScalingLevel(3));
+    /** Face to face, or side by side against the others: they start far from each other. */
+    const placer = async () => {
+      for (const [p, x, cap] of [
+        [a, versus ? -8 : 0, versus ? Math.PI / 2 : 0],
+        [b, versus ? 8 : 2, versus ? -Math.PI / 2 : 0],
+      ] as const)
+        await p.evaluate(
+          ([x, cap]) => {
+            const g = (window as any).__game;
+            g.scene.activeCamera.position.set(x, g.walk(x, -7) + 1.68, -7);
+            g.viser(cap, 0);
+          },
+          [x, cap],
+        );
+      await a.waitForTimeout(700);
+    };
     const game = (p: typeof a) =>
       p.evaluate(() => {
         const g = (window as any).__game;
@@ -87,6 +103,7 @@ for (const mode of ["duel", "chrono", "coop"])
           });
         await ready();
       }
+      await placer();
       for (let i = 1; i <= 4; i++) {
         await b.evaluate(() => {
           (window as any).__game.selectWeapon(0);
@@ -139,6 +156,7 @@ for (const mode of ["duel", "chrono", "coop"])
       await expect.poll(() => game(a)).toEqual([0, 100, 100, 0]);
       await expect.poll(() => score(b)).toEqual([0, 0]);
     } else {
+      await placer();
       await a.evaluate(() => {
         const g = (window as any).__game;
         g.vague([1, 0]);
@@ -218,9 +236,12 @@ for (const mode of ["duel", "chrono", "coop"])
         const g = (window as any).__game;
         g.supplies.find((s: any) => s.w === 7).root.position.set(2, 0, -7);
       });
-      await expect(b.locator("#weaponName")).toContainText("Mirabelle", {
-        timeout: 10000,
-      });
+      // In the bag, but not in hand: the potato stays there until he says otherwise.
+      await expect(b.locator(".slot.nouvelle")).toContainText("Mirabelle", { timeout: 10000 });
+      await expect(b.locator("#weaponName")).toHaveText("Lance-patates");
+      await b.keyboard.press("8");
+      await expect(b.locator("#weaponName")).toContainText("Mirabelle");
+      await expect(b.locator(".slot.nouvelle")).toHaveCount(0);
       await a.evaluate(() => {
         const g = (window as any).__game;
         g.file.length = 0;

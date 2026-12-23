@@ -93,6 +93,8 @@ test("Répliques communes : tous les ennemis humains, à l’attaque seulement",
           g.hp = 100;
           g.vague([]);
           g.convoquer(6, 0, -17).cri = 99;
+          // However slow the machine, he has time to come and shout.
+          for (let i = 0; i < 80; i++) g.pas(1 / 60);
         });
         await page.waitForTimeout(1500);
         return page.evaluate((l) => (window as any).prises.filter(([, d]: number[]) => l.includes(d)).length, connus);

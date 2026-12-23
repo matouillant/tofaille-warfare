@@ -244,7 +244,9 @@ export function floor(x: number, z: number) {
   return bridge(x, z) ? 0.12 : terrain(x, z);
 }
 /** Every weapon is on every map; the common ones several times on the large maps. */
-export const provisions = grande ? [1, 2, 3, 4, 4, 4, 4, 5, 5, 5, 6, 7] : [1, 2, 3, 4, 4, 4, 5, 5, 6, 7];
+export const provisions = grande
+  ? [1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7, 8, 8, 8]
+  : [1, 2, 3, 4, 4, 4, 5, 5, 6, 7];
 export function clear(x: number, z: number): boolean {
   return (
     (mill &&

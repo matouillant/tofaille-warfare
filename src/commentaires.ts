@@ -17,25 +17,6 @@ export const repliques = {
     "Le premier est offert par la maison.",
     "Voilà, la glace est brisée. Lui aussi.",
   ],
-  double: [
-    "Deux pour le prix d'une patate.",
-    "Livraison groupée, frais de port offerts.",
-    "Ils sont venus ensemble, ils repartent ensemble.",
-    "Et une tournée pour la deux !",
-    "Le deuxième voulait voir. Il a vu.",
-  ],
-  triple: [
-    "Entrée, plat, dessert.",
-    "Trois d'un coup : c'est la formule midi.",
-    "La marmite se vide plus vite que prévu.",
-    "À ce rythme, il va falloir replanter.",
-  ],
-  quadruple: [
-    "C'est plus une bagarre, c'est une récolte.",
-    "Même la mémé a posé son tricot.",
-    "Laisse-en un peu pour la saison prochaine.",
-    "Quatre ! Le marcaire demande ton CV.",
-  ],
   quintuple: [
     "Les Hautes-Vosges passent en vigilance patate.",
     "Purée. Littéralement.",
@@ -69,7 +50,6 @@ export const repliques = {
   ],
   serie5: ["Pas une égratignure. Tu triches ?", "Ils tirent à côté, ou tu danses ?"],
   serie10: ["Intouchable. Même la pluie t'évite.", "Dix ! On te réserve un coin dans la vitrine de la mairie."],
-  serie15: ["T'es plus un joueur, t'es une météo.", "Les rivaux ont créé un groupe de parole."],
   serie20: ["Légende locale. La fanfare est en route.", "On va donner ton nom à un sentier.", "Le ballon d'Alsace demande un autographe."],
   percute: [
     "Le vélo a la priorité. C'est lui qui le dit.",
@@ -134,23 +114,18 @@ export class Commentateur {
     const premier = this.debut;
     this.debut = false;
     if (boss) return dire("BOSS À TERRE", "boss", true);
-    if (this.serie % PALIER === 0) {
-      const n = Math.min(20, this.serie);
-      return dire("SÉRIE DE " + this.serie, ("serie" + n) as Theme, true);
-    }
+    // Rare enough to be a pleasure: nothing under five, then every five.
     const n = this.enchaine;
-    if (n === 2) return dire("DOUBLÉ", "double");
-    if (n === 3) return dire("TRIPLÉ", "triple");
-    if (n === 4) return dire("QUADRUPLÉ", "quadruple", true);
     if (n === 5) return dire("QUINTUPLÉ", "quintuple", true);
-    // Beyond that, only now and then: the joke must not cover the game.
-    if (n > 5) return n % 2 ? undefined : dire("CARNAGE ×" + n, "carnage", true);
+    if (n > 5 && n % 5 === 0) return dire("CARNAGE ×" + n, "carnage", true);
+    if (this.serie === 5 || (this.serie && this.serie % 10 === 0))
+      return dire("SÉRIE DE " + this.serie, ("serie" + Math.min(20, this.serie)) as Theme, true);
     if (premier) return dire("PREMIÈRE PATATE", "premiere");
     if (pv > 40) this.rescape = false;
     if (pv <= 20 && !this.rescape) {
       this.rescape = true;
       return dire("MIRACULÉ", "rescape");
     }
-    if (tete && t - this.dit > 9) return dire("EN PLEINE TÊTE", "tete");
+    if (tete && t - this.dit > 30) return dire("EN PLEINE TÊTE", "tete");
   }
 }

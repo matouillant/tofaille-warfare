@@ -1,7 +1,7 @@
 import { allerA, resterAllume, tactile } from "./ecran";
 import type { Peer } from "peerjs";
 import { accueillirRelais, appelerRelais, type Accueil, type Ligne } from "./relais";
-import { carteDe, grande, level, LETTRES, libre, maps } from "./maps";
+import { carteDe, grande, level, LETTRES, libre, maps, type Carte } from "./maps";
 
 /** Two to four players. The host is the hub: everyone talks to it alone. */
 export type Format = {
@@ -63,6 +63,8 @@ const pseudo = document.getElementById("pseudo") as HTMLInputElement;
 const status = (text: string) => (ui("roomStatus").textContent = text);
 let reglages: Reglages = { jeu: "coop", equipes: false, temps: true };
 let nomNiveau = "";
+/** Number of the game since the room opened: everybody draws the same starting places. */
+export let manche = 0;
 export let guest = false,
   online = false,
   versus = false,
@@ -94,7 +96,8 @@ export function sendTo(place: number, msg: object) {
 let play = () => {},
   stop = () => {},
   receive = (_m: any, _place: number) => {},
-  partir = (_place: number) => {};
+  partir = (_place: number) => {},
+  clore = () => {};
 let charge = false,
   /** "Ready" was pressed while the world was still loading. */
   impatient = false;
@@ -119,6 +122,7 @@ function montrer(v: Vue) {
   vue = v;
   document.getElementById("overlay")!.dataset.vue = v;
   ui("onglets").hidden = ui("maps").hidden = v === "salon";
+  ui("terminer").hidden = true;
   ui("modes").hidden = ui("creer").hidden = v !== "multi";
   ui("start").hidden = ui("niveaux").hidden = v !== "solo";
   ui("room").hidden = ui("leave").hidden = v !== "salon";
@@ -159,10 +163,11 @@ function equilibre() {
 function launch() {
   if (guest || membres.length < 2 || !membres.every((m) => m.pret) || !equilibre()) return;
   for (const m of membres) m.pret = false;
+  if (!enCours) manche++;
   enCours = true;
   revanche = false;
   diffuser();
-  send({ t: "partie" });
+  send({ t: "partie", n: manche });
   ui("start").disabled = false;
   play();
 }
@@ -194,6 +199,7 @@ function fail(msg: string, encore = false) {
   ui("overlay").hidden = false;
   ui("overlay").classList.add("partie");
   ui("restart").hidden = ui("start").hidden = true;
+  ui("maps").hidden = ui("terminer").hidden = true;
   ui("sharing").hidden = ui("camp").hidden = ui("reglages").hidden = ui("resume").hidden = ui("niveaux").hidden = true;
   ui("salle").replaceChildren();
   ui("reessayer").hidden = !encore;
@@ -260,7 +266,9 @@ function afficher() {
             : "JE SUIS PRÊT";
   ui("camp").hidden = format.sorte !== "equipes" || enCours;
   // The host chooses the game, the others read what has been chosen.
-  ui("reglages").hidden = !hote || enCours;
+  ui("maps").hidden = ui("reglages").hidden = !hote || enCours;
+  // The way back to the choices, without leaving the room.
+  ui("terminer").hidden = !hote || !enCours;
   ui("niveaux").hidden = !hote || enCours || versus;
   ui("resume").hidden = hote || enCours;
   ui("resume").textContent = format.titre + (versus ? "" : " · " + nomNiveau);
@@ -509,11 +517,30 @@ function entrer(code: string, invite: boolean) {
   void resterAllume(true);
   veiller();
 }
-const tirage = () =>
-  LETTRES[maps.indexOf(level)] +
+const tirage = (carte: Carte = level) =>
+  LETTRES[maps.indexOf(carte)] +
   Array.from(crypto.getRandomValues(new Uint8Array(4)), (v) => LETTRES_CODE[v % 32]).join("");
-function creer() {
-  entrer(tirage(), false);
+/**
+ * The host takes everybody to another map. A map is a page of its own: the room opens
+ * again there, under a new code that the others already know.
+ */
+export function changerCarte(carte: Carte) {
+  if (!online || guest || enCours || closed || !maps.includes(carte)) return false;
+  const code = tirage(carte);
+  send({ t: "carte", code });
+  closed = true;
+  clearTimeout(minuteur);
+  status("Direction " + carte.short + "…");
+  const u = adresse(carte.id);
+  u.searchParams.set("creer", code);
+  window.setTimeout(() => {
+    raccrocher();
+    allerA(u.href);
+  }, 250);
+  return true;
+}
+function creer(code = "") {
+  entrer(carteDe(code) === level ? code : tirage(), false);
   moi = 0;
   const ouvert = () => {
       if (closed) return;
@@ -644,10 +671,20 @@ function rejoindre(code: string) {
       } else if (m.t === "partie") {
         enCours = true;
         revanche = false;
+        manche = Number(m.n) || 0;
         ui("start").disabled = false;
         play();
       } else if (m.t === "refus") fail(String(m.raison ?? "Salon indisponible.").slice(0, 80), true);
-      else if (m.t === "bye") fail("L’hôte a quitté le salon.");
+      else if (m.t === "carte") {
+        // The host is moving the room to another map: follow him.
+        const code = String(m.code),
+          carte = carteDe(code);
+        if (!carte) return;
+        closed = true;
+        clearTimeout(minuteur);
+        status("Direction " + carte.short + "…");
+        allerA(adresse(carte.id, code).href);
+      } else if (m.t === "bye") fail("L’hôte a quitté le salon.");
       else if (m.t !== "ping") receive(m, 0);
     });
     const perdu = () => {
@@ -685,11 +722,13 @@ export function brancher(
   end: typeof stop,
   handle: typeof receive,
   leave: typeof partir,
+  close: typeof clore,
 ) {
   play = begin;
   stop = end;
   receive = handle;
   partir = leave;
+  clore = close;
 }
 /** The world is loaded: who was waiting for it is now ready. */
 export function salonPret() {
@@ -817,6 +856,7 @@ export function initRoom() {
       ui("join").click();
     }
   });
+  ui("terminer").onclick = () => clore();
   ui("ongletMulti").onclick = () => montrer("multi");
   ui("ongletSolo").onclick = () => {
     if (!grande || libre) return montrer("solo");
@@ -826,10 +866,11 @@ export function initRoom() {
   montrer(grande && !libre ? "multi" : "solo");
   if (new URLSearchParams(location.search).has("essai"))
     history.replaceState(null, "", adresse(level.id, location.hash.slice(1)).href);
-  if (new URLSearchParams(location.search).has("creer")) {
+  const voulu = new URLSearchParams(location.search).get("creer");
+  if (voulu !== null) {
     // Once only: a reload must not open another room.
     history.replaceState(null, "", adresse(level.id).href);
-    creer();
+    creer(voulu);
   } else if (location.hash.length > 1) {
     field.value = location.hash.slice(1);
     if (vue !== "multi") montrer("multi");

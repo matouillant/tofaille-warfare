@@ -7,11 +7,13 @@ test("Commentaires : enchaînements, séries, et jamais deux fois la même blagu
   const c = new Commentateur();
   const dire = (t: number, f = {}) => c.elimination(t, { pv: 100, ...f })?.titre;
   expect(dire(10)).toBe("PREMIÈRE PATATE");
-  expect(dire(12)).toBe("DOUBLÉ");
-  expect(dire(14)).toBe("TRIPLÉ");
-  // Too late: it starts again from one, and an ordinary one needs no comment.
-  expect(dire(14 + ENCHAINEMENT + 1)).toBeUndefined();
-  expect(dire(30)).toBe("SÉRIE DE 5");
+  // Two, three or four in a row: nothing to make a fuss about.
+  for (const t of [12, 14, 16]) expect(dire(t)).toBeUndefined();
+  expect(dire(18)).toBe("QUINTUPLÉ");
+  for (const t of [20, 22, 24, 26]) expect(dire(t)).toBeUndefined();
+  expect(dire(28)).toBe("CARNAGE ×10");
+  // Too late: it starts again from one.
+  expect(dire(28 + ENCHAINEMENT + 1)).toBeUndefined();
   c.touche();
   expect(c.serie).toBe(0);
   expect(dire(60)).toBeUndefined();
@@ -20,6 +22,12 @@ test("Commentaires : enchaînements, séries, et jamais deux fois la même blagu
   c.touche();
   expect(dire(120, { pv: 12 })).toBe("MIRACULÉ");
   expect(dire(140, { pv: 12 })).toBeUndefined();
+  // Without hurrying, but without a scratch.
+  const e = new Commentateur();
+  const lents = Array.from({ length: 30 }, (_, i) => e.elimination(i * 9, { pv: 100 })?.titre);
+  expect(lents.flatMap((t, i) => (t ? [i + 1 + " " + t] : []))).toEqual([
+    "1 PREMIÈRE PATATE", "5 SÉRIE DE 5", "10 SÉRIE DE 10", "20 SÉRIE DE 20", "30 SÉRIE DE 30",
+  ]);
   // Every line of a theme is heard before any comes back.
   const n = repliques.defaite.length;
   expect(new Set(Array.from({ length: n }, () => c.phrase("defaite"))).size).toBe(n);
@@ -28,7 +36,7 @@ test("Commentaires : enchaînements, séries, et jamais deux fois la même blagu
   for (let i = 1; i <= 60; i++) {
     const a = d.elimination(i, { pv: 100 });
     if (a) expect(a.texte).toBeTruthy();
-    if (i % 5 === 0) expect(a!.titre).toBe("SÉRIE DE " + i);
+    expect(!!a).toBe(i === 1 || i % 5 === 0);
   }
 });
 

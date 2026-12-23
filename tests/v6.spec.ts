@@ -33,6 +33,7 @@ test("Munster cumulatif, soin, sanglier, noyau et pastille à retardement", asyn
       c.copyFrom(g.supplies.find((s: any) => s.w === w).root.position);
       c.y = 1.68;
       g.gather();
+      if (w < 8) g.selectWeapon(w);
     };
     get(8);
     life.push(g.hp);

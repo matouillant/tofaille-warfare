@@ -185,7 +185,8 @@ test("Menu en paysage : deux colonnes, tout sous la main sans défiler", async (
         expect(b.x).toBeGreaterThan(g.x + g.width);
         expect(b.y + b.height).toBeLessThanOrEqual(height);
         expect(b.height).toBeGreaterThanOrEqual(44);
-        expect(b.x + b.width <= e.x || b.y >= e.y + e.height).toBe(true);
+        // The choices reach the edge of the screen, and the full screen button is out of their way.
+        expect(b.x).toBeGreaterThan(e.x + e.width);
       }
     };
     await expect(p.locator("#start")).toBeVisible();

@@ -64,6 +64,7 @@ import {
   versus,
   moi,
   format,
+  manche,
   membres,
   camps,
   send,
@@ -361,6 +362,8 @@ type Projectile = {
   t: number;
   last: Vector3;
   returning?: boolean;
+  /** Already counted as a hit. */
+  compte?: boolean;
   hit: Set<Enemy | Supply>;
   from: Vector3;
   hostile: boolean;
@@ -1227,12 +1230,15 @@ function updateInventory() {
       "slot" +
       (i === weapon ? " active" : !ammo[i] ? " locked" : i === nouvelle ? " nouvelle" : "");
     b.title = v.name + " — " + specs[i] + " · " + clues[i];
-    b.setAttribute("aria-label", v.name);
+    b.setAttribute(
+      "aria-label",
+      v.name + ", touche " + (i + 1) + (ammo[i] ? "" : ", à trouver sur la carte"),
+    );
     b.innerHTML =
       "<i>" +
       (i + 1) +
       "</i><u>" +
-      (!ammo[i] ? "◇" : isFinite(ammo[i]) ? ammo[i] : "∞") +
+      (!ammo[i] ? "" : isFinite(ammo[i]) ? "×" + ammo[i] : "∞") +
       '</u><span class="vivre" style="background-image:url(' +
       actif(assets + "vivres/" + i + ".webp") +
       ")\"></span><b>" +
@@ -1259,16 +1265,18 @@ function updateInventory() {
     : " illimité";
 }
 /**
- * On a phone, walking over a weapon must not change the one in hand: it is offered next
- * to the thumb for a while, and keeps blinking in the bar.
+ * Walking over a weapon never changes the one in hand. It blinks in the bar, and a phone
+ * offers it next to the thumb for a while.
  */
 function equiper(w: number) {
-  if (!tactile && !fireHeld && pending < 0) selectWeapon(w);
-  else {
-    if (tactile && w !== weapon) proposer(w);
-    updateInventory();
-  }
+  if (w !== weapon) proposer(w);
+  updateInventory();
 }
+/** What has just been picked up, and how to take it in hand. */
+const ramassage = (w: number) =>
+  data[w].short +
+  (isFinite(ammo[w]) ? " ×" + ammo[w] : "") +
+  (tactile || w === weapon ? "" : " · Touche " + (w + 1) + " pour l’équiper");
 let offreFin = 0;
 function proposer(w: number) {
   nouvelle = w;
@@ -1951,7 +1959,12 @@ function damageEnemy(e: Enemy, base: number, partie: Partie = "corps", reaction 
   );
   points += Math.round(Math.min(amount, e.hp) * niveau.points);
   e.hp -= amount;
-  const p = e.root.position;
+  const p = e.root.position,
+    b = joueur(origine)?.bilan;
+  if (b) {
+    b.degats += Math.min(amount, amount + e.hp);
+    if (partie === "tete") b.tetes++;
+  }
   feedback(e.root, e.hp, amount, false, partie, e.pvMax, !!e.boss);
   e.corps.toucher(e.boss ? amount * 0.4 : amount, Math.random() < 0.5 ? -1 : 1);
   // The guard is called back at two thirds, then at one third of his strength.
@@ -1968,6 +1981,8 @@ function damageEnemy(e: Enemy, base: number, partie: Partie = "corps", reaction 
     const auteur = joueur(origine);
     if (auteur) {
       auteur.suite = (auteur.suite ?? 0) + 1;
+      auteur.bilan.elims++;
+      auteur.bilan.serie = Math.max(auteur.bilan.serie, auteur.suite);
       if (auteur.suite % PALIER === 0) recompenser(auteur);
     }
     const f = fiches[e.kind];
@@ -2083,10 +2098,16 @@ function poison(dt: number) {
     : "";
   for (const e of [...enemies]) {
     const old = e.exposure;
-    e.exposure = inside(e.root.position.add(V(0, 0.8, 0))) ? old + dt : 0;
+    const nuage = inside(e.root.position.add(V(0, 0.8, 0)));
+    e.exposure = nuage ? old + dt : 0;
     const d = tick(old, e.exposure);
-    if (d) damageEnemy(e, d);
+    // To the credit of whoever threw the cheese.
+    if (d) {
+      origine = nuage!.tireur;
+      damageEnemy(e, d);
+    }
   }
+  origine = moi;
 }
 function boum(p: Vector3, r: number) {
   const d = Vector3.Distance(p, cam.position);
@@ -2100,6 +2121,8 @@ function detonate(z: Zone) {
     return;
   }
   origine = z.tireur;
+  const b = joueur(origine)?.bilan,
+    avant = b?.degats;
   if (versus) duelBlast(center, 6, origine);
   for (const e of [...enemies]) {
     const p = e.root.position.add(V(0, 0.85, 0));
@@ -2123,6 +2146,7 @@ function detonate(z: Zone) {
       wallHit(center, s.root.position.add(V(0, 0.4, 0))) === Infinity
     )
       hurtPig(s, 135);
+  if (b && b.degats > avant!) b.touches++;
   boum(center, z.radius);
   notify("Ça sent le sapin !");
 }
@@ -2198,6 +2222,8 @@ function zone(p: Vector3, w: number, tireur = moi, n = 0, promise = false) {
     scent: !guest && w === 5 ? scentField(root.position) : undefined,
   });
   if (guest) return;
+  const b = joueur(tireur)?.bilan,
+    avant = b?.degats;
   if (versus) duelBlast(p, w, tireur);
   for (const e of [...enemies])
     if (
@@ -2214,6 +2240,7 @@ function zone(p: Vector3, w: number, tireur = moi, n = 0, promise = false) {
       wallHit(p, pig.root.position.add(V(0, 0.5, 0))) === Infinity
     )
       hurtPig(pig, data[w].damage);
+  if (b && b.degats > avant!) b.touches++;
 }
 function removeProjectile(p: Projectile) {
   p.agg?.dispose();
@@ -2471,7 +2498,9 @@ async function vegetation() {
   }
 }
 /** How far from the centre weapons may be on a map without a fence. */
-const ETENDUE = 34;
+const ETENDUE = grande ? 72 : 34;
+/** Walking distance between two of them, at least. */
+const ESPACE = grande ? 11 : 5.5;
 /**
  * A place for a weapon, anywhere on the map: nobody knows it in advance. Pies stay around
  * their usual spot (`anchor`), since a wounded player has no time to search.
@@ -2509,8 +2538,8 @@ function chooseHome(w: number, anchor?: Vector3, self?: Supply) {
     if (anchor) return lieu;
     secours ??= lieu;
     if (
-      libre(5.5) &&
-      libre(15, (s) => s.w === w) &&
+      libre(ESPACE) &&
+      libre(grande ? 26 : 15, (s) => s.w === w) &&
       // Neither under the low branches of a fir nor under somebody's nose.
       !troncs.some(([u, v]) => Math.hypot(u - x, v - z) < 2.4) &&
       loinDe(x, z) > 9 &&
@@ -2699,12 +2728,12 @@ function resetSupplies() {
   labels.clear();
   tracked = 4;
   resultUntil = hitTime = damageTime = 0;
-  for (const [w, x, z] of [...provisions.map((w) => [w]), ...level.tartes.map(([x, z]) => [8, x, z])]) {
+  for (const [w, x, z] of [...provisions.map((w) => [w]), ...level.tartes.map(([x, z]) => [8, x, z])] as [number, number?, number?][]) {
     const root = new TransformNode(w === 5 ? "Cochon" : "Récolte", scene),
       label = document.createElement("div");
     label.className = "pin";
     $("hud").append(label);
-    const anchor = w === 8 ? V(x, walk(x, z), z) : undefined,
+    const anchor = w === 8 && x !== undefined ? V(x, walk(x, z!), z!) : undefined,
       home = chooseHome(w, anchor);
     root.position.copyFrom(home);
     const s: Supply = {
@@ -2803,13 +2832,7 @@ function gather() {
       root.setEnabled(false);
       s.ready = elapsed + (w === 5 ? 35 : 25);
       equiper(w);
-      notify(
-        data[w].short +
-          " +" +
-          (isFinite(ammo[w]) ? ammo[w] : "∞") +
-          " · " +
-          specs[w],
-      );
+      notify(ramassage(w));
       son("ramasse");
       if (tracked === w)
         tracked = [4, 5, 1, 2, 3, 6, 7].find((i) => !ammo[i]) ?? 0;
@@ -3299,6 +3322,12 @@ function advance(p: Projectile, dt: number) {
       removeProjectile(p);
       return;
     }
+    // One throw, one hit, whatever it goes through.
+    if (!p.hostile && !p.fictif && !d.radius && !p.compte) {
+      p.compte = true;
+      const q = joueur(p.tireur);
+      if (q) q.bilan.touches++;
+    }
     const n = a.subtract(b).normalize();
     if (hit.player !== soi)
       heurter(at, n, "corps", p.w, hit.partie === "tete");
@@ -3349,6 +3378,16 @@ function advance(p: Projectile, dt: number) {
   p.last = b;
 }
 // ---- Players ---------------------------------------------------------------
+/** What each has done, for the table at the end. Kept by the host. */
+type Bilan = {
+  elims: number;
+  morts: number;
+  degats: number;
+  touches: number;
+  tetes: number;
+  serie: number;
+};
+const vierge = (): Bilan => ({ elims: 0, morts: 0, degats: 0, touches: 0, tetes: 0, serie: 0 });
 /** One seat in the game. Ours reads and writes the game's own variables. */
 type Joueur = {
   place: number;
@@ -3370,6 +3409,7 @@ type Joueur = {
   vus?: number; // throws already seen, and when the last one was
   bruit?: number;
   suite?: number; // rivals knocked out since last touched
+  bilan: Bilan;
   /** Places received, on the clock of whoever sent them. */
   piste: Piste;
   horloge: Horloge;
@@ -3428,6 +3468,7 @@ const soi: Joueur = {
   agresseur: -1,
   quand: -99,
   elims: 0,
+  bilan: vierge(),
   piste: new Piste(),
   horloge: new Horloge(),
   trace: new Piste(),
@@ -3452,48 +3493,61 @@ const adverse = (place: number, j: Joueur) =>
   versus && place !== j.place && joueur(place)?.camp !== j.camp;
 const teinteDe = (j: Joueur) => camps[versus ? j.camp : j.place];
 const ghosts = new Map<number, { mesh: Mesh; piste: Piste }>();
+/** Boulders are wider than what stops a walker: inside one, no shot could get in or out. */
+function enferme(x: number, z: number) {
+  const y = walk(x, z);
+  return [0.35, 1, 1.7].some(
+    (h) =>
+      wallHit(V(x - 0.7, y + h, z), V(x + 0.7, y + h, z)) <= 1 ||
+      wallHit(V(x, y + h, z - 0.7), V(x, y + h, z + 0.7)) <= 1,
+  );
+}
+/** Can somebody appear here, and walk to the others? */
+const habitable = (x: number, z: number) =>
+  !blocked(x, z, 0.75) &&
+  !enferme(x, z) &&
+  !(mill && terrain(x, z) < -0.3 && !bridge(x, z)) &&
+  dedans(x, z, 1.5) &&
+  (!accesPret || Number.isFinite(acces.distance(x, z)));
 /** Nearest place where somebody can stand. */
 function degager(x: number, z: number) {
-  for (let r = 0; r < 9; r += 0.6)
-    for (let a = 0; a < 6.28; a += 0.6) {
+  for (let r = 0; r < 16; r += 0.8)
+    for (let a = 0; a < 6.28; a += 0.5) {
       const u = x + Math.sin(a) * r,
         v = z + Math.cos(a) * r;
-      if (!blocked(u, v, 0.6) && !(mill && terrain(u, v) < -0.3 && !bridge(u, v)))
-        return V(u, walk(u, v) + 1.68, v);
+      if (habitable(u, v)) return V(u, walk(u, v) + 1.68, v);
     }
-  return V(x, walk(x, z) + 1.68, z);
+  return V(0, walk(0, -7) + 1.68, -7);
 }
-/** Where each seat starts: side by side, face to face, or one in each corner. */
-function placeDepart(place: number, camp = place, rang = 0): [number, number] {
-  if (!versus) return [[0, 2, -2, 4][place], -7];
-  if (format.sorte === "duel") return [place ? 8 : -8, -7];
-  if (format.sorte === "equipes") return [camp ? 13 : -13, rang ? -12 : -7];
-  return (
-    [
-      [-13, -6],
-      [13, -6],
-      [-11, -22],
-      [11, -22],
-    ] as [number, number][]
-  )[place];
+/** Where each seat starts. The same on every machine, and different at each game. */
+const departs = new Map<number, Vector3>();
+function preparerDeparts() {
+  departs.clear();
+  const tour = manche * 2.4 + 0.8;
+  membres.forEach((m, i) => {
+    let a = tour + (i * 2 * Math.PI) / membres.length,
+      r = 42,
+      x = 0,
+      z = 0,
+      cote = 0;
+    if (!versus) {
+      // Together against the waves, but each with room to breathe.
+      r = 11;
+      z = -7;
+    } else if (format.sorte === "equipes") {
+      a = tour + m.camp * Math.PI;
+      const rang = membres.filter((q) => q.camp === m.camp && q.place < m.place).length;
+      cote = rang ? 7 : -7;
+    }
+    x += Math.sin(a) * r + Math.cos(a) * cote;
+    z += Math.cos(a) * r - Math.sin(a) * cote;
+    departs.set(m.place, degager(x, z));
+  });
 }
-function spawnPoint(j: Joueur) {
-  const rang = joueurs.filter((q) => q.camp === j.camp && q.place < j.place).length;
-  const [x, z] = placeDepart(j.place, j.camp, rang);
-  return format.places === 2 || !versus
-    ? V(x, walk(x, z) + 1.68, z)
-    : degager(x, z);
-}
+const spawnPoint = (j: Joueur) => (departs.get(j.place) ?? degager(0, -7)).clone();
 /** No supplies on the starting places. */
 const depart = (x: number, z: number) =>
-  versus &&
-  [0, 1, 2, 3].some((p) => {
-    const [a, b] =
-      format.sorte === "equipes"
-        ? placeDepart(p, p % 2, p >> 1)
-        : placeDepart(format.places === 2 ? p % 2 : p);
-    return Math.hypot(x - a, z - b) < 3;
-  });
+  online && [...departs.values()].some((p) => Math.hypot(x - p.x, z - p.z) < 6);
 function clearActor(e: Enemy) {
   e.parts.forEach((p) => shadow.removeShadowCaster(p));
   retire(e);
@@ -3513,11 +3567,6 @@ function scoreText() {
   const rang = 1 + joueurs.filter((j) => score[j.camp] > mien).length;
   return "Toi " + mien + " · " + rang + (rang === 1 ? "er" : "e");
 }
-const classement = () =>
-  [...joueurs]
-    .sort((a, b) => b.elims - a.elims)
-    .map((j) => j.nom + " " + j.elims)
-    .join(" · ");
 function timeText() {
   const t = Math.ceil(remaining);
   return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
@@ -3528,7 +3577,7 @@ function incarner(j: Joueur) {
   const root = new TransformNode(j.nom, scene);
   shade(root, 0.95, 0.85);
   const a = (j.avatar = acteur(4, root));
-  // The clothes take the colour of the camp, with a bright band on each arm.
+  // The clothes take the colour of the camp.
   for (const m of a.corps.meshes)
     if (m.material instanceof PBRMaterial && /body/.test(m.material.name)) {
       const cle = m.material.name + couleur;
@@ -3543,19 +3592,6 @@ function incarner(j: Joueur) {
       }
       m.material = vestes.get(cle)!;
     }
-  for (const cote of ["L", "R"]) {
-    const band = cyl(
-      "Brassard",
-      0.09,
-      0.128,
-      0.12,
-      V(0, 0.155, 0),
-      material("camp" + couleur, couleur),
-      a.corps.os("Bip01 " + cote + " UpperArm"),
-      20,
-    );
-    band.receiveShadows = true;
-  }
   j.tag = document.createElement("div");
   j.tag.className = "tag";
   j.tag.hidden = true;
@@ -3599,6 +3635,7 @@ function setupPair() {
       agresseur: -1,
       quand: -99,
       elims: 0,
+      bilan: vierge(),
       piste: new Piste(),
       horloge: new Horloge(),
       trace: new Piste(),
@@ -3608,9 +3645,7 @@ function setupPair() {
   for (const j of joueurs) {
     j.pos.copyFrom(spawnPoint(j));
     // Turned towards the middle of the clearing.
-    j.yaw = versus
-      ? Math.atan2(-j.pos.x, format.places === 2 ? 0 : -11 - j.pos.z)
-      : 0;
+    j.yaw = versus ? Math.atan2(-j.pos.x, -j.pos.z) : 0;
     if (j !== soi) incarner(j);
   }
   pitch = 0;
@@ -3641,9 +3676,60 @@ function quitter(place: number) {
   if (!guest && !versus && started && !gameover && joueurs.every((q) => !q.hp))
     finish([]);
 }
-/** `gagnants`: the camps in the lead; several of them make a draw. */
-function finish(gagnants: number[]) {
+type Ligne = Bilan & { place: number; nom: string; camp: number; tirs: number };
+/** The table at the end: who did what, best first, with a word for whoever stands out. */
+function dresser(lignes: Ligne[]) {
+  const precision = (l: Ligne) => (l.tirs ? Math.min(1, l.touches / l.tirs) : 0),
+    tri = [...lignes].sort((a, b) => b.elims - a.elims || a.morts - b.morts || b.degats - a.degats);
+  const mentions = new Map<Ligne, string>();
+  /** Only for somebody who is alone in the lead, one title each. */
+  const primer = (titre: string, note: (l: Ligne) => number, mini: number) => {
+    const [un, deux] = [...lignes].sort((a, b) => note(b) - note(a));
+    if (un && note(un) >= mini && (!deux || note(un) > note(deux)) && !mentions.has(un)) mentions.set(un, titre);
+  };
+  primer("Patate d’or", (l) => l.elims, 1);
+  primer("Œil de lynx", (l) => (l.tirs > 7 ? precision(l) : 0), 0.3);
+  primer("Chasseur de têtes", (l) => l.tetes, 2);
+  primer("Force de la nature", (l) => l.degats, 100);
+  primer("Arrose les sapins", (l) => l.tirs - l.touches, 15);
+  primer("Abonné au sol", (l) => l.morts, 2);
+  const table = document.createElement("table");
+  const rangee = (balise: "th" | "td", cases: (string | HTMLElement)[]) => {
+    const tr = document.createElement("tr");
+    for (const c of cases) {
+      const e = document.createElement(balise);
+      e.append(c);
+      tr.append(e);
+    }
+    table.append(tr);
+    return tr;
+  };
+  rangee("th", ["", "Joueur", "Élim.", "Morts", "Dégâts", "Précision", "Série"]);
+  tri.forEach((l, i) => {
+    const nom = document.createElement("span"),
+      titre = document.createElement("small");
+    nom.textContent = l.nom + (l.place === moi ? " (toi)" : "");
+    titre.textContent = mentions.get(l) ?? "";
+    if (titre.textContent) nom.append(titre);
+    const tr = rangee("td", [
+      String(i + 1),
+      nom,
+      String(l.elims),
+      String(l.morts),
+      nombre(Math.round(l.degats)),
+      l.tirs ? Math.round(precision(l) * 100) + " %" : "–",
+      String(l.serie),
+    ]);
+    tr.style.setProperty("--camp", camps[versus ? l.camp : l.place].couleur);
+    if (l.place === moi) tr.className = "moi";
+  });
+  $("bilan").replaceChildren(table);
+  $("bilan").hidden = false;
+}
+/** `gagnants`: the camps in the lead; several of them make a draw. `arret`: cut short by the host. */
+function finish(gagnants: number[], arret = false, lignes?: Ligne[]) {
   if (gameover) return;
+  lignes ??= joueurs.map((j) => ({ ...j.bilan, place: j.place, nom: j.nom, camp: j.camp, tirs: j.tirs }));
   if (!guest) {
     send({
       t: "end",
@@ -3653,7 +3739,9 @@ function finish(gagnants: number[]) {
       score,
       remaining,
       points,
+      arret,
       elims: joueurs.map((j) => [j.place, j.elims]),
+      bilan: lignes,
     });
   }
   gameover = true;
@@ -3669,17 +3757,23 @@ function finish(gagnants: number[]) {
         : gagnants.length > 1
           ? "ÉGALITÉ"
           : "VICTOIRE"
-      : "ÉQUIPE K.-O.",
+      : arret
+        ? "PARTIE TERMINÉE"
+        : "ÉQUIPE K.-O.",
     versus
       ? scoreText() +
           " · " +
-          (format.duree ? "Temps écoulé" : "Objectif de " + format.objectif + " atteint") +
-          (joueurs.length > 2 ? ". " + classement() : "")
+          (arret
+            ? "Arrêtée par l’hôte"
+            : format.duree
+              ? "Temps écoulé"
+              : "Objectif de " + format.objectif + " atteint")
       : bilan() +
           " Vague " + wave + " · " + kills + " adversaires repoussés à " +
           ["", "un", "deux", "trois", "quatre"][joueurs.length] + ".",
     "REVANCHE",
   );
+  dresser(lignes);
   // Afterwards only: the line-up of the next game may differ from the one just played.
   suspend(true);
 }
@@ -3721,12 +3815,16 @@ function hurt(j: Joueur, n: number, tueur = -1, de?: { x: number; z: number }) {
     effets.secousse = Math.max(effets.secousse, 0.22);
   }
   if (j.hp) return;
+  j.bilan.morts++;
   if (versus) {
     // The last opponent to have hit scores, even if the munster finishes the job.
     const a = elapsed - j.quand < 8 ? joueur(j.agresseur) : undefined;
     if (a) {
       score[a.camp]++;
       a.elims++;
+      a.bilan.elims++;
+      a.suite = (a.suite ?? 0) + 1;
+      a.bilan.serie = Math.max(a.bilan.serie, a.suite);
     } else if (score.length === 2) score[1 - j.camp]++;
     else score[j.camp] = Math.max(0, score[j.camp] - 1);
     j.quand = -99;
@@ -3753,40 +3851,25 @@ function hurt(j: Joueur, n: number, tueur = -1, de?: { x: number; z: number }) {
 function safeReturn(j: Joueur) {
   if (!versus) return spawnPoint(j);
   const rivaux = joueurs.filter((q) => q.camp !== j.camp && (q.hp || format.places === 2));
-  const candidates = [
-    [-10, -9],
-    [10, -9],
-    [-6, -15],
-    [6, -15],
-    [-12, -3],
-    [12, -3],
-    [0, -12],
-    [0, 0],
-    ...(format.places > 2
-      ? [
-          [-18, -12],
-          [18, -12],
-          [-13, -22],
-          [13, -22],
-          [0, -27],
-          [-20, -3],
-          [20, -3],
-        ]
-      : []),
-  ];
   let best = spawnPoint(j),
     quality = -Infinity;
-  for (const [x, z] of candidates) {
-    if (blocked(x, z, 0.8)) continue;
+  for (let i = 0; i < 60; i++) {
+    const a = rng(0, 2 * Math.PI),
+      r = 58 * Math.sqrt(rng(0.02, 1)),
+      x = Math.sin(a) * r,
+      z = Math.cos(a) * r;
+    if (!habitable(x, z)) continue;
     const p = V(x, walk(x, z) + 1.68, z);
     const risk = zones.some(
       (q) =>
         q.kind !== 5 && Math.hypot(x - q.pos.x, z - q.pos.z) < q.radius + 1,
     );
     const rating =
-      Math.min(22, ...rivaux.map((r) => Vector3.Distance(p, r.pos))) +
-      rng(0, 3) -
-      (risk ? 50 : 0);
+      Math.min(48, ...rivaux.map((r) => Vector3.Distance(p, r.pos))) +
+      rng(0, 5) -
+      (risk ? 50 : 0) -
+      // Not under the eyes of somebody about to fire.
+      (rivaux.some((r) => wallHit(r.pos, p) === Infinity) ? 14 : 0);
     if (rating > quality) {
       quality = rating;
       best = p;
@@ -4113,7 +4196,7 @@ function receive(m: any, place: number) {
       const j = joueur(p);
       if (j) j.elims = n;
     }
-    finish(m.gagnants);
+    finish(m.gagnants, !!m.arret, Array.isArray(m.bilan) ? m.bilan : []);
     return;
   }
   if (!active && (!started || gameover)) return;
@@ -4169,7 +4252,7 @@ function receive(m: any, place: number) {
       ammo[w] = data[w].count;
       equiper(w);
       if (tracked === w) tracked = 0;
-      notify(data[w].name + " · " + specs[w]);
+      notify(ramassage(w));
     }
     son(m.w === 8 ? "tarte" : "ramasse");
   }
@@ -4206,6 +4289,8 @@ function receive(m: any, place: number) {
 }
 function duelHit(j: Joueur, amount: number, tueur: number) {
   if (!j.hp) return;
+  const b = joueur(tueur)?.bilan;
+  if (b) b.degats += Math.min(amount, j.hp);
   hurt(j, amount, tueur);
   if (tueur !== moi) sendTo(tueur, { t: "hit", life: j.hp, n: amount });
   else if (j.avatar) feedback(j.avatar.root, j.hp, amount);
@@ -4864,6 +4949,7 @@ function reset() {
   pitch = mountain ? -0.36 : 0;
   cam.position.set(0, walk(0, -7) + 1.68, -7);
   cam.rotation.set(mountain ? -0.36 : 0, 0, 0);
+  if (online) preparerDeparts();
   resetSupplies();
   selectWeapon(0);
   gameover = false;
@@ -5028,6 +5114,7 @@ function begin() {
   horloge.oublier();
   for (const j of joueurs) j.horloge.oublier();
   active = true;
+  $("bilan").hidden = true;
   $<HTMLDetailsElement>("aide").open = $<HTMLDetailsElement>("manual").open = false;
   $("overlay").hidden = true;
   $("hud").hidden = false;
@@ -5477,6 +5564,13 @@ export async function init() {
     },
     receive,
     quitter,
+    () => {
+      // The host stops here: the score stands as it is.
+      if (guest || !started || gameover) return;
+      const presents = [...new Set(joueurs.map((j) => j.camp))],
+        tete = Math.max(...presents.map((c) => score[c]));
+      finish(versus ? presents.filter((c) => score[c] === tete) : [], true);
+    },
   );
   (window as any).__game = {
     get net() {

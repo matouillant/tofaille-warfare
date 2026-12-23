@@ -72,7 +72,9 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
     return [wall, door, pig.hp];
   });
   expect(result).toEqual([0, 27, 0]);
-  await expect(page.locator("#weaponName")).toHaveText("Lard appât");
+  // In the bag, ready to be taken in hand, and not in hand yet.
+  await expect(page.locator(".slot.nouvelle")).toContainText("Lard");
+  await expect(page.locator("#weaponName")).toHaveText("Lance-patates");
   for (const w of [4, 2, 3, 1]) {
     await page.evaluate((w) => {
       const g = (window as any).__game;
@@ -81,9 +83,11 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
       g.scene.activeCamera.position.y = 1.68;
     }, w);
     await expect
-      .poll(() => page.evaluate(() => (window as any).__game.weapon))
-      .toBe(w);
+      .poll(() => page.evaluate((w) => (window as any).__game.munitions[w], w))
+      .toBeGreaterThan(0);
+    expect(await page.evaluate(() => (window as any).__game.weapon)).toBe(0);
   }
+  await page.keyboard.press("2");
   await page.evaluate(() => {
     const g = (window as any).__game;
     g.scene.activeCamera.position.set(0, 1.68, -7);

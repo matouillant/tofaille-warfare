@@ -38,7 +38,7 @@ for (const id of ["cretes", "scierie", "ferme"])
           ),
         ];
       }),
-    ).toEqual([1, 1, 3]);
+    ).toEqual([2, 2, 6]);
     if (id === "cretes") expect(result[3]).toBeGreaterThan(15);
     if (id === "scierie") expect(result[4]).toBeGreaterThan(0.9);
     await page.waitForTimeout(500);

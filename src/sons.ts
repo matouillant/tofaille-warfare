@@ -1,5 +1,6 @@
 import communes from "./communes.json";
 import reperes from "./reperes.json";
+import volumes from "./volumes.json";
 import { actif } from "./cave";
 import { choisir, partCommune } from "./tirage";
 import type { Vector3 } from "@babylonjs/core";
@@ -7,7 +8,13 @@ import type { Vector3 } from "@babylonjs/core";
 const ecart = (a: Vector3, b: { x: number; y: number; z: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const dossier = import.meta.env.BASE_URL + "assets/sons/";
-let ctx: AudioContext | undefined, sortie: GainNode, sec: GainNode;
+let ctx: AudioContext | undefined,
+  sortie: GainNode,
+  /** Everything but the voices: it steps back a little while somebody speaks. */
+  fond: GainNode,
+  sec: GainNode;
+/** Brings a sound to the level of its family (scripts/vivants/volumes.py). */
+const niveler = (nom: string) => (volumes as Record<string, number>)[nom] ?? 1;
 const tampons = new Map<string, Promise<AudioBuffer | undefined>>();
 const joues = new Map<string, number>();
 let voix = 0;
@@ -25,8 +32,10 @@ export function reveiller() {
       c.attack.value = 0.003;
       sortie = ctx.createGain();
       sortie.gain.value = 0.9;
+      fond = ctx.createGain();
+      fond.connect(sortie);
       sec = ctx.createGain();
-      sec.connect(sortie);
+      sec.connect(fond);
       sortie.connect(c);
       c.connect(ctx.destination);
     }
@@ -109,7 +118,7 @@ export function son(noms: string | string[], r: Reglage = {}) {
       g = ctx.createGain();
     s.buffer = b;
     s.playbackRate.value = (r.rythme ?? 1) * (0.96 + Math.random() * 0.08);
-    g.gain.value = r.volume ?? 1;
+    g.gain.value = (r.volume ?? 1) * niveler(nom);
     s.connect(g);
     if (r.p) {
       const p = ctx.createPanner();
@@ -126,7 +135,7 @@ export function son(noms: string | string[], r: Reglage = {}) {
       f.frequency.value = Math.max(900, 19000 * Math.exp(-loin / 26));
       g.connect(f);
       f.connect(p);
-      p.connect(sortie);
+      p.connect(fond);
     } else g.connect(sec);
     voix++;
     s.onended = () => {
@@ -265,7 +274,7 @@ async function parler(
   )
     return false;
   // One bag for everybody: no two rivals in a row shout the same thing.
-  const [offset, duree] = commune
+  const [offset, duree, juste = 1] = commune
     ? choisir("communes", repliquesCommunes)
     : choisir(role + situation, reperes[role][situation]);
   const source = audio.createBufferSource();
@@ -276,8 +285,12 @@ async function parler(
     bus.connect(sortie);
   }
   source.buffer = b;
+  volume *= juste;
   const t = audio.currentTime;
   const fin = t + duree / 1000;
+  fond.gain.cancelScheduledValues(t);
+  fond.gain.setTargetAtTime(0.62, t, 0.05);
+  fond.gain.setTargetAtTime(1, fin, 0.25);
   gain.gain.setValueAtTime(0, t);
   gain.gain.linearRampToValueAtTime(volume, t + 0.008);
   gain.gain.setValueAtTime(volume, fin - 0.027);
@@ -287,7 +300,7 @@ async function parler(
   if (position) {
     pan = audio.createPanner();
     pan.panningModel = mobile ? "equalpower" : "HRTF";
-    pan.refDistance = 6;
+    pan.refDistance = 8;
     pan.rolloffFactor = 1;
     placer(pan, position);
     gain.connect(pan);

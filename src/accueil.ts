@@ -6,7 +6,7 @@ import "./style.css";
 import { grande, level, libre, maps, solos } from "./maps";
 import { niveaux, type Niveau } from "./bestiaire";
 import { niveauChoisi, nombre, record, retenir } from "./records";
-import { annoncerNiveau, initRoom, localReady, online, salonPret, surVue, vue } from "./room";
+import { annoncerNiveau, changerCarte, initRoom, localReady, online, salonPret, surVue, vue } from "./room";
 import { reglerVoix, reveiller } from "./sons";
 import { allerA, initEcran, pleinEcranVoulu, reglerVisee, surDepart } from "./ecran";
 import { ouvrirCave, remplirCave } from "./cave";
@@ -119,7 +119,8 @@ for (const map of [...solos, ...maps]) {
     a.onclick = (e) => {
       if (e.ctrlKey || e.metaKey || e.shiftKey) return; // another tab, as usual
       e.preventDefault();
-      allerA(a.href);
+      if (!online) allerA(a.href);
+      else changerCarte(map);
     };
   $("maps").append(a);
 }
@@ -136,7 +137,7 @@ function montrerCartes(plusieurs: boolean) {
 }
 surVue((v) => {
   montrerCartes(v !== "solo");
-  $("titreCarte").textContent = v === "solo" ? "Carte" : "Ou créer un salon";
+  $("titreCarte").textContent = v === "multi" ? "Ou créer un salon" : "Carte";
   if (v === "solo") return;
   // Whoever goes to the other players no longer wants to start alone.
   impatient = false;
