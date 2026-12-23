@@ -3094,8 +3094,13 @@ header {
     0 0 3px #e4ecd8;
 }
 .slot.locked {
-  opacity: 0.5;
-  border-bottom-style: dashed;
+  border-color: #dfe8d466;
+  border-style: dashed;
+  color: #dfe5da;
+}
+.slot.locked .vivre {
+  filter: grayscale(0.55) brightness(1.1);
+  opacity: 0.85;
 }
 @media not (pointer: coarse) {
   #inventory {
@@ -3132,5 +3137,50 @@ header {
     bottom: 3px;
     right: 4px;
     font-size: 13px;
+  }
+}
+
+/* ---- V0.26 ------------------------------------------------------------------- */
+/* The bar stops before the hand that throws. */
+@media not (pointer: coarse) {
+  @media (min-width: 1000px) {
+    #inventory {
+      justify-content: start;
+      padding-left: 12px;
+    }
+  }
+  .slot.locked i {
+    background: #aeb9a6;
+    box-shadow: 0 3px 0 #6d7a68;
+  }
+}
+/* One text at a time, off the rivals and off the buttons. */
+@media (pointer: coarse) and (orientation: landscape) {
+  #medaille {
+    top: 50px;
+    padding: 3px 34px 4px;
+  }
+  #medaille b {
+    font-size: 17px;
+  }
+  #medaille.fort b {
+    font-size: 20px;
+  }
+  #medaille span {
+    margin-top: 0;
+    font-size: 12px;
+  }
+  #hud:has(#boss:not([hidden])) #medaille {
+    top: 74px;
+  }
+  #hud:has(#medaille:not([hidden])) #toast {
+    visibility: hidden;
+  }
+  /* Between the map and the sight: the buttons are on the other side. */
+  #gains {
+    left: auto;
+    right: calc(50% + 46px);
+    top: 34%;
+    justify-items: end;
   }
 }

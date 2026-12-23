@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.25.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.26.
 
 ## Jouer
 
@@ -66,6 +66,8 @@ Chacun a sa résistance et sa vitesse. Du plus fragile au plus solide : tétras,
 
 Personne n’apparaît sous tes yeux. Les adversaires sortent de la forêt, remontent le sentier, poussent la porte d’un bâtiment ou descendent des arbres, par un ou deux, chaque groupe de son côté. Inutile de les chercher : ils partent à une trentaine de mètres, courent jusqu’à toi, et celui qui n’avance plus ressort de la forêt plus près. Quand il n’y a presque personne au contact, les suivants se pressent ; quand tu es encerclé, ils ralentissent. Un boss arrive toutes les 6, 5 ou 4 vagues selon la difficulté, avec sa barre de vie et sa garde de mignons : le même adversaire en miniature, plus rapide mais fragile. Il rappelle ses mignons aux deux tiers puis au tiers de sa vie ; le battre empêche les derniers d’entrer.
 
+Chaque boss amène une escorte à son image : petit corps, grosse tête, et une couronne pour celle du Roi.
+
 | Carte | Boss, dans l’ordre |
 | --- | --- |
 | Les trois | Le Roi de la Patate, géant couronné qui lance des salves de cinq patates, et ses mini-lanceurs |
@@ -102,7 +104,7 @@ En multijoueur, les trois grandes cartes ouvertes :
 
 `?libre&carte=ferme` permet de jouer seul sur une grande carte, pour les essais.
 
-Départ avec les patates uniquement. Une arme grisée sert de balise. Sélectionne-la pour afficher une flèche et une distance. Ouvre le guide avec G ou via la pause. La collecte se fait par proximité.
+Départ avec les patates uniquement. La flèche mène à l’arme manquante la plus proche. Sélectionne une arme grisée pour qu’elle mène à celle-là. Ouvre le guide avec G ou via la pause. La collecte se fait par proximité.
 
 | Arme | Dégâts | Effet et collecte |
 | --- | --- | --- |

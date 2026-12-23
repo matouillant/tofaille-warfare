@@ -384,8 +384,12 @@ export type Patron = {
   salve?: number;
   couronne?: boolean;
 };
-/** What a miniature keeps of the full-size creature. */
-export const MIGNON = { echelle: 0.58, pv: 0.4, degats: 0.5, vitesse: 1.2, points: 0.5 };
+/**
+ * What a miniature keeps of the full-size creature. With the same proportions it would
+ * look like an ordinary rival at the wrong size, or further away: a big head on a small
+ * body leaves no doubt.
+ */
+export const MIGNON = { echelle: 0.68, tete: 1.5, pv: 0.4, degats: 0.5, vitesse: 1.2, points: 0.5 };
 /** He reigns over the three maps, and comes first. */
 const roi: Patron = {
   kind: 1,

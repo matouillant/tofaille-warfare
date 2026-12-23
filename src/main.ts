@@ -1304,7 +1304,7 @@ function selectWeapon(i: number) {
 }
 /** The King's regalia: a gold crown set with potatoes, and a red cape. */
 let regalia: { or: PBRMaterial; pourpre: PBRMaterial; patate: PBRMaterial } | undefined;
-function couronner(corps: Vivant) {
+function couronner(corps: Vivant, cape = true) {
   if (!regalia) {
     const m = (nom: string, c: Color3, metal: number, rugosite: number) => {
       const r = new PBRMaterial(nom, scene);
@@ -1361,6 +1361,7 @@ function couronner(corps: Vivant) {
     place(bout, x, crane.y + 0.265, z);
     poser(bout, "Bip01 Head");
   }
+  if (!cape) return;
   // The cape: folds hanging from the shoulders, wider at the hem.
   const plis: Vector3[][] = [];
   for (let j = 0; j <= 10; j++) {
@@ -1374,15 +1375,17 @@ function couronner(corps: Vivant) {
     }
     plis.push(rang);
   }
-  const cape = MeshBuilder.CreateRibbon("Cape", { pathArray: plis, sideOrientation: Mesh.DOUBLESIDE }, scene);
-  cape.material = pourpre;
-  place(cape, crane.x, crane.y - 0.14, crane.z - 0.01);
-  poser(cape, "Bip01 Spine2");
+  const manteau = MeshBuilder.CreateRibbon("Cape", { pathArray: plis, sideOrientation: Mesh.DOUBLESIDE }, scene);
+  manteau.material = pourpre;
+  place(manteau, crane.x, crane.y - 0.14, crane.z - 0.01);
+  poser(manteau, "Bip01 Spine2");
 }
 function acteur(kind: number, root: TransformNode, boss?: Patron, dossard = false, mini = false): Enemy {
   const f = fiches[kind];
   const corps = new Vivant(dossard ? "dossard24" : f.espece, root, scene, boss?.echelle ?? (mini ? MIGNON.echelle : 1));
-  if (boss?.couronne) couronner(corps);
+  // The King's guard wears the crown too: he is the only boss of that species.
+  if (boss?.couronne || (mini && kind === 1)) couronner(corps, !mini);
+  if (mini) corps.enfler(MIGNON.tete);
   for (const m of corps.meshes) shadow.addShadowCaster(m);
   const hp = Math.round(
     (f.pv + f.gain * wave) * niveau.pv * (boss?.pv ?? (mini ? MIGNON.pv : 1)),
@@ -2305,7 +2308,9 @@ type Supply = {
   home: Vector3;
 };
 const supplies: Supply[] = [];
-let tracked = 4;
+/** Weapon the arrow leads to: the nearest one missing, unless the player has chosen. */
+let tracked = 0,
+  choisie = false;
 const clues = [
   "Disponible dès le départ",
   "Cherche la marmite : elle change de place à chaque partie",
@@ -2726,7 +2731,8 @@ function resetSupplies() {
   supplies.length = 0;
   for (const l of labels.values()) l.el.remove();
   labels.clear();
-  tracked = 4;
+  tracked = 0;
+  choisie = false;
   resultUntil = hitTime = damageTime = 0;
   for (const [w, x, z] of [...provisions.map((w) => [w]), ...level.tartes.map(([x, z]) => [8, x, z])] as [number, number?, number?][]) {
     const root = new TransformNode(w === 5 ? "Cochon" : "Récolte", scene),
@@ -2771,10 +2777,12 @@ function hurtPig(s: Supply, n: number) {
   if (!s.hp) {
     model(s);
     tracked = 5;
+    choisie = true;
   }
 }
 function track(w: number) {
   tracked = w;
+  choisie = true;
   notify(clues[w]);
 }
 function gather() {
@@ -2782,7 +2790,9 @@ function gather() {
     angle = 0;
   const pos = cam.position;
   let nearest: Supply | undefined,
-    best = Infinity;
+    best = Infinity,
+    /** Nearest place of each kind of weapon. */
+    pres: number[] = [];
   for (const s of supplies) {
     const { w, label, root } = s;
     label.hidden = true;
@@ -2834,8 +2844,7 @@ function gather() {
       equiper(w);
       notify(ramassage(w));
       son("ramasse");
-      if (tracked === w)
-        tracked = [4, 5, 1, 2, 3, 6, 7].find((i) => !ammo[i]) ?? 0;
+      if (tracked === w) choisie = false;
       continue;
     }
     if (online && !guest && !s.hp) {
@@ -2860,6 +2869,7 @@ function gather() {
       pie = dist;
       angle = Math.atan2(p.x - pos.x, p.z - pos.z) - yaw;
     }
+    if (w !== 8) pres[w] = Math.min(pres[w] ?? Infinity, dist + (s.hp ? 15 : 0));
     if (w === tracked && dist + (s.hp ? 15 : 0) < best) {
       nearest = s;
       best = dist + (s.hp ? 15 : 0);
@@ -2891,6 +2901,18 @@ function gather() {
         label.hidden = true;
     }
   }
+  if (!choisie) {
+    const but = pres
+      .map((d, w) => ({ d, w }))
+      .filter(({ w }) => !ammo[w])
+      .sort((a, b) => a.d - b.d)[0];
+    // A little reluctance, or the arrow would hesitate halfway between two of them.
+    if (!but) tracked = 0;
+    else if (ammo[tracked] || but.d < (pres[tracked] ?? Infinity) - 3) {
+      tracked = but.w;
+      if (nearest?.w !== tracked) nearest = undefined;
+    }
+  }
   let msg = "";
   if (nearest) {
     const delta = nearest.root.position.subtract(pos),
@@ -2904,7 +2926,7 @@ function gather() {
       " · " +
       Math.ceil(best - (nearest.hp ? 15 : 0)) +
       " m";
-  } else if (tracked) msg = data[tracked].short + " · repousse en cours";
+  } else if (choisie) msg = data[tracked].short + " · repousse en cours";
   $("guide").textContent = msg;
   $("heal").textContent =
     hp < 100
@@ -3065,8 +3087,9 @@ function feedback(
   $("result").textContent = dead
     ? pig
       ? "LARD À RAMASSER"
-      : tete
-        ? "EN PLEINE TÊTE !"
+      : // The points already say who, and how; one text is enough on a small screen.
+        tactile
+        ? ""
         : "ÉLIMINÉ"
     : (tete ? "TÊTE ! " : partie === "membres" ? "Jambe · " : "") +
       "−" +
@@ -3221,10 +3244,16 @@ function percuter(a: Vector3, b: Vector3, e: Enemy, r: number, avant = 0) {
     tete = Infinity,
     epaules = 0;
   for (const [z, x0, y0, z0, x1, y1, z1] of fiches[e.kind].boites as Boite[]) {
+    // A miniature's big head swells from the neck.
+    const g = z === "tete" && e.mini ? MIGNON.tete : 1,
+      cz = (z0 + z1) / 2;
     const u = entry(
       de,
       vers,
-      { min: V(x0 * k, y0 * k, z0 * k), max: V(x1 * k, y1 * k, z1 * k) },
+      {
+        min: V(x0 * k * g, y0 * k, (cz + (z0 - cz) * g) * k),
+        max: V(x1 * k * g, (y0 + (y1 - y0) * g) * k, (cz + (z1 - cz) * g) * k),
+      },
       r * (z === "tete" ? 0.6 : 1),
     );
     if (z === "tete") tete = u;
@@ -4251,7 +4280,7 @@ function receive(m: any, place: number) {
     else {
       ammo[w] = data[w].count;
       equiper(w);
-      if (tracked === w) tracked = 0;
+      if (tracked === w) choisie = false;
       notify(ramassage(w));
     }
     son(m.w === 8 ? "tarte" : "ramasse");
@@ -4282,7 +4311,7 @@ function receive(m: any, place: number) {
     if (!senti) hitTime = 0.32;
     resultUntil = elapsed + 0.9;
     $("result").textContent =
-      m.life > 0 ? "−" + m.n + " PV · " + m.life + " PV restants" : "K.-O.";
+      m.life > 0 ? "−" + m.n + " PV · " + m.life + " PV restants" : tactile && !versus ? "" : "K.-O.";
     if (m.z === "tete" && !senti) son(["tete1", "tete2"]);
     if (m.life <= 0 && m.r) commenter({ tete: m.z === "tete", boss: !!m.b, pv: hp });
   }

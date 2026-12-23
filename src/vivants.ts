@@ -369,6 +369,10 @@ export class Vivant {
       corps.dispose();
     };
   }
+  /** A bigger head, with whatever is worn on it. */
+  enfler(k: number) {
+    this.tete?.scaling.scaleInPlace(k);
+  }
   /** Joint by its Rocketbox name, for anything carried or worn. */
   os(nom: string) {
     return this.root

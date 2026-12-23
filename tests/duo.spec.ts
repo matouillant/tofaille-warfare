@@ -227,7 +227,7 @@ for (const mode of ["duel", "chrono", "coop"])
         );
       await expect
         .poll(cour, { timeout: 12000 })
-        .toEqual([["LE ROI DE LA PATATE", 1.55], ["mignon", 0.58]]);
+        .toEqual([["LE ROI DE LA PATATE", 1.55], ["mignon", 0.68]]);
       await a.evaluate(() => {
         const g = (window as any).__game;
         for (const e of [...g.enemyList]) if (e.boss || e.mini) g.damageEnemy(e, 1e5);
