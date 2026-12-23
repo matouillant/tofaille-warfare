@@ -41,6 +41,9 @@
         <div class="wavebar"><i id="bossVie"></i></div>
       </div>
       <div id="gains" aria-live="off"></div>
+      <canvas id="carte" aria-label="Mini-carte"></canvas>
+      <div id="alertes" aria-hidden="true"></div>
+      <div id="medaille" role="status" hidden></div>
       <div hidden id="scope"></div>
       <button type="button" hidden id="zoom" aria-label="Lunette">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 1 1-4.7 13.3L2.6 19.5 1.2 18l3.2-3.2A7.5 7.5 0 0 1 10.5 3zm0 2.2a5.3 5.3 0 1 0 0 10.6 5.3 5.3 0 0 0 0-10.6zM9.5 7.6h2v2h2v2h-2v2h-2v-2h-2v-2h2z"/></svg><span id="zoomTexte">×4</span>
@@ -74,6 +77,8 @@
         </section>
         <section id="inventory" aria-label="Armes"></section>
         <section class="ammo">
+          <div id="serie" hidden></div>
+          <span id="armeVue"></span>
           <small id="weaponType">PROJECTILE</small
           ><strong id="weaponName">Lance-patates</strong>
           <div>
@@ -86,7 +91,13 @@
         <div id="movezone"></div>
         <div id="lookzone"></div>
         <div id="joystick"><div id="stick"></div></div>
+        <button type="button" id="fire2" aria-label="Lancer, index gauche">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 1.5h2v5h-2zM11 17.5h2v5h-2zM1.5 11h5v2h-5zM17.5 11h5v2h-5z"/><circle cx="12" cy="12" r="1.9"/></svg>
+        </button>
         <div class="touchbuttons">
+          <button type="button" id="demitour" aria-label="Se retourner">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V10a5 5 0 0 1 10 0v5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M12.6 13.4h8.8L17 19.6z"/></svg>
+          </button>
           <button type="button" id="jump" aria-label="Sauter">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l7 8h-4.4v8H9.4v-8H5z"/></svg>
           </button>
@@ -202,9 +213,24 @@
             <input id="sensibilite" type="range" min="40" max="220" step="10" value="100" />
             <output for="sensibilite" id="niveauVisee">100 %</output>
           </div>
-          <div class="settings" id="ligneAide" hidden>
+          <div class="settings tactile" hidden>
+            <label for="tir-auto">Tir automatique</label>
+            <input id="tir-auto" type="checkbox" checked />
+          </div>
+          <div class="settings tactile" hidden>
             <label for="aide-visee">Aide à la visée</label>
-            <input id="aide-visee" type="checkbox" checked />
+            <select id="aide-visee">
+              <option value="2" selected>Forte</option>
+              <option value="1">Légère</option>
+              <option value="0">Aucune</option>
+            </select>
+          </div>
+          <div class="settings tactile" hidden>
+            <label for="disposition">Commandes</label>
+            <select id="disposition">
+              <option value="pouces" selected>Deux pouces</option>
+              <option value="claw">Claw, 3 doigts</option>
+            </select>
           </div>
           <div class="settings">
             <label for="volumeVoix">Voix</label>
@@ -230,13 +256,14 @@
             <div><dt>1–8</dt><dd>Armes</dd></div>
             <div><dt>Maj</dt><dd>Sprint</dd></div>
             <div><dt>Espace</dt><dd>Saut</dd></div>
+            <div><dt>X</dt><dd>Se retourner</dd></div>
           </dl>
           <details id="manual">
             <summary>Armes</summary>
             <div id="book"></div>
           </details>
           <footer>
-            <span id="renderer">Rendu 3D</span><span>V0.18</span>
+            <span id="renderer">Rendu 3D</span><span>V0.19</span>
           </footer>
         </details>
       </div>

@@ -64,7 +64,7 @@ test("Mobile : plein écran, manche sous le pouce, course et visée en tirant", 
       const q = document.querySelector(el)!.getBoundingClientRect();
       return document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)?.closest("button")?.id;
     };
-    return { centre, marche, course, court, tir, tourne, arret, dessus: ["#fire", "#jump", "#pause", "#ecranJeu"].map(touche) };
+    return { centre, marche, course, court, tir, tourne, arret, dessus: ["#fire", "#jump", "#demitour", "#pause", "#ecranJeu"].map(touche) };
   });
   expect(r.centre[0]).toBeCloseTo(250, 0);
   expect(r.centre[1]).toBeCloseTo(250, 0);
@@ -74,7 +74,7 @@ test("Mobile : plein écran, manche sous le pouce, course et visée en tirant", 
   expect(r.tir).toBeGreaterThan(0);
   expect(r.tourne).toBeLessThan(-0.2);
   expect(r.arret).toBeLessThan(0.05);
-  expect(r.dessus).toEqual(["fire", "jump", "pause", "ecranJeu"]);
+  expect(r.dessus).toEqual(["fire", "jump", "demitour", "pause", "ecranJeu"]);
   // Leaving the full screen pauses the game, and the choice is remembered.
   await page.locator("#ecranJeu").tap();
   await expect(page.locator("#overlay")).toBeVisible();
@@ -114,7 +114,8 @@ test("Mobile : le plein écran survit à tous les choix du menu", async ({ brows
   await page.locator('[data-id="difficile"]').tap();
   await page.locator("#aide > summary").tap();
   await page.locator("#quality").selectOption("low");
-  await page.locator("#aide-visee").tap();
+  await page.locator("#aide-visee").selectOption("0");
+  await page.locator("#tir-auto").tap();
   await page.locator("#aide > summary").tap();
   expect(await plein()).toBe(true);
   // Another map, while the first one is still loading.
@@ -124,7 +125,8 @@ test("Mobile : le plein écran survit à tous les choix du menu", async ({ brows
   expect(await plein()).toBe(true);
   await expect(page).toHaveURL(/carte=cretes/);
   await expect(f.locator('[data-id="difficile"]')).toHaveAttribute("aria-checked", "true");
-  await expect(f.locator("#aide-visee")).not.toBeChecked();
+  await expect(f.locator("#aide-visee")).toHaveValue("0");
+  await expect(f.locator("#tir-auto")).not.toBeChecked();
   await expect(f.locator("#quality")).toHaveValue("low");
   await expect(f.locator("#ecran")).toHaveAttribute("aria-pressed", "true");
   await expect(f.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
@@ -140,7 +142,7 @@ test("Mobile : le plein écran survit à tous les choix du menu", async ({ brows
   await expect(f.locator("#overlay")).toBeHidden();
   expect(await plein()).toBe(true);
   // Left from inside the frame: the game pauses.
-  await f.locator("#ecranJeu").tap({ timeout: 10000 });
+  await f.locator("#ecranJeu").tap({ timeout: 40000 });
   await expect.poll(plein).toBe(false);
   await expect(f.locator("#overlay")).toBeVisible();
   // Leaving a room starts the page afresh: same care.

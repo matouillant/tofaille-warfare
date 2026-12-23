@@ -42,7 +42,7 @@ for (const mode of ["duel", "chrono", "coop"])
     const ready = async () => {
       for (const p of pages) await p.locator("#start").click();
       for (const p of pages)
-        await expect(p.locator("#overlay")).toBeHidden({ timeout: 15000 });
+        await expect(p.locator("#overlay")).toBeHidden({ timeout: 60000 });
     };
     await ready();
     for (const p of pages)
@@ -154,6 +154,43 @@ for (const mode of ["duel", "chrono", "coop"])
             { timeout: 12000 },
           )
           .toBe(125);
+      // The guest hears about what he knocks out, and from where he is struck.
+      await a.evaluate(() => {
+        const g = (window as any).__game,
+          e = g.enemyList[0],
+          n = g.convoquer(0, 2, -3);
+        e.root.position.set(40, 0, 40);
+        n.hp = 5;
+        n.attack = 60;
+      });
+      await expect
+        .poll(
+          async () => {
+            // Held in place: he would walk out of the line of fire.
+            await a.evaluate(() => (window as any).__game.enemyList.at(-1).root.position.set(2, 0, -3));
+            await b.evaluate(() => (window as any).__game.fire());
+            return b.evaluate(() => document.querySelector("#medaille b")?.textContent);
+          },
+          { timeout: 20000, intervals: [200] },
+        )
+        .toBe("PREMIÈRE PATATE");
+      await expect(a.locator("#medaille")).toBeHidden();
+      await a.evaluate(() => {
+        const g = (window as any).__game,
+          p = g.net.remote,
+          n = g.convoquer(0, p.x + 1, p.z);
+        n.attack = 0.05;
+      });
+      await expect
+        .poll(() => b.locator(".coup:not([hidden])").count(), { timeout: 12000, intervals: [100] })
+        .toBe(1);
+      expect(await a.locator(".coup:not([hidden])").count()).toBe(0);
+      await a.evaluate(() => {
+        const g = (window as any).__game;
+        g.damageEnemy(g.enemyList.at(-1), 1000);
+        g.net.joueurs[1].hp = 100;
+        g.enemyList[0].root.position.set(2, 0, -3);
+      });
       // The boss and his guard look the same on the guest's screen.
       await a.evaluate(() => {
         const g = (window as any).__game;

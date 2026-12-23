@@ -127,7 +127,12 @@ test("Mobile tactile et inventaire portrait", async ({ browser }) => {
   await page.addInitScript(() => localStorage.setItem("tofaille.pleinEcran", "false"));
   await page.goto("http://127.0.0.1:4173");
   await page.locator("#start").tap({ timeout: 90000 });
-  await page.locator('button[aria-label="Bombe au munster"]').tap();
+  // The bar only holds what is in the bag; a trail is followed from the guide.
+  await expect(page.locator(".slot:visible")).toHaveCount(1, { timeout: 90000 });
+  await page.locator("#pause").tap();
+  await page.locator("#aide > summary").tap();
+  await page.locator("#manual > summary").tap();
+  await page.locator('#book [data-w="3"]').tap();
   await expect(page.locator("#guide")).toContainText("Munster");
   await page.locator("#fire").tap();
   await page.screenshot({ path: "/tmp/mobile3.jpg" });

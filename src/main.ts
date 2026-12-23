@@ -47,8 +47,11 @@ import {
 } from "./accueil";
 import { actif } from "./cave";
 import { Regulateur, SOMMET, cranDe, images, verts, type Detail, type Vert } from "./detail";
-import { aideVisee, resterAllume, sensibilite, surDepart, vibrer } from "./ecran";
-import { choisir, derive, frein, plier, type Cible, type Ecart } from "./visee";
+import { aideVisee, resterAllume, sensibilite, surDepart, tirAuto, vibrer } from "./ecran";
+import { Alertes, type Menace } from "./alertes";
+import { Commentateur, PALIER, type Fait } from "./commentaires";
+import { dessiner, peindre, type Point } from "./minicarte";
+import { choisir, derive, forte, frein, legere, plier, type Cible, type Ecart } from "./visee";
 import { compter, essouffle, souffler, suivreProgression, abandonne, toutArreter } from "./souffle";
 import { GroundCover, meadowGrass, contact } from "./biome";
 import { planter } from "./foret";
@@ -936,11 +939,13 @@ function grip(w: number) {
 // ---- Aim assist (thumbs only) -----------------------------------------------------
 let proie: Ecart | undefined;
 const loupe = () => (zoomed ? 4 : 1);
+const force = () => (aideVisee > 1 ? forte : legere);
+let surCible = 0; // seconds spent on a rival, for the automatic fire
 /** Speeds are read from the places: a guest only knows those. */
 const allures = new WeakMap<Enemy, { x: number; z: number; vx: number; vz: number }>();
 function assister(dt: number) {
   proie = undefined;
-  if (aideVisee && hp && dt > 0) {
+  if ((aideVisee || tirAuto) && hp && dt > 0) {
     const cibles = enemies.map((e): Cible => {
       const p = e.root.position,
         k = taille(e),
@@ -974,21 +979,33 @@ function assister(dt: number) {
       d.speed,
       (c) => wallHit(o, V(c.x, c.y + c.haut * 0.6, c.z)) === Infinity,
       loupe(),
+      force(),
     );
     // What is lobbed is aimed at the ground: only straight shots are helped along.
-    if (proie && fireHeld && !d.radius) {
-      const { cap, hauteur } = derive(proie, dt);
+    if (proie && aideVisee && (fireHeld || tirAuto) && !d.radius) {
+      const { cap, hauteur } = derive(proie, dt, force());
       yaw += cap;
       pitch = clamp(pitch + hauteur, -1.32, 1.32);
     }
   }
   $("reticle").classList.toggle("cible", !!proie && proie.angle < 0.02 / loupe());
+  // Automatic fire: straight weapons only, what is lobbed is too precious to be wasted.
+  const d = data[weapon],
+    portee = d.speed > 100 ? 42 : weapon === 2 ? 20 : 27,
+    pret =
+      tirAuto &&
+      !!proie &&
+      !d.radius &&
+      proie.loin < portee &&
+      proie.angle < (aideVisee ? force().pli * 0.8 : 0.012) / loupe();
+  surCible = pret ? surCible + dt : 0;
+  if (surCible > 0.12 && pending < 0) fire();
 }
 /** The direction a shot really takes. */
 function trajectoire(w: number) {
   const droit = cam.getForwardRay().direction;
-  if (!proie || data[w].radius || !proie.angle) return droit;
-  const { cap, hauteur } = plier(proie, loupe()),
+  if (!proie || !aideVisee || data[w].radius || !proie.angle) return droit;
+  const { cap, hauteur } = plier(proie, loupe(), force()),
     a = yaw + cap,
     b = pitch + hauteur;
   return V(Math.sin(a) * Math.cos(b), -Math.sin(b), Math.cos(a) * Math.cos(b));
@@ -1107,13 +1124,16 @@ function scope(on: boolean) {
   $("zoomTexte").textContent = zoomed ? "×1" : "×4";
   held.setEnabled(!zoomed);
 }
+/** Picked up while another weapon was in hand: it blinks until it is taken. */
+let nouvelle = -1;
 function updateInventory() {
   const el = $("inventory");
   el.innerHTML = "";
   data.forEach((v, i) => {
     const b = document.createElement("button");
     b.className =
-      "slot" + (i === weapon ? " active" : !ammo[i] ? " locked" : "");
+      "slot" +
+      (i === weapon ? " active" : !ammo[i] ? " locked" : i === nouvelle ? " nouvelle" : "");
     b.title = v.name + " — " + specs[i] + " · " + clues[i];
     b.setAttribute("aria-label", v.name);
     b.innerHTML =
@@ -1137,6 +1157,7 @@ function updateInventory() {
     el.appendChild(b);
   });
   $("weaponName").textContent = data[weapon].name;
+  $("armeVue").style.backgroundImage = "url(" + actif(assets + "vivres/" + weapon + ".webp") + ")";
   $("weaponType").textContent = specs[weapon];
   $("ammoCount").textContent = isFinite(ammo[weapon])
     ? String(ammo[weapon])
@@ -1145,14 +1166,26 @@ function updateInventory() {
     ? " en réserve"
     : " illimité";
 }
+/**
+ * With the automatic fire, a weapon in hand is a weapon that fires: walking over another
+ * one must not change it. It waits in the bar, blinking.
+ */
+function equiper(w: number) {
+  if (!tirAuto && !fireHeld && pending < 0) selectWeapon(w);
+  else {
+    if (tirAuto && w !== weapon) nouvelle = w;
+    updateInventory();
+  }
+}
 function selectWeapon(i: number) {
   if (pending >= 0) return;
   if (!ammo[i]) {
     track(i);
     return;
   }
-  throwing = duration = 0;
+  throwing = duration = surCible = 0;
   weapon = i;
+  if (nouvelle === i) nouvelle = -1;
   heldObject(weapon);
   scope(false);
   updateInventory();
@@ -1406,7 +1439,8 @@ function cachette(j: Joueur): [number, number] {
       face = Math.cos(cap - (j === soi ? yaw : j.yaw));
     const n =
       prime +
-      (vu ? 0 : 9 * face) -
+      // On a phone, turning round is slow: fewer of them come from behind.
+      (vu ? 0 : (mobile ? 22 : 9) * face) -
       Math.abs(chemin - ABORD) * (chemin > ABORD ? 1.6 : 1) -
       // Further away, a figure stepping out between two trees goes unnoticed.
       (vu ? (d > 38 ? 12 : 60) : 0) -
@@ -1637,6 +1671,132 @@ function gagner(n: number, motif: string, fort = false) {
 function annoncer(n: number, motif: string, fort: boolean) {
   ligne("+" + nombre(n) + " · " + motif, fort);
 }
+// ---- Voice off and rewards ---------------------------------------------------------
+const commentateur = new Commentateur();
+let medailleFin = 0,
+  serieVue = -1;
+function commenter(f: Fait) {
+  const a = commentateur.elimination(elapsed, f);
+  if (!a) return;
+  const m = $("medaille");
+  m.replaceChildren();
+  for (const [balise, texte] of [["b", a.titre], ["span", a.texte]]) {
+    const el = document.createElement(balise);
+    el.textContent = texte;
+    m.append(el);
+  }
+  m.classList.toggle("fort", a.fort);
+  // Restart the animation, even when a medal follows another.
+  m.hidden = true;
+  void m.offsetWidth;
+  m.hidden = false;
+  medailleFin = elapsed + (a.fort ? 3.2 : 2.5);
+}
+/** Every fifth rival without being touched: something to keep going. */
+function recompenser(j: Joueur) {
+  const plein = (j.suite ?? 0) % (PALIER * 2) === 0;
+  j.hp = Math.min(100, j.hp + 25);
+  if (j === soi) toucherPrime(plein);
+  else {
+    if (plein) j.stock = j.stock.map((n, i) => (n > 0 ? data[i].count : n));
+    sendTo(j.place, { t: "prime", plein });
+  }
+}
+function toucherPrime(plein: boolean) {
+  if (plein) {
+    ammo = ammo.map((n, i) => (n > 0 ? data[i].count : n));
+    updateInventory();
+  }
+  ligne(plein ? "Prime · +25 PV et armes rechargées" : "Prime · +25 PV", true);
+  son("record", { volume: 0.35, repos: 2 });
+}
+function afficherSerie() {
+  const n = versus ? 0 : commentateur.serie,
+    el = $("serie");
+  if (n === serieVue) return;
+  serieVue = n;
+  el.hidden = n < 2;
+  const u = n % PALIER || PALIER;
+  el.innerHTML = "<b>SÉRIE " + n + "</b>" + Array.from({ length: PALIER }, (_, i) => (i < u ? "<i class=on></i>" : "<i></i>")).join("");
+}
+
+// ---- Danger ------------------------------------------------------------------------
+let alertes: Alertes,
+  fondCarte: HTMLCanvasElement | undefined,
+  carteA = 0,
+  touche = -99, // last time struck
+  repit = 0,
+  pivot = 0; // what is left of an about-turn
+/** Somebody has just struck, from there. */
+function etreTouche(de?: { x: number; z: number }) {
+  touche = elapsed;
+  commentateur.touche();
+  if (de) alertes?.coup(de.x, de.z, elapsed);
+}
+/** Faces the threat that is out of sight, or simply looks behind. */
+function demiTour() {
+  if (!active || !hp) return;
+  pivot = alertes.pire?.angle ?? Math.PI;
+}
+function surveiller(dt: number) {
+  if (pivot) {
+    const pas = clamp(pivot, -13 * dt, 13 * dt);
+    yaw += pas;
+    pivot = Math.abs(pivot - pas) < 1e-4 ? 0 : pivot - pas;
+  }
+  // On a phone and alone, getting one's breath back is enough to stay in the game.
+  if (mobile && !online && hp > 0 && hp < 60 && elapsed - touche > 5) {
+    repit += dt * 6;
+    const n = Math.floor(repit);
+    repit -= n;
+    hp = Math.min(60, hp + n);
+  } else repit = 0;
+  const o = { x: cam.position.x, z: cam.position.z, cap: yaw },
+    l = innerWidth,
+    h = innerHeight,
+    demi = Math.atan(Math.tan(cam.fov / 2) * (l / h)) * 0.92;
+  const menaces: Menace[] = hp
+    ? enemies.map((e) => ({
+        x: e.root.position.x,
+        z: e.root.position.z,
+        boss: !!e.boss,
+        // Rushing, or winding up.
+        urgent:
+          (!!fiches[e.kind].charge && e.charge > 2.45) ||
+          (e.attack > 0 && e.attack <= fiches[e.kind].elan && e.coups > 0),
+      }))
+    : [];
+  if (versus && hp)
+    for (const j of autres())
+      if (j.hp && j.camp !== soi.camp && elapsed - (j.bruit ?? -99) < 1.6)
+        menaces.push({ x: j.pos.x, z: j.pos.z });
+  alertes.tick(elapsed, o, menaces, demi, l, h);
+  $("demitour").classList.toggle("alerte", !!alertes.pire);
+  $("vignette").classList.toggle("faible", hp > 0 && hp <= 30);
+  if (medailleFin && elapsed > medailleFin) {
+    medailleFin = 0;
+    $("medaille").hidden = true;
+  }
+  if (elapsed < carteA && elapsed > carteA - 1) return;
+  carteA = elapsed + 0.05;
+  afficherSerie();
+  const points: Point[] = [];
+  for (const s of supplies)
+    if (!s.ready && !s.hp && (s.w === 8 ? hp < 100 : ammo[s.w] < data[s.w].count))
+      points.push({ x: s.root.position.x, z: s.root.position.z, genre: s.w === 8 ? "soin" : "arme" });
+  for (const e of enemies)
+    points.push({ x: e.root.position.x, z: e.root.position.z, genre: e.boss ? "boss" : "rival" });
+  for (const j of autres()) {
+    if (j.tirs !== j.vus) {
+      j.vus = j.tirs;
+      j.bruit = elapsed;
+    }
+    // Opponents only give themselves away by throwing.
+    if (j.hp && (!versus || j.camp === soi.camp || elapsed - (j.bruit ?? -99) < 1.6))
+      points.push({ x: j.pos.x, z: j.pos.z, genre: "allie", couleur: teinteDe(j).couleur });
+  }
+  dessiner($<HTMLCanvasElement>("carte"), fondCarte, o, points);
+}
 function damageEnemy(e: Enemy, base: number, partie: Partie = "corps", reaction = true) {
   if (e.hp <= 0) return;
   const amount = Math.round(
@@ -1645,7 +1805,7 @@ function damageEnemy(e: Enemy, base: number, partie: Partie = "corps", reaction 
   points += Math.round(Math.min(amount, e.hp) * niveau.points);
   e.hp -= amount;
   const p = e.root.position;
-  feedback(e.root, e.hp, amount, false, partie, e.pvMax);
+  feedback(e.root, e.hp, amount, false, partie, e.pvMax, !!e.boss);
   e.corps.toucher(e.boss ? amount * 0.4 : amount, Math.random() < 0.5 ? -1 : 1);
   // The guard is called back at two thirds, then at one third of his strength.
   if (e.boss && e.hp > 0 && e.renfort < 2 && e.hp < (e.pvMax * (2 - e.renfort)) / 3) {
@@ -1658,6 +1818,11 @@ function damageEnemy(e: Enemy, base: number, partie: Partie = "corps", reaction 
   }
   if (e.hp <= 0) {
     kills++;
+    const auteur = joueur(origine);
+    if (auteur) {
+      auteur.suite = (auteur.suite ?? 0) + 1;
+      if (auteur.suite % PALIER === 0) recompenser(auteur);
+    }
     const f = fiches[e.kind];
     gagner(
       (e.boss ? 1500 : f.points * (e.mini ? MIGNON.points : 1)) * (partie === "tete" ? 1.5 : 1),
@@ -1926,8 +2091,10 @@ function bilan() {
       : "Record de la carte : " + nombre(ancien) + ".")
   );
 }
-function damagePlayer(n: number) {
+function damagePlayer(n: number, de?: { x: number; z: number }) {
   if (gameover) return;
+  etreTouche(de);
+  soi.suite = 0;
   hp = Math.max(0, hp - n);
   damageTime = 0.24;
   vibrer(45);
@@ -1945,7 +2112,9 @@ function damagePlayer(n: number) {
         Math.max(0, wave - 1) +
         " vagues et renvoyé " +
         kills +
-        " rivaux.",
+        " rivaux. « " +
+        commentateur.phrase("defaite") +
+        " »",
       "REJOUER",
     );
   }
@@ -2471,8 +2640,7 @@ function gather() {
       ammo[w] = data[w].count;
       root.setEnabled(false);
       s.ready = elapsed + (w === 5 ? 35 : 25);
-      if (!fireHeld && pending < 0) selectWeapon(w);
-      else updateInventory();
+      equiper(w);
       notify(
         data[w].short +
           " +" +
@@ -2696,12 +2864,14 @@ function feedback(
   pig = false,
   partie: Partie = "corps",
   max = life + n,
+  boss = false,
 ) {
   if (origine !== moi) {
-    sendTo(origine, { t: "hit", life, n, z: partie });
+    sendTo(origine, { t: "hit", life, n, z: partie, ...(pig ? {} : { r: 1, b: boss }) });
     return;
   }
   const dead = life <= 0;
+  if (dead && !pig) commenter({ tete: partie === "tete", boss, pv: hp });
   hitTime = 0.32;
   const tete = partie === "tete";
   const color = dead ? "#ffbf57" : tete ? "#ff9d5c" : "#edffc3";
@@ -2957,7 +3127,7 @@ function advance(p: Projectile, dt: number) {
     if (online)
       send({ t: "impact", p: at.asArray(), n: n.asArray(), m: "corps", w: p.w });
     if (p.hostile)
-      hurt(hit.player!, Math.round((5 + wave) * niveau.degats));
+      hurt(hit.player!, Math.round((5 + wave) * niveau.degats), -1, p.from);
     else if (d.radius) zone(at, p.w, p.tireur);
     else if (hit.player) {
       p.tagged = true;
@@ -3010,6 +3180,9 @@ type Joueur = {
   agresseur: number;
   quand: number;
   elims: number;
+  vus?: number; // throws already seen, and when the last one was
+  bruit?: number;
+  suite?: number; // rivals knocked out since last touched
   avatar?: Enemy;
   tag?: HTMLElement;
 };
@@ -3309,12 +3482,16 @@ function faireDePart(victime: number, tueur: number) {
   ligne(t ? nom(t) + " ▸ " + nom(v) : nom(v) + " · K.-O.", t === soi || v === soi);
 }
 /** Solo or host only. `tueur`: seat to credit, if it is an opponent. */
-function hurt(j: Joueur, n: number, tueur = -1) {
+function hurt(j: Joueur, n: number, tueur = -1, de?: { x: number; z: number }) {
   if (!online) {
-    damagePlayer(n);
+    damagePlayer(n, de);
     return;
   }
   if (gameover || !j.hp) return;
+  j.suite = 0;
+  de ??= tueur === j.place ? undefined : joueur(tueur)?.pos;
+  if (j === soi) etreTouche(de);
+  else if (de) sendTo(j.place, { t: "coup", x: de.x, z: de.z });
   if (adverse(tueur, j)) {
     j.agresseur = tueur;
     j.quand = elapsed;
@@ -3598,6 +3775,7 @@ function readFrame(m: any) {
       continue;
     }
     if (vie < hp) {
+      etreTouche();
       damageTime = 0.24;
   vibrer(45);
       son(["corps1", "corps2"], { volume: 0.9 });
@@ -3743,13 +3921,14 @@ function receive(m: any, place: number) {
     if (w === 8) notify("Tarte aux brimbelles · +" + m.heal + " PV");
     else {
       ammo[w] = data[w].count;
-      if (!fireHeld && pending < 0) selectWeapon(w);
-      else updateInventory();
+      equiper(w);
       if (tracked === w) tracked = 0;
       notify(data[w].name + " · " + specs[w]);
     }
     son(m.w === 8 ? "tarte" : "ramasse");
   }
+  if (m.t === "coup" && Number.isFinite(m.x) && Number.isFinite(m.z)) etreTouche(m);
+  if (m.t === "prime") toucherPrime(!!m.plein);
   if (m.t === "mort") faireDePart(m.v, m.a);
   if (m.t === "zone") zone(Vector3.FromArray(m.p), m.w);
   if (m.t === "impact")
@@ -3762,6 +3941,7 @@ function receive(m: any, place: number) {
     $("result").textContent =
       m.life > 0 ? "−" + m.n + " PV · " + m.life + " PV restants" : "K.-O.";
     if (m.z === "tete") son(["tete1", "tete2"]);
+    if (m.life <= 0 && m.r) commenter({ tete: m.z === "tete", boss: !!m.b, pv: hp });
   }
 }
 function duelHit(j: Joueur, amount: number, tueur: number) {
@@ -3902,7 +4082,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
       p.y = walk(p.x, p.z);
       effets.foulee(p, 0.6);
       if (Math.hypot(pos.x - p.x, pos.z - p.z) < 1.75 * k)
-        hurt(cible, degats(f.degats));
+        hurt(cible, degats(f.degats), -1, p);
       e.attack = f.recharge;
     }
     return false;
@@ -3981,7 +4161,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
     }
     if (dist < 1.75 * Math.max(1, k * 0.85)) {
       frapper(e, 1);
-      hurt(cible, degats(f.degats * (e.kind === 3 ? 2 : 1.2)));
+      hurt(cible, degats(f.degats * (e.kind === 3 ? 2 : 1.2)), -1, p);
       e.charge = 2.4;
       e.attack = f.recharge;
     }
@@ -4063,7 +4243,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
         const o = j.pos,
           sol = walk(o.x, o.z) + 1.68;
         if (j.hp && Math.hypot(o.x - q.x, o.z - q.z) < 5 && o.y < sol + 0.35)
-          hurt(j, degats(15));
+          hurt(j, degats(15), -1, p);
       }
       e.attack = f.recharge;
       return false;
@@ -4081,7 +4261,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
   }
   if (e.attack <= 0) {
     if (dist < portee && wallHit(p.add(V(0, 0.9, 0)), pos) === Infinity) {
-      hurt(cible, degats(f.degats));
+      hurt(cible, degats(f.degats), -1, p);
       e.attack = f.recharge;
       if (e.kind === 6) {
         e.passe = 1.1;
@@ -4236,12 +4416,13 @@ function update(dt: number, realDt = dt) {
         "Vague repoussée ! Prochaine vague dans " + Math.ceil(nextWave) + " s.";
   }
   $("hp").textContent = String(hp);
+  surveiller(dt);
   $("hpbar").style.width = hp + "%";
   $("stambar").style.width = stamina + "%";
   $("wave").textContent = "VAGUE " + String(wave).padStart(2, "0");
   $("remaining").textContent = enemies.length +
     reserve +
-    (enemies.length + reserve > 1 ? " rivaux restants" : " rival restant");
+    (enemies.length + reserve > 1 ? " rivaux" : " rival");
   $("progress").style.width = ((enemies.length + reserve) / total) * 100 + "%";
   if (online && active) {
     displayPair(dt);
@@ -4353,6 +4534,13 @@ function reset() {
   resetSupplies();
   selectWeapon(0);
   gameover = false;
+  nouvelle = -1;
+  pivot = surCible = medailleFin = carteA = 0;
+  touche = -99;
+  soi.suite = 0;
+  commentateur.recommencer();
+  alertes.vider();
+  $("medaille").hidden = true;
   if (online) setupPair();
   if (!versus && !guest) newWave();
   else total = 1;
@@ -4551,8 +4739,9 @@ function appui(id: string, action: () => void) {
 }
 function controls() {
   empecherSelection();
+  alertes = new Alertes($("alertes"));
   const look = (dx: number, dy: number, s = 0.0024) => {
-    s *= (zoomed ? 0.25 : 1) * sensibilite * (aideVisee ? frein(proie, loupe()) : 1);
+    s *= (zoomed ? 0.25 : 1) * sensibilite * (aideVisee ? frein(proie, loupe(), force()) : 1);
     yaw += dx * s;
     pitch = clamp(pitch + dy * s, -1.32, 1.32);
   };
@@ -4569,6 +4758,7 @@ function controls() {
     }
     if (!active) return;
     if (k === "v" && !e.repeat && weapon === 7) scope(!zoomed);
+    if (k === "x" && !e.repeat) demiTour();
     keys.add(k);
     if (k === " ") {
       e.preventDefault();
@@ -4601,8 +4791,9 @@ function controls() {
       fire();
     }
   });
-  window.addEventListener("pointerup", () => {
-    fireHeld = false;
+  // A thumb lifted from the stick must not stop the fire of the other one.
+  window.addEventListener("pointerup", (e) => {
+    if (e.pointerType === "mouse") fireHeld = false;
   });
   canvas.addEventListener(
     "wheel",
@@ -4635,20 +4826,25 @@ function controls() {
   // The thumb that fires also aims: slide without letting go.
   let vx = 0,
     vy = 0;
-  $("fire").onpointerdown = (e) => {
-    $("fire").setPointerCapture(e.pointerId);
-    vx = e.clientX;
-    vy = e.clientY;
-    fireHeld = true;
-    fire();
-  };
-  $("fire").onpointermove = (e) => {
-    if (!$("fire").hasPointerCapture(e.pointerId) || e.pointerType === "mouse") return;
-    look(e.clientX - vx, e.clientY - vy, 0.006);
-    vx = e.clientX;
-    vy = e.clientY;
-  };
-  $("fire").onpointerup = $("fire").onpointercancel = () => (fireHeld = false);
+  // The second one is for the left index finger, in the "claw" layout.
+  for (const id of ["fire", "fire2"]) {
+    const b = $(id);
+    b.onpointerdown = (e) => {
+      b.setPointerCapture(e.pointerId);
+      vx = e.clientX;
+      vy = e.clientY;
+      fireHeld = true;
+      fire();
+    };
+    b.onpointermove = (e) => {
+      if (id !== "fire" || !b.hasPointerCapture(e.pointerId) || e.pointerType === "mouse") return;
+      look(e.clientX - vx, e.clientY - vy, 0.006);
+      vx = e.clientX;
+      vy = e.clientY;
+    };
+    b.onpointerup = b.onpointercancel = () => (fireHeld = false);
+  }
+  appui("demitour", demiTour);
   // The stick comes under the thumb, wherever it lands on the left. Pushed right to the
   // edge, forward: running.
   const joystick = $("joystick"),
@@ -4845,6 +5041,20 @@ export async function init() {
   etancher();
   ranger();
   avancement(0.88);
+  fondCarte = await peindre(
+    {
+      sol: (x, z) =>
+        mill && Math.abs(z - 4) < 4.4 && !bridge(x, z)
+          ? [58, 104, 122]
+          : batie(x, z)
+            ? [138, 132, 114]
+            : Math.abs(x - trail(z)) < 1.7 && Math.abs(z) < 68
+              ? [140, 124, 88]
+              : ((h) => [48 + h, 72 + h, 52 + h] as [number, number, number])(clamp(terrain(x, z) * 1.4, -14, 34)),
+      obstacles,
+    },
+    () => (essouffle() ? souffler() : undefined),
+  );
   await cartographier(
     (x, z) =>
       blocked(x, z, RAYON)
@@ -5018,6 +5228,29 @@ export async function init() {
       return niveau;
     },
     regulateur,
+    commentateur,
+    get alertes() {
+      return alertes;
+    },
+    recompenser: () => recompenser(soi),
+    get appuye() {
+      return fireHeld;
+    },
+    /** Puts a weapon at the player's feet, and lets it be picked up. */
+    ramasser(w: number) {
+      const s = supplies.find((q) => q.w === w)!;
+      s.ready = 0;
+      s.root.position.copyFrom(soi.pos);
+      gather();
+      return ammo[w];
+    },
+    demiTour,
+    get instant() {
+      return elapsed;
+    },
+    get munitions() {
+      return ammo;
+    },
     get proie() {
       return proie;
     },

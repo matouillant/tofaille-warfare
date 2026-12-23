@@ -172,7 +172,9 @@ export function vibrer(ms: number | number[]) {
 /** Multiplies the speed of the look, mouse and finger alike. */
 export let sensibilite = 1;
 /** Only for thumbs: a mouse needs no help. */
-export let aideVisee = false;
+export let aideVisee = 0; // 1: light, 2: strong
+/** The weapon fires by itself at whoever is in the reticle. */
+export let tirAuto = false;
 export function reglerVisee() {
   const c = $("sensibilite") as HTMLInputElement,
     o = $("niveauVisee") as HTMLOutputElement,
@@ -191,17 +193,37 @@ export function reglerVisee() {
       localStorage.setItem(cleVisee, c.value);
     } catch {}
   };
-  const a = $("aide-visee") as HTMLInputElement,
-    cleAide = "tofaille.aideVisee";
-  $("ligneAide").hidden = !tactile;
-  try {
-    a.checked = localStorage.getItem(cleAide) !== "false";
-  } catch {}
-  aideVisee = tactile && a.checked;
-  a.onchange = () => {
-    aideVisee = tactile && a.checked;
+  // Kept under the names of the former version: "false" meant no help at all.
+  const garder = (cle: string, defaut: string) => {
     try {
-      localStorage.setItem(cleAide, String(a.checked));
+      return localStorage.getItem(cle) ?? defaut;
+    } catch {
+      return defaut;
+    }
+  };
+  const poser = (cle: string, v: string) => {
+    try {
+      localStorage.setItem(cle, v);
     } catch {}
+  };
+  for (const l of document.querySelectorAll<HTMLElement>(".tactile")) l.hidden = !tactile;
+  const a = $("aide-visee") as HTMLSelectElement,
+    t = $("tir-auto") as HTMLInputElement,
+    d = $("disposition") as HTMLSelectElement;
+  const vu = garder("tofaille.aideVisee", "2");
+  a.value = vu === "false" ? "0" : vu === "1" ? "1" : vu === "0" ? "0" : "2";
+  t.checked = garder("tofaille.tirAuto", "true") !== "false";
+  d.value = garder("tofaille.disposition", "pouces") === "claw" ? "claw" : "pouces";
+  const appliquer = () => {
+    aideVisee = tactile ? Number(a.value) : 0;
+    tirAuto = tactile && t.checked;
+    document.body.classList.toggle("claw", tactile && d.value === "claw");
+  };
+  appliquer();
+  a.onchange = t.onchange = d.onchange = () => {
+    appliquer();
+    poser("tofaille.aideVisee", a.value);
+    poser("tofaille.tirAuto", String(t.checked));
+    poser("tofaille.disposition", d.value);
   };
 }

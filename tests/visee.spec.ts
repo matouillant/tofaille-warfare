@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { choisir, derive, ecart, frein, plier, type Cible } from "../src/visee";
+import { choisir, derive, ecart, forte, frein, plier, type Cible } from "../src/visee";
 
 const homme = (x: number, z: number, vx = 0, vz = 0): Cible => ({ x, y: 0, z, vx, vz, haut: 1.99, large: 0.27 });
 const oeil = { x: 0, y: 1.68, z: 0 };
@@ -28,6 +28,11 @@ test("Aide à la visée : légère, jamais un verrouillage", () => {
   expect(frein(ecart(oeil, 0, 0, homme(0, 12), 30))).toBeCloseTo(0.58);
   expect(frein(undefined)).toBe(1);
   expect(Math.abs(derive(e, 1 / 60).cap) * 60).toBeLessThan(0.31);
+  // The strong one goes further, and still misses what is clearly beside.
+  expect(choisir(oeil, 10 * deg, 0, [homme(0, 12)], 30, voir, 1, forte)).toBeDefined();
+  const plus = plier(ecart(oeil, 9 * deg, 0, homme(0, 12), 30)!, 1, forte);
+  expect(Math.hypot(plus.cap, plus.hauteur)).toBeGreaterThan(4 * deg);
+  expect(Math.hypot(plus.cap, plus.hauteur)).toBeLessThan(4.6 * deg);
 });
 
 for (const aide of [true, false])
@@ -35,7 +40,9 @@ for (const aide of [true, false])
     const page = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
     await page.addInitScript((a) => {
       localStorage.setItem("tofaille.pleinEcran", "false");
-      localStorage.setItem("tofaille.aideVisee", String(a));
+      localStorage.setItem("tofaille.tirAuto", "false");
+      // The former switch wrote "false": it still means none.
+      localStorage.setItem("tofaille.aideVisee", a ? "2" : "false");
     }, aide);
     await page.goto("/?carte=ferme");
     await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
@@ -71,7 +78,7 @@ for (const aide of [true, false])
 test("Souris : aucune aide", async ({ page }) => {
   await page.goto("/?carte=ferme");
   await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
-  await expect(page.locator("#ligneAide")).toBeHidden();
+  await expect(page.locator("#aide-visee")).toBeHidden();
   const proie = await page.evaluate(() => {
     const g = (window as any).__game;
     g.engine.stopRenderLoop();

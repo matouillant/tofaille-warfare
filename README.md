@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.18.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.19.
 
 ## Jouer
 
@@ -9,8 +9,12 @@ FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-aube
 - PC : ZQSD / WASD ou flèches, souris pour viser, clic gauche pour lancer. Molette ou 1–8 pour changer d’objet. Maj : sprint ; espace : saut ; Ctrl : accroupissement ; Échap : pause.
 - Mobile : le manche vient sous le pouce gauche ; poussé à fond vers l’avant, il fait courir. Le pouce droit vise, y compris sans lâcher le bouton de tir. Lancer la partie passe en plein écran, à l’horizontale si le téléphone le permet (iPhone : Partager, puis « Sur l’écran d’accueil »).
 - Changer de carte ou quitter un salon garde le plein écran.
-- Légère aide à la visée au doigt : le regard ralentit sur un adversaire, glisse un peu vers lui pendant le tir, et un tir droit qui passe juste à côté est corrigé de 2,5° au plus. Jamais à la souris, ni contre d’autres joueurs. Elle se coupe dans les réglages.
-- Réglages : sensibilité de la visée, aide à la visée, voix, qualité graphique.
+- Tir automatique au doigt, activé par défaut : l’arme part toute seule quand un adversaire est dans le viseur, sauf les armes en cloche. L’arme en main ne change alors plus au ramassage : la nouvelle clignote dans la barre.
+- Aide à la visée au doigt, forte par défaut : le regard ralentit sur un adversaire, glisse vers lui, et un tir droit qui passe à côté est corrigé de 4,5° au plus (2,5° en légère). Jamais à la souris, ni contre d’autres joueurs.
+- Danger : un arc rouge montre d’où vient le coup, une flèche signale les adversaires proches et hors de vue, la touche X ou le bouton demi-tour fait face au plus pressant.
+- Mini-carte orientée dans le sens du regard : adversaires en rouge, armes en jaune, tartes en rose, équipiers à leur couleur. En compétition, un adversaire n’y apparaît que juste après avoir tiré.
+- Seul sur mobile, les PV remontent doucement jusqu’à 60 après cinq secondes sans être touché.
+- Réglages : sensibilité de la visée, tir automatique, aide à la visée, commandes (deux pouces ou claw à trois doigts), voix, qualité graphique.
 
 ## Fluidité et téléchargements
 
@@ -67,6 +71,7 @@ Personne n’apparaît sous tes yeux. Les adversaires sortent de la forêt, remo
 
 - Tête : dégâts × 2,2 (× 1,7 sur un boss). Corps : × 1. Bras, jambes et pattes : × 0,7.
 - Chaque point de dégât rapporte un point, chaque adversaire éliminé une prime, plus élevée pour les espèces difficiles et les boss. Le tout est multiplié par la difficulté.
+- Série : tous les cinq adversaires éliminés sans être touché, +25 PV ; tous les dix, les armes du sac sont aussi rechargées. Les enchaînements sont commentés (`src/commentaires.ts`).
 - Le meilleur score de chaque carte est enregistré dans le navigateur et affiché dans le menu.
 
 Trois tartes aux brimbelles par carte rendent chacune jusqu’à 35 PV par proximité, sans dépasser 100. Elles reviennent après 30 s. Suis la flèche verte dès que tu es blessé.

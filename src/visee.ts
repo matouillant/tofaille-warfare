@@ -1,7 +1,6 @@
 /**
- * A light aim assist for thumbs. Never a lock: the look slows down on a rival, drifts
- * a little towards it while firing, and a direct shot that just misses is bent by two
- * and a half degrees at most. No Babylon here: the geometry is tested on its own.
+ * Aim assist for thumbs. Never a lock: the look slows down on a rival, drifts towards it
+ * while firing, and a direct shot that just misses is bent by a few degrees at most. No Babylon here: the geometry is tested on its own.
  */
 export type Cible = {
   x: number; // feet
@@ -18,10 +17,21 @@ export type Ecart = {
   cap: number;
   hauteur: number; // positive: downwards, like the pitch of the camera
   angle: number;
+  /** Metres to the target. */
+  loin: number;
 };
 export const PORTEE = 42;
-const CONE = 0.105; // six degrees
-const PLI = 0.044; // two and a half
+export type Force = {
+  cone: number; // how close to a rival the look has to be
+  pli: number; // largest correction of a shot
+  suivi: number; // share of the gap closed in a second, and its speed limit
+  vite: number;
+  frein: number; // speed of the look left when on a rival
+};
+/** Six degrees of attention, two and a half of correction. */
+export const legere: Force = { cone: 0.105, pli: 0.044, suivi: 2.2, vite: 0.3, frein: 0.58 };
+/** Eleven degrees, and four and a half. */
+export const forte: Force = { cone: 0.19, pli: 0.079, suivi: 4.5, vite: 0.8, frein: 0.42 };
 const tour = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** From the look to the nearest point of the body, where it will be when the shot lands. */
@@ -41,7 +51,7 @@ export function ecart(o: Oeil, cap: number, hauteur: number, c: Cible, vitesse: 
   const vise = o.y - Math.tan(hauteur) * d,
     y = Math.max(c.y + c.haut * 0.35, Math.min(c.y + c.haut * 0.93, vise)),
     bas = Math.atan((o.y - y) / d) - hauteur;
-  return { cap: cote, hauteur: bas, angle: Math.hypot(cote * Math.cos(hauteur), bas) };
+  return { cap: cote, hauteur: bas, angle: Math.hypot(cote * Math.cos(hauteur), bas), loin: d0 };
 }
 /** The body closest to the look, if it is close enough and in sight. */
 export function choisir(
@@ -52,25 +62,26 @@ export function choisir(
   vitesse: number,
   visible: (c: Cible) => boolean,
   loupe = 1,
+  f = legere,
 ): Ecart | undefined {
   return cibles
     .map((c) => ({ c, e: ecart(o, cap, hauteur, c, vitesse) }))
-    .filter((q): q is { c: Cible; e: Ecart } => !!q.e && q.e.angle < CONE / loupe)
+    .filter((q): q is { c: Cible; e: Ecart } => !!q.e && q.e.angle < f.cone / loupe)
     .sort((a, b) => a.e.angle - b.e.angle)
     .find((q) => visible(q.c))?.e;
 }
 /** Slower on a rival, so that the thumb does not overshoot. */
-export const frein = (e: Ecart | undefined, loupe = 1) =>
-  e ? 0.58 + 0.42 * Math.min(1, (e.angle * loupe) / CONE) : 1;
+export const frein = (e: Ecart | undefined, loupe = 1, f = legere) =>
+  e ? f.frein + (1 - f.frein) * Math.min(1, (e.angle * loupe) / f.cone) : 1;
 /** Drift of the look during `dt`: a fraction of the gap, never faster than a slow pan. */
-export function derive(e: Ecart, dt: number) {
-  const k = Math.min(1, dt * 2.2),
-    max = 0.3 * dt,
+export function derive(e: Ecart, dt: number, f = legere) {
+  const k = Math.min(1, dt * f.suivi),
+    max = f.vite * dt,
     borne = (a: number) => Math.max(-max, Math.min(max, a * k));
   return { cap: borne(e.cap), hauteur: borne(e.hauteur) * 0.6 };
 }
 /** Correction of a direct shot: only up to the limit, so that a bad shot stays a miss. */
-export function plier(e: Ecart, loupe = 1) {
-  const k = e.angle ? Math.min(1, PLI / loupe / e.angle) : 0;
+export function plier(e: Ecart, loupe = 1, f = legere) {
+  const k = e.angle ? Math.min(1, f.pli / loupe / e.angle) : 0;
   return { cap: e.cap * k, hauteur: e.hauteur * k };
 }
