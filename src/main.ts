@@ -3834,6 +3834,8 @@ function tickPair(dt: number) {
       j.pos.copyFrom(p);
       j.piste.oublier();
       j.trace.oublier();
+      // Seen there from now on: no gliding from where he fell.
+      j.avatar?.root.position.copyFrom(pieds(j));
       j.vie++;
       sendTo(j.place, { t: "revive", p: p.asArray(), vie: j.vie });
     }

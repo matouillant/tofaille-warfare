@@ -51,23 +51,28 @@ test("Accueil, écoute des six personnages et réaction au lard", async ({
     }
   }
   await page.locator("#start").click();
-  await page.evaluate(() => {
-    const g = (window as any).__game;
-    g.vague([0]);
-    const e = g.enemyList[0];
-    e.cri = 100;
-    e.root.position.set(0, 0, -3);
-    g.zone(g.position.set(0, 0.1, 2), 5);
-  });
+  // Somebody else may be talking when he smells the bacon: another one comes along then.
+  const appater = () =>
+    page.evaluate(() => {
+      const g = (window as any).__game;
+      g.vague([0]);
+      const e = g.enemyList[0];
+      e.cri = 100;
+      e.root.position.set(0, 0, -3);
+      g.zone(g.position.set(0, 0.1, 2), 5);
+    });
   await expect
     .poll(
-      async () =>
-        (await prises())
+      async () => {
+        await appater();
+        await page.waitForTimeout(2500);
+        return (await prises())
           .slice(roles.length)
           .some(([, offset]) =>
             reperes.marcaire.lard.some(([t]) => t / 1000 === offset),
-          ),
-      { timeout: 15000 },
+          );
+      },
+      { timeout: 45000 },
     )
     .toBe(true);
 });

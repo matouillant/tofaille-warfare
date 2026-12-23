@@ -114,7 +114,9 @@ for (const mode of ["duel", "chrono", "coop"])
         for (let i = 1; i <= 10; i++) {
           await a.evaluate(() => {
             const g = (window as any).__game;
-            const p = g.net.remote.clone();
+            // Where he is seen, which is what counts.
+            const p = g.net.joueurs[1].avatar.root.position.clone();
+            p.y += 1;
             g.createProjectile(7, p, g.position.set(1, 0, 0));
             g.advance(g.shots.at(-1), 0.01);
           });
