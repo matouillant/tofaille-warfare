@@ -62,7 +62,8 @@ for (const carte of ["cour", "bief", "col"])
         if (g.bloque(c.x, c.z)) coince++;
       }
       // Weapons and pies are all within reach.
-      const dehors = g.supplies.filter((s: any) => Math.hypot(s.home.x - x, s.home.z - z) > r * 0.97).length;
+      // The edge waves by up to 7.5 %, and nothing lies within 2.2 m of it.
+      const dehors = g.supplies.filter((s: any) => Math.hypot(s.home.x - x, s.home.z - z) > r * 1.075 - 2.1).length;
       // Rivals placed all round, outside: they find the way in.
       c.set(0, g.walk(0, -7) + 1.68, -7);
       const lents: string[] = [];
