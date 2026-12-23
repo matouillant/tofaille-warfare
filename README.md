@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.17.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.18.
 
 ## Jouer
 
@@ -102,7 +102,7 @@ La fumée empêche les nouveaux tirs à distance quand tu es dedans. Le cercle j
 
 Dans **Réglages et aide**, choisis un personnage et clique plusieurs fois sur **Écouter** pour entendre ses réactions. Le curseur **Voix** règle uniquement les dialogues. Le navigateur conserve ce réglage sur cet appareil.
 
-Les six personnages disposent chacun de 19 répliques françaises. Le traileur cherche le ravitaillement, le bûcheron s’inquiète pour son casque et le patron donne des ordres. Les phrases changent selon la situation, y compris quand le lard attire un adversaire ou qu’il entre dans un nuage de munster.
+Les six personnages disposent chacun de 19 répliques françaises. Les bûcherons en ont deux de plus, de vrais enregistrements : « Ferme ta gueule ! » quand ils te repèrent ou attaquent, « Putain de merde ! » quand ils prennent un coup ou tombent. Le traileur cherche le ravitaillement, le bûcheron s’inquiète pour son casque et le patron donne des ordres. Les phrases changent selon la situation, y compris quand le lard attire un adversaire ou qu’il entre dans un nuage de munster.
 
 ## Rendu et sons
 

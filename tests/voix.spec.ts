@@ -70,3 +70,45 @@ test("Accueil, écoute des six personnages et réaction au lard", async ({
     )
     .toBe(true);
 });
+
+for (const { texte, scenes, syllabes } of [
+  { texte: "Ferme ta gueule !", scenes: ["repos", "attaque"], syllabes: [[260, 560], [780, 900], [1030, 1430]] },
+  { texte: "Putain de merde !", scenes: ["mal", "fin"], syllabes: [[270, 370], [860, 990], [1320, 2540]] },
+] as const)
+  test("Bûcherons, vraie réplique enregistrée : " + texte, async ({ page }) => {
+    await page.goto("/?carte=scierie");
+    const [debut, duree] = reperes.bucheron[scenes[0]].at(-1)!;
+    for (const s of scenes) {
+      expect(reperes.bucheron[s].at(-1)).toEqual([debut, duree]);
+      expect(textes.bucheron[s].at(-1)).toBe(texte);
+    }
+    // As decoded by the browser: the syllables where expected, silence all around.
+    const r = await page.evaluate(
+      async ({ debut, duree, syllabes }) => {
+        const c = new OfflineAudioContext(1, 1, 24000),
+          b = await c.decodeAudioData(
+            await (await fetch("./assets/sons/voix14_bucheron.mp3")).arrayBuffer(),
+          ),
+          x = b.getChannelData(0),
+          force = (de: number, a: number) => {
+            let s = 0;
+            const i = Math.round(de * 24),
+              j = Math.round(a * 24);
+            for (let k = i; k < j; k++) s += x[k] ** 2;
+            return Math.sqrt(s / (j - i));
+          };
+        return {
+          avant: force(debut - 150, debut - 20),
+          syllabes: syllabes.map(([a, z]) => force(debut + a, debut + z)),
+          apres: force(debut + duree + 20, debut + duree + 150),
+          // The lines that were there before have not moved.
+          premiere: force(100, 1887),
+        };
+      },
+      { debut, duree, syllabes },
+    );
+    expect(r.avant).toBeLessThan(0.003);
+    expect(r.apres).toBeLessThan(0.003);
+    for (const s of r.syllabes) expect(s).toBeGreaterThan(0.08);
+    expect(Math.max(...r.syllabes) / r.premiere).toBeLessThan(2.5);
+  });

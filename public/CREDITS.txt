@@ -23,6 +23,8 @@ with Kyutai Pocket TTS 4.0.1, French model, then edited for intonation, timing
 and levels with Praat, SciPy and FFmpeg. Built-in voices by role:
 marcaire / charles, lanceur / george, bucheron / peter_yearsley,
 traileur / stuart_bell, vtt / estelle, patron / javert.
+Two lines of the bucheron ("Ferme ta gueule !", "Putain de merde !") are real recordings
+supplied by the author of the game; they are not covered by the licence below.
 Kyutai, https://huggingface.co/kyutai/pocket-tts-without-voice-cloning
 https://huggingface.co/kyutai/tts-voices
 Model and voice bank MP3s (voix14_*) under CC BY 4.0

@@ -19,10 +19,10 @@
   },
   "bucheron": {
     "voix": "peter_yearsley",
-    "repos": ["T'entends ça ? Y a du monde.", "Moi, j'ai du bois à rentrer.", "On touche pas à mes sapins !", "Hé, t'as vu ma tronçonneuse ?"],
-    "attaque": ["Attention, ça tombe !", "Bouge de là !", "Un bon coup sec !", "Allez, du nerf !"],
-    "mal": ["Oh, mon casque !", "Aïe, nom de nom !", "Même pas mal !", "Oh, dans les côtes !"],
-    "fin": ["Ah... j'suis scié.", "Fin de chantier...", "Bon, j'rends ma hache."],
+    "repos": ["T'entends ça ? Y a du monde.", "Moi, j'ai du bois à rentrer.", "On touche pas à mes sapins !", "Hé, t'as vu ma tronçonneuse ?", "Ferme ta gueule !"],
+    "attaque": ["Attention, ça tombe !", "Bouge de là !", "Un bon coup sec !", "Allez, du nerf !", "Ferme ta gueule !"],
+    "mal": ["Oh, mon casque !", "Aïe, nom de nom !", "Même pas mal !", "Oh, dans les côtes !", "Putain de merde !"],
+    "fin": ["Ah... j'suis scié.", "Fin de chantier...", "Bon, j'rends ma hache.", "Putain de merde !"],
     "lard": ["Qui fait griller du lard ?", "Ah, la pause de midi !"],
     "munster": ["Ouh, ça dégage !", "J'arrive plus à respirer !"]
   },

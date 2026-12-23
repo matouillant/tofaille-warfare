@@ -26,6 +26,12 @@ CONTOURS = {
 }
 PACE = dict(marcaire=1.01, lanceur=1.07, bucheron=1.02, traileur=1.09, vtt=1.06, patron=.99)
 SEEDS = {}
+# Lines spoken by a real person: already cut and levelled, never synthesised. Each one
+# is stored once, at the end of the bank, whatever the number of situations using it.
+RECORDED = {
+    ("bucheron", "Ferme ta gueule !"): "ferme_ta_gueule.wav",
+    ("bucheron", "Putain de merde !"): "putain_de_merde.wav",
+}
 
 def takes():
     for role, lines in LINES.items():
@@ -42,6 +48,8 @@ def record(folder):
     states = {}
     folder.mkdir(exist_ok=True, parents=True)
     for role, _, _, key, text in takes():
+        if (role, text) in RECORDED:
+            continue
         if role not in states:
             states[role] = model.get_state_for_audio_prompt(LINES[role]["voix"])
         torch.manual_seed(sum(map(ord, key)) + SEEDS.get(key, 451))
@@ -83,12 +91,23 @@ def build(folder):
     for role in LINES:
         bank = [np.zeros(2400)]
         markers[role] = {}
-        for who, cat, i, name, _ in takes():
+        recorded = {}
+        for who, cat, i, name, text in takes():
             if role != who:
+                continue
+            if (role, text) in RECORDED:
+                recorded.setdefault(RECORDED[role, text], []).append(cat)
                 continue
             y = mix(folder / (name+".wav"), role, cat, i)
             start = sum(map(len,bank))
             markers[role].setdefault(cat,[]).append([round(start/24), round(len(y)/24)])
+            bank.extend([y, np.zeros(4800)])
+        for file, categories in recorded.items():
+            y, rate = sf.read(SOURCE / "enregistrements" / file)
+            assert rate == SR
+            start = sum(map(len, bank))
+            for cat in categories:
+                markers[role][cat].append([round(start/24), round(len(y)/24)])
             bank.extend([y, np.zeros(4800)])
         subprocess.run(["ffmpeg","-v","error","-y","-f","f32le","-ar",str(SR),"-ac","1","-i","-",
                         "-c:a","libmp3lame","-b:a","64k",str(out / f"voix14_{role}.mp3")],
