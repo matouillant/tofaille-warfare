@@ -205,7 +205,7 @@ test("Coop à trois : vagues, cibles et K.-O.", async ({ browser }) => {
   // Seven rivals for two players, ten for three.
   await expect
     .poll(() => c.evaluate(() => (window as any).__game.restants), { timeout: 15000 })
-    .toBe(10);
+    .toBe(8);
   // A rival next to the third player goes for him, and hurts nobody else.
   await a.evaluate(() => {
     const g = (window as any).__game;

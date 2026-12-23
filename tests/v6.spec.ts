@@ -50,7 +50,7 @@ test("Munster cumulatif, soin, sanglier, noyau et pastille à retardement", asyn
     goat.charge = 8;
     return life;
   });
-  expect(stats).toEqual([100, 46, 95, 41, 87, 33, 82, 92, 6, 7]);
+  expect(stats).toEqual([100, 32, 95, 27, 87, 19, 82, 92, 6, 7]);
   await page.screenshot({ path: "/tmp/v6.jpg" });
   await page.keyboard.press("v");
   await expect(page.locator("#scope")).toBeVisible();

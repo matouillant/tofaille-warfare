@@ -1,7 +1,7 @@
 import { test, expect, type Browser, type Page } from "@playwright/test";
 
-/** A phone whose line with the matchmaking server can be cut, as the system does. */
-async function telephone(browser: Browser, nom: string) {
+/** A phone whose lines with the outside can be cut, as the system does. */
+async function telephone(browser: Browser, nom: string, options = "") {
   const p = await browser.newPage({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
   // The 3D world is not needed to meet, and five of them would not fit in memory.
   await p.route(/assets\/main-.*\.js$/, () => {});
@@ -16,7 +16,7 @@ async function telephone(browser: Browser, nom: string) {
       }
     };
   });
-  await p.goto("/?local=1");
+  await p.goto("/?local=1" + options);
   await p.locator("#ongletMulti").tap();
   await p.locator("#pseudo").fill(nom);
   return p;
@@ -24,7 +24,7 @@ async function telephone(browser: Browser, nom: string) {
 const couper = (p: Page) =>
   p.evaluate(() => {
     (window as any).coupure = true;
-    (window as any).lignes.at(-1).close();
+    for (const l of (window as any).lignes) l.close();
   });
 const retablir = (p: Page) => p.evaluate(() => ((window as any).coupure = false));
 const rejoindre = async (p: Page, code: string) => {
@@ -116,4 +116,55 @@ test("Salon : code mal tapé, ligne perdue puis retrouvée", async ({ browser })
   await expect(b.locator("#salle")).toContainText("Ana", { timeout: 60000 });
   await expect(a.locator("#salle li")).toHaveCount(2);
   await expect(b.locator("#start")).toHaveText("JE SUIS PRÊT");
+});
+
+/** What goes from one player to the other, whatever happens to the lines underneath. */
+const presents = async (a: Page, b: Page) => {
+  await expect(a.locator("#salle li")).toHaveCount(2);
+  await expect(b.locator("#salle li")).toHaveCount(2);
+};
+const ouvertes = (p: Page) =>
+  p.evaluate(() => (window as any).lignes.filter((l: WebSocket) => l.url.includes("/api/salon") && l.readyState === 1).length);
+
+test("Relais : aucun lien direct, lignes renouvelées, coupure brève", async ({ browser }) => {
+  test.setTimeout(240000);
+  // Lines are renewed every two seconds here, instead of every four minutes.
+  const a = await telephone(browser, "Ana", "&releve=2000"),
+    b = await telephone(browser, "Bob", "&releve=2000");
+  // Networks that let nothing through but ordinary web connections.
+  for (const p of [a, b]) await p.evaluate(() => ((window as any).RTCPeerConnection = undefined));
+  await a.locator("#creer").tap();
+  await expect(a.locator("#salle li")).toHaveCount(1, { timeout: 60000 });
+  await rejoindre(b, await a.locator("#token").innerText());
+  await expect(a.locator("#salle")).toContainText("Bob", { timeout: 30000 });
+  await a.waitForTimeout(9000);
+  await presents(a, b);
+  // Many lines have come and gone, one is left, and nobody has noticed.
+  for (const p of [a, b]) {
+    expect(await p.evaluate(() => (window as any).lignes.length)).toBeGreaterThan(4);
+    expect(await ouvertes(p)).toBeLessThan(3);
+  }
+  // The guest goes from wifi to 4G, then the host: a few seconds without a network.
+  for (const p of [b, a]) {
+    await couper(p);
+    await p.waitForTimeout(4000);
+    await presents(a, b);
+    await retablir(p);
+    await expect.poll(() => ouvertes(p), { timeout: 9000 }).toBeGreaterThan(0);
+  }
+  await b.locator("#leave").tap();
+  await expect(a.locator("#salle li")).toHaveCount(1, { timeout: 9000 });
+  await a.close();
+  await b.close();
+});
+
+test("Relais en panne : la liaison directe prend la suite", async ({ browser }) => {
+  test.setTimeout(240000);
+  const a = await telephone(browser, "Ana", "&sansrelais=1"),
+    b = await telephone(browser, "Bob");
+  await a.locator("#creer").tap();
+  await expect(a.locator("#salle li")).toHaveCount(1, { timeout: 60000 });
+  await rejoindre(b, await a.locator("#token").innerText());
+  await expect(a.locator("#salle")).toContainText("Bob", { timeout: 60000 });
+  await presents(a, b);
 });

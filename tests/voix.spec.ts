@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import reperes from "../src/reperes.json" with { type: "json" };
+import { choisir } from "../src/tirage";
 import textes from "../scripts/vivants/repliques.json" with { type: "json" };
 
 test("Accueil, écoute des six personnages et réaction au lard", async ({
@@ -112,3 +113,22 @@ for (const { texte, scenes, syllabes } of [
     for (const s of r.syllabes) expect(s).toBeGreaterThan(0.08);
     expect(Math.max(...r.syllabes) / r.premiere).toBeLessThan(2.5);
   });
+
+test("Voix : les deux vrais enregistrements reviennent plus souvent, jamais deux fois de suite", () => {
+  for (const scene of ["repos", "attaque", "mal", "fin"] as const) {
+    const prises = reperes.bucheron[scene],
+      compte = new Map<number, number>();
+    let avant = -1;
+    for (let i = 0; i < 6000; i++) {
+      const [debut] = choisir("essai" + scene, prises);
+      expect(debut).not.toBe(avant);
+      avant = debut;
+      compte.set(debut, (compte.get(debut) ?? 0) + 1);
+    }
+    const vedette = compte.get(prises.at(-1)![0])!;
+    for (const [debut] of prises.slice(0, -1)) {
+      expect(vedette / compte.get(debut)!).toBeGreaterThan(1.8);
+      expect(vedette / compte.get(debut)!).toBeLessThan(2.2);
+    }
+  }
+});

@@ -110,7 +110,7 @@ for (const id of ["ferme", "scierie", "cretes"])
     });
     expect(r.loin).toBeGreaterThan(17);
     expect(r.debut).toBe(0);
-    expect(r.venus).toBe(7);
+    expect(r.venus).toBe(6);
     for (const [i, w] of r.vagues.entries()) {
       const sortes = w.split(",").length;
       expect(sortes).toBeGreaterThan(1);

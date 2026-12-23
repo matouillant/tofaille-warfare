@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width" />
+<title>Relais de Tofaille Warfare</title>
+<style>
+  body { font: 18px/1.5 system-ui, sans-serif; margin: 10vh auto; max-width: 32em; padding: 0 20px; background: #0f1d17; color: #eef5e6; }
+  a { color: #c6e49a; }
+</style>
+<h1>Relais de Tofaille Warfare</h1>
+<p id="etat">Essai en cours…</p>
+<p><a href="https://matouillant.github.io/tofaille-warfare/">Aller au jeu</a></p>
+<script>
+  // Plays both parts of a room, and times a few round trips.
+  const dire = (t) => (document.getElementById("etat").textContent = t);
+  const code = "F" + Array.from(crypto.getRandomValues(new Uint8Array(4)), (v) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[v % 32]).join("");
+  const ligne = (role) => {
+    const w = new WebSocket(location.origin.replace("http", "ws") + "/api/salon?code=" + code + "&role=" + role + "&id=essai-" + role);
+    w.onerror = () => dire("Le relais ne répond pas.");
+    return w;
+  };
+  const temps = [];
+  let depart = 0;
+  const hote = ligne("hote");
+  hote.onmessage = ({ data }) => {
+    if (data.startsWith("!ok")) {
+      const invite = ligne("invite");
+      const envoyer = () => { depart = performance.now(); invite.send("ping"); };
+      invite.onmessage = ({ data }) => {
+        if (data.startsWith("!ok")) return envoyer();
+        if (data !== "pong") return dire("Réponse inattendue : " + data);
+        temps.push(performance.now() - depart);
+        if (temps.length < 20) return envoyer();
+        temps.sort((a, b) => a - b);
+        dire("Le relais marche. D’un joueur à l’autre et retour : " + Math.round(temps[10]) + " ms.");
+        invite.close();
+        hote.close();
+      };
+    } else if (!data.startsWith("!")) hote.send(data.split("|")[0] + "|pong");
+  };
+</script>
+</html>

@@ -1,6 +1,7 @@
 import communes from "./communes.json";
 import reperes from "./reperes.json";
 import { actif } from "./cave";
+import { choisir, partCommune } from "./tirage";
 import type { Vector3 } from "@babylonjs/core";
 // Types only: the home page uses this file before the 3D engine is there.
 const ecart = (a: Vector3, b: { x: number; y: number; z: number }) =>
@@ -214,28 +215,13 @@ type Dialogue = {
 };
 
 const distribution = (qui: string): qui is Role => Object.hasOwn(reperes, qui);
-const sacs = new Map<string, { libre: number[]; dernier: number }>();
 let enCours: Dialogue | undefined;
 let demande = 0,
   libre = 0,
   niveau = 0.85;
 let bus: GainNode | undefined;
 
-/** Share of the attacks shouted with a line that all human rivals have in common. */
-const PART_COMMUNE = 0.6;
 const repliquesCommunes = Object.values(communes);
-// Exhaust each set of takes before drawing again, including across bag boundaries.
-function choisir(cle: string, prises: number[][]) {
-  const sac = sacs.get(cle) ?? { libre: [] as number[], dernier: -1 };
-  if (!sac.libre.length) sac.libre = prises.map((_, i) => i);
-  const choix = sac.libre.filter((i) => i !== sac.dernier);
-  const i = choix[Math.floor(Math.random() * choix.length)] ?? sac.libre[0];
-  sac.libre.splice(sac.libre.indexOf(i), 1);
-  sac.dernier = i;
-  sacs.set(cle, sac);
-  return prises[i];
-}
-
 function placer(pan: PannerNode, p: Vector3) {
   pan.positionX.value = p.x;
   pan.positionY.value = p.y + 1.55;
@@ -270,7 +256,7 @@ async function parler(
     libre = debut + 0.9;
   } else couperVoix();
   const id = ++demande;
-  const commune = situation === "attaque" && Math.random() < PART_COMMUNE;
+  const commune = situation === "attaque" && Math.random() < partCommune(role);
   const b = await tampon(commune ? "voix21_communes" : "voix14_" + role);
   if (!b || demande !== id || !niveau) return false;
   if (

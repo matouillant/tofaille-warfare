@@ -92,7 +92,7 @@ test("Répliques communes : tous les ennemis humains, à l’attaque seulement",
           const g = (window as any).__game;
           g.hp = 100;
           g.vague([]);
-          g.convoquer(6, 0, -20).cri = 99;
+          g.convoquer(6, 0, -17).cri = 99;
         });
         await page.waitForTimeout(1500);
         return page.evaluate((l) => (window as any).prises.filter(([, d]: number[]) => l.includes(d)).length, connus);

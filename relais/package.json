@@ -1,0 +1,7 @@
+{
+  "name": "tofaille-relais",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "dependencies": { "ws": "^8.18.0" }
+}

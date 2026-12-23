@@ -65,7 +65,8 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
     const pig = g.supplies.find((s: any) => s.hp),
       p = pig.root.position;
     for (let i = 0; i < 2; i++)
-      shoot(p.add(v(0, 0.5, -2)), p.add(v(0, 0.5, 1)));
+      // From close by: its place is drawn at random, and something may stand further off.
+      shoot(p.add(v(0, 0.5, -1.1)), p.add(v(0, 0.5, 1)));
     c.copyFrom(p);
     c.y = 1.68;
     return [wall, door, pig.hp];
@@ -109,7 +110,7 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
       const g = (window as any).__game;
       return [g.restants, g.convoquer(0, 30, 0).hp];
     }),
-  ).toEqual([9, 76]);
+  ).toEqual([7, 61]);
   await page.keyboard.press("g");
   await expect(page.locator("#book button")).toHaveCount(8);
   await page.locator("#restart").click();

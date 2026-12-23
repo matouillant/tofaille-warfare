@@ -1,5 +1,6 @@
 import { allerA, resterAllume, tactile } from "./ecran";
-import type { DataConnection, Peer } from "peerjs";
+import type { Peer } from "peerjs";
+import { accueillirRelais, appelerRelais, type Accueil, type Ligne } from "./relais";
 import { carteDe, grande, level, LETTRES, libre, maps } from "./maps";
 
 /** Two to four players. The host is the hub: everyone talks to it alone. */
@@ -70,9 +71,10 @@ export let guest = false,
   moi = 0,
   format: Format = formatDe(reglages, 2),
   membres: Membre[] = [];
-type Lien = { c: DataConnection; vu: number; cle?: string };
+type Lien = { c: Ligne; vu: number; cle?: string };
 const liens = new Map<number, Lien>();
 let peer: Peer | undefined,
+  relais: Accueil | undefined,
   room = "",
   closed = false,
   enCours = false,
@@ -186,7 +188,7 @@ function fail(msg: string, encore = false) {
   clearTimeout(minuteur);
   stop();
   linked = false;
-  peer?.destroy();
+  raccrocher();
   void resterAllume(false);
   montrer("salon");
   ui("overlay").hidden = false;
@@ -287,7 +289,7 @@ function afficher() {
     }),
   );
   status(
-    hote && !enLigne && membres.length < PLACES && lobby
+    hote && !directPret && !relaisPret && membres.length < PLACES && lobby
       ? "Reconnexion au service de salons…"
       : seul
         ? "Envoie le code, puis reviens ici : ils te rejoignent quand le jeu est à l’écran."
@@ -327,7 +329,7 @@ function rouvrir() {
   diffuser();
 }
 /** Host: seat a newcomer. */
-function accueillir(c: DataConnection) {
+function accueillir(c: Ligne) {
   const refus = (raison: string) => {
     c.send({ t: "refus", raison });
     window.setTimeout(() => c.close(), 400);
@@ -385,11 +387,18 @@ function accueillir(c: DataConnection) {
 }
 
 // ---- Getting there -------------------------------------------------------------------
-// The matchmaking server only introduces the players to each other. A phone cuts that
-// line as soon as the game is no longer on screen, to send the code for instance: this
-// is ordinary, and must never close a room.
-let enLigne = false,
+// Two ways. The relay (relais.ts) goes through every network and comes first. Without it,
+// PeerJS introduces the players to each other for a direct line, which some networks
+// refuse. A phone cuts either as soon as the game is no longer on screen, to send the code
+// for instance: this is ordinary, and must never close a room.
+let relaisPret = false,
+  directPret = false,
   minuteur = 0;
+const sansRelais = new URLSearchParams(location.search).has("sansrelais");
+function raccrocher() {
+  relais?.fermer();
+  peer?.destroy();
+}
 /** Our own mark, so that the host recognises whoever comes back. */
 const cle = crypto.randomUUID();
 const prefixe = "tofaille22-";
@@ -398,7 +407,7 @@ async function appareiller(id: () => string, surOuvert: () => void, surErreur: (
   try {
     ({ Peer: Classe } = await import("peerjs"));
   } catch {
-    return fail("Le jeu n’a pas pu charger le mode multijoueur. Vérifie ta connexion.", true);
+    return;
   }
   const local =
     location.hostname === "127.0.0.1" && new URLSearchParams(location.search).has("local");
@@ -434,7 +443,7 @@ async function appareiller(id: () => string, surOuvert: () => void, surErreur: (
           },
     ));
     p.on("open", () => {
-      ouvert = enLigne = true;
+      ouvert = directPret = true;
       essais = 0;
       surOuvert();
     });
@@ -443,7 +452,7 @@ async function appareiller(id: () => string, surOuvert: () => void, surErreur: (
       else accueillir(c);
     });
     const encore = (f: () => void) => {
-      enLigne = false;
+      directPret = false;
       window.setTimeout(f, Math.min(8000, 400 * 2 ** essais++));
       afficher();
     };
@@ -457,14 +466,21 @@ async function appareiller(id: () => string, surOuvert: () => void, surErreur: (
     p.on("error", (e) => {
       // Once open, "disconnected" follows and takes care of the rest.
       if (closed || p !== peer || surErreur(e.type) || ouvert) return;
-      if (essais > 5) return fail("Le service de salons ne répond pas. Réessaie dans une minute.", true);
-      if (e.type !== "unavailable-id") status("Le service de salons ne répond pas, nouvel essai…");
       p.destroy();
       encore(ouvrir);
     });
   };
+  reveil = () => {
+    if (!peer || peer.destroyed) return;
+    essais = 0;
+    if (!peer.disconnected) peer.disconnect();
+    else peer.reconnect();
+  };
   ouvrir();
-  // Back on screen: the line may be dead without anybody having said so.
+}
+let reveil = () => {};
+/** Back on screen: the lines may be dead without anybody having said so. */
+function veiller() {
   let parti = 0;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
@@ -473,10 +489,9 @@ async function appareiller(id: () => string, surOuvert: () => void, surErreur: (
     }
     // Time spent away is not silence from the others.
     for (const l of liens.values()) l.vu = heartbeatNow();
-    if (closed || !peer || peer.destroyed || enCours || heartbeatNow() - parti < 3000) return;
-    essais = 0;
-    if (!peer.disconnected) peer.disconnect();
-    else peer.reconnect();
+    if (closed || heartbeatNow() - parti < 3000) return;
+    relais?.presser();
+    if (!enCours) reveil();
   });
 }
 function entrer(code: string, invite: boolean) {
@@ -492,6 +507,7 @@ function entrer(code: string, invite: boolean) {
   ui("token").textContent = code;
   status("Connexion au salon " + (invite ? code : "") + "…");
   void resterAllume(true);
+  veiller();
 }
 const tirage = () =>
   LETTRES[maps.indexOf(level)] +
@@ -499,25 +515,53 @@ const tirage = () =>
 function creer() {
   entrer(tirage(), false);
   moi = 0;
-  void appareiller(
-    () => prefixe + room,
-    () => {
+  const ouvert = () => {
+      if (closed) return;
       if (!membres.length)
         membres = [{ place: 0, camp: 0, equipe: 0, nom: net(pseudo.value) || "Joueur 1", pret: false }];
       diffuser();
     },
+    // Somebody already has this code: start again with another one.
+    pris = () => {
+      if (liens.size) return;
+      closed = true;
+      raccrocher();
+      const u = adresse(level.id);
+      u.searchParams.set("creer", "1");
+      allerA(u.href);
+    };
+  if (!sansRelais)
+    relais = accueillirRelais(
+      room,
+      cle,
+      accueillir,
+      (pret) => {
+        relaisPret = pret;
+        if (pret) ouvert();
+        else afficher();
+      },
+      pris,
+    );
+  void appareiller(
+    () => prefixe + room,
+    ouvert,
     (type) => {
-      // Somebody already has this code: take another one.
-      if (type === "unavailable-id" && !membres.length) room = tirage();
-      return false;
+      if (type !== "unavailable-id" || membres.length) return false;
+      pris();
+      return true;
     },
+  );
+  minuteur = window.setTimeout(
+    () => !membres.length && status("Le service de salons ne répond pas. Vérifie ta connexion, on retente…"),
+    12000,
   );
 }
 /** Guest: keeps knocking until the host answers. */
 function rejoindre(code: string) {
   entrer(code, true);
   const debut = heartbeatNow();
-  let lien: DataConnection | undefined,
+  let lien: Ligne | undefined,
+    voie: "relais" | "direct" = sansRelais ? "direct" : "relais",
     refuses = 0,
     dernier = debut;
   const plusTard = (ms: number) => {
@@ -529,21 +573,49 @@ function rejoindre(code: string) {
     if (closed || linked) return;
     if (++refuses > 2)
       return fail(
-        "L’hôte est bien là, mais vos deux réseaux refusent de se parler. Mettez-vous sur le même wifi, ou passez par un partage de connexion.",
+        "L’hôte est bien là, mais la connexion ne passe pas. Vérifiez votre accès à Internet, puis réessayez.",
         true,
       );
     status("Connexion à l’hôte, essai " + (refuses + 1) + "…");
     plusTard(300);
   };
+  /** Neither way knows that room yet. */
+  const introuvable = () => {
+    if (closed || linked) return;
+    lien = undefined;
+    if (!sansRelais) voie = "relais";
+    if (heartbeatNow() - dernier > 120000)
+      return fail("Salon " + code + " introuvable. Vérifie le code, et que l’hôte a bien le jeu à l’écran.", true);
+    status("Salon " + code + " pas encore joignable. L’hôte doit avoir le jeu à l’écran. On retente…");
+    plusTard(2000);
+  };
   function frapper() {
-    if (closed || linked || !peer || peer.destroyed || peer.disconnected) return;
+    if (closed || linked) return;
     const ancien = lien;
     lien = undefined;
     ancien?.close();
-    const c = (lien = peer.connect(prefixe + code, { reliable: true, serialization: "json", metadata: { cle } }));
-    if (!c) return plusTard(2000);
     clearTimeout(minuteur);
-    minuteur = window.setTimeout(() => c === lien && !c.open && bloque(), 15000);
+    let c: Ligne | undefined;
+    if (voie === "relais") {
+      const appel = appelerRelais(code, cle, () => {
+        if (lien !== appel.ligne) return;
+        lien = undefined;
+        voie = "direct";
+        frapper();
+      });
+      relais = { presser: appel.presser, fermer: () => appel.ligne.close() };
+      c = appel.ligne;
+    } else {
+      if (!peer?.open) return introuvable();
+      c = peer.connect(prefixe + code, { reliable: true, serialization: "json", metadata: { cle } }) as Ligne;
+      if (!c) return introuvable();
+      if (!sansRelais) voie = "relais";
+    }
+    ecouter(c);
+  }
+  function ecouter(c: Ligne) {
+    lien = c;
+    minuteur = window.setTimeout(() => c === lien && !linked && bloque(), 15000);
     c.on("open", () => {
       if (c !== lien) return c.close();
       liens.clear();
@@ -598,20 +670,15 @@ function rejoindre(code: string) {
   }
   void appareiller(
     () => "tw-" + crypto.randomUUID(),
-    frapper,
+    () => {},
     (type) => {
       if (type !== "peer-unavailable") return false;
-      if (linked) return true;
-      lien = undefined;
-      if (heartbeatNow() - dernier > 120000)
-        fail("Salon " + code + " introuvable. Vérifie le code, et que l’hôte a bien le jeu à l’écran.", true);
-      else {
-        status("Salon " + code + " pas encore joignable. L’hôte doit avoir le jeu à l’écran. On retente…");
-        plusTard(2000);
-      }
+      // Unless the relay has found the host in the meantime.
+      if (!lien || "peerConnection" in lien) introuvable();
       return true;
     },
   );
+  frapper();
 }
 export function brancher(
   begin: typeof play,
@@ -717,7 +784,7 @@ export function initRoom() {
     clearTimeout(minuteur);
     // Let the goodbye leave before the line is cut.
     window.setTimeout(() => {
-      peer?.destroy();
+      raccrocher();
       history.replaceState(null, "", adresse(level.id).href);
       allerA(url);
     }, 60);
@@ -732,7 +799,7 @@ export function initRoom() {
   };
   window.addEventListener("pagehide", () => {
     send({ t: "bye" });
-    peer?.destroy();
+    raccrocher();
   });
   window.setInterval(() => {
     if (closed) return;

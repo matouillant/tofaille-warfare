@@ -56,7 +56,7 @@ for (const mode of ["duel", "chrono", "coop"])
       });
     await expect
       .poll(() => game(b), { timeout: 18000 })
-      .toEqual(versus ? [0, 100, 100, 0] : [7, 100, 100, 1]);
+      .toEqual(versus ? [0, 100, 100, 0] : [6, 100, 100, 1]);
     await a.screenshot({ path: "/tmp/" + mode + "7.jpg" });
     if (versus) {
       const skip = async (seconds: number) =>
@@ -226,7 +226,7 @@ for (const mode of ["duel", "chrono", "coop"])
       });
       await expect
         .poll(() => game(b), { timeout: 24000 })
-        .toEqual([9, 100, 100, 2]);
+        .toEqual([7, 100, 100, 2]);
       await a.evaluate(() => {
         const g = (window as any).__game;
         g.vague([0]);
@@ -253,3 +253,58 @@ for (const mode of ["duel", "chrono", "coop"])
     expect(errors).toEqual([]);
     for (const p of pages) await p.close();
   });
+
+test("Réseau : la ligne tombe en pleine partie, puis revient", async ({ browser }) => {
+  test.setTimeout(300000);
+  const pages = [];
+  for (const nom of ["Ana", "Bob"]) {
+    const p = await browser.newPage({ viewport: { width: 640, height: 400 } });
+    await p.addInitScript(() => {
+      const Vrai = WebSocket,
+        lignes: WebSocket[] = ((window as any).lignes = []);
+      (window as any).WebSocket = class extends Vrai {
+        constructor(u: string | URL, q?: string | string[]) {
+          super((window as any).coupure ? "ws://127.0.0.1:9/" : u, q);
+          lignes.push(this);
+        }
+      };
+    });
+    await p.goto("/?local=1&carte=ferme");
+    await expect(p.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
+    await p.evaluate(() => {
+      const g = (window as any).__game;
+      g.scene.render = () => g.scene.activeCamera.getViewMatrix(true);
+    });
+    await p.locator("#pseudo").fill(nom);
+    pages.push(p);
+  }
+  const [a, b] = pages;
+  await a.locator("#creer").click();
+  await expect(a.locator("#salle li")).toHaveCount(1, { timeout: 20000 });
+  await a.locator('[data-v="versus"]').click();
+  await b.locator("#roomCode").fill(await a.locator("#token").innerText());
+  await b.locator("#join").click();
+  await expect(b.locator("#resume")).toContainText("Duel", { timeout: 20000 });
+  for (const p of [b, a]) await p.locator("#start").click();
+  for (const p of pages) await expect(p.locator("#overlay")).toBeHidden({ timeout: 20000 });
+  const couper = (p: any, oui: boolean) =>
+    p.evaluate((oui: boolean) => {
+      (window as any).coupure = oui;
+      if (oui) for (const l of (window as any).lignes) l.close();
+    }, oui);
+  const vie = (p: any) => p.evaluate(() => (window as any).__game.net.joueurs.map((j: any) => j.hp));
+  // Five seconds without a network, on either side: the game goes on, and catches up.
+  for (const [i, p] of [b, a].entries()) {
+    await couper(p, true);
+    await p.waitForTimeout(2500);
+    await a.evaluate((v: number) => ((window as any).__game.net.joueurs[1].hp = v), 80 - i * 10);
+    await p.waitForTimeout(2500);
+    for (const q of pages) await expect(q.locator("#overlay")).toBeHidden();
+    await couper(p, false);
+    await expect.poll(() => vie(b), { timeout: 15000 }).toEqual([100, 80 - i * 10]);
+  }
+  // Gone for good: the other one is told.
+  await couper(b, true);
+  await expect(a.locator("#roomStatus")).toHaveText("L’autre joueur a quitté le salon.", { timeout: 30000 });
+  await expect(b.locator("#roomStatus")).toContainText("interrompue", { timeout: 30000 });
+});

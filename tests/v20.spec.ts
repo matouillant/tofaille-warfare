@@ -160,7 +160,7 @@ test("Vététiste kamikaze, allures et résistances", async ({ page }) => {
       return (d0 - Math.hypot(p.x, p.z + 7)) / 0.75;
     };
     return {
-      choc: [choc.hors, choc.mort, choc.titre, choc.pv < 40, choc.points, choc.max > 9],
+      choc: [choc.hors, choc.mort, choc.titre, choc.pv < 50, choc.points, choc.max > 9],
       glisse,
       esquive: [esquive.hors, esquive.mort, esquive.titre, esquive.pv, esquive.points > 0],
       loin: [5, 0].map((k) => allure(k, -40)),

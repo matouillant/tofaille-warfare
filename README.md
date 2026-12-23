@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.22.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.23.
 
 ## Jouer
 
@@ -40,13 +40,13 @@ En coop, les PNJ attaquent le joueur debout le plus proche, et les vagues grossi
 
 En compétition, chaque joueur commence avec 100 PV et les patates, sans ennemi contrôlé par le jeu. L’élimination revient au dernier adversaire qui a touché, même si le munster finit le travail. Sans adversaire en cause, le point va au camp d’en face, ou se perd en chacun pour soi. Après 3 secondes, tu reviens avec 100 PV et ton équipement. Si un joueur part, la partie continue tant qu’il reste deux camps.
 
-L’hôte calcule les impacts, la vie, les ressources et les vagues. Son jeu doit rester à l’écran pendant la partie. Les joueurs échangent leurs données de partie par WebRTC via PeerJS, sans utiliser le micro ni la caméra. Le service public de mise en relation et les relais peuvent être indisponibles ou bloqués. Partage le lien avec un joueur de confiance. La partie se termine en cas de déconnexion et il faut recréer un salon. Ce mode amical ne dispose pas de protection anti-triche.
+L’hôte calcule les impacts, la vie, les ressources et les vagues. Son jeu doit rester à l’écran pendant la partie. Chacun peut être sur son propre réseau : box, 4G, entreprise. Les données de partie passent par un petit relais en ligne (dossier `relais/`, hébergé sur Vercel), qui ne conserve rien. S’il ne répond pas, le jeu essaie une liaison directe par WebRTC via PeerJS, que certains réseaux bloquent. Ni le micro ni la caméra ne servent. Une coupure de moins de 12 secondes, ou un passage du wifi à la 4G, n’interrompt pas la partie. Partage le lien avec un joueur de confiance. La partie se termine en cas de déconnexion et il faut recréer un salon. Ce mode amical ne dispose pas de protection anti-triche.
 
 ## Survie et équipement
  
 Choisis **Facile**, **Moyen** ou **Difficile** dans le menu. Le niveau change le nombre d’adversaires, leur résistance, leurs dégâts, leur vitesse et le multiplicateur de points. En coop, c’est celui de l’hôte.
 
-Les vagues comptent 7, 9, 11 adversaires et ainsi de suite en Moyen. Chaque carte a sa propre population, et chaque vague en mélange le plus possible, au moins trois. Jamais plus de trois adversaires d’une même espèce autour d’un joueur : les suivants attendent leur tour ou vont vers un autre joueur.
+Les vagues comptent 6, 7, 9 adversaires et ainsi de suite en Moyen. Chaque carte a sa propre population, et chaque vague en mélange le plus possible, au moins trois. Jamais plus de trois adversaires d’une même espèce autour d’un joueur : les suivants attendent leur tour ou vont vers un autre joueur.
 
 
 | Adversaire | Comportement |
@@ -61,7 +61,7 @@ Les vagues comptent 7, 9, 11 adversaires et ainsi de suite en Moyen. Chaque cart
 
 Chacun a sa résistance et sa vitesse. Du plus fragile au plus solide : tétras, chamois, traileur, vététiste, lynx, marcaire, lanceur, bûcheron, sanglier, cerf. Le traileur court près de deux fois plus vite que le bûcheron, de loin comme au contact.
 
-Personne n’apparaît sous tes yeux. Les adversaires sortent de la forêt, remontent le sentier, poussent la porte d’un bâtiment ou descendent des arbres, par un ou deux, chaque groupe de son côté. Inutile de les chercher : ils partent à une trentaine de mètres, courent jusqu’à toi, et celui qui n’avance plus ressort de la forêt plus près. Quand il n’y a presque personne au contact, les suivants se pressent ; quand tu es encerclé, ils ralentissent. Un boss arrive toutes les 5, 4 ou 3 vagues selon la difficulté, avec sa barre de vie et sa garde de mignons : le même adversaire en miniature, plus rapide mais fragile. Il rappelle ses mignons aux deux tiers puis au tiers de sa vie ; le battre empêche les derniers d’entrer.
+Personne n’apparaît sous tes yeux. Les adversaires sortent de la forêt, remontent le sentier, poussent la porte d’un bâtiment ou descendent des arbres, par un ou deux, chaque groupe de son côté. Inutile de les chercher : ils partent à une trentaine de mètres, courent jusqu’à toi, et celui qui n’avance plus ressort de la forêt plus près. Quand il n’y a presque personne au contact, les suivants se pressent ; quand tu es encerclé, ils ralentissent. Un boss arrive toutes les 6, 5 ou 4 vagues selon la difficulté, avec sa barre de vie et sa garde de mignons : le même adversaire en miniature, plus rapide mais fragile. Il rappelle ses mignons aux deux tiers puis au tiers de sa vie ; le battre empêche les derniers d’entrer.
 
 | Carte | Boss, dans l’ordre |
 | --- | --- |
@@ -118,7 +118,7 @@ La fumée empêche les nouveaux tirs à distance quand tu es dedans. Le cercle j
 
 Dans **Réglages et aide**, choisis un personnage et clique plusieurs fois sur **Écouter** pour entendre ses réactions. Le curseur **Voix** règle uniquement les dialogues. Le navigateur conserve ce réglage sur cet appareil.
 
-Les six personnages disposent chacun de 19 répliques françaises. Les bûcherons en ont deux de plus, de vrais enregistrements : « Ferme ta gueule ! » quand ils te repèrent ou attaquent, « Putain de merde ! » quand ils prennent un coup ou tombent. À l’attaque, les six partagent en plus six extraits de la série Kaamelott (`scripts/vivants/communes.py`), tirés six fois sur dix. Le traileur cherche le ravitaillement, le bûcheron s’inquiète pour son casque et le patron donne des ordres. Les phrases changent selon la situation, y compris quand le lard attire un adversaire ou qu’il entre dans un nuage de munster.
+Les six personnages disposent chacun de 19 répliques françaises. Les bûcherons en ont deux de plus, de vrais enregistrements : « Ferme ta gueule ! » quand ils te repèrent ou attaquent, « Putain de merde ! » quand ils prennent un coup ou tombent. Ces deux-là sortent deux fois plus souvent que les autres. À l’attaque, les six partagent en plus six extraits de la série Kaamelott (`scripts/vivants/communes.py`), tirés six fois sur dix (quatre pour les bûcherons). Le traileur cherche le ravitaillement, le bûcheron s’inquiète pour son casque et le patron donne des ordres. Les phrases changent selon la situation, y compris quand le lard attire un adversaire ou qu’il entre dans un nuage de munster.
 
 ## Rendu et sons
 
@@ -174,4 +174,4 @@ Le modèle français et les voix prédéfinies sont téléchargés au premier la
 
 ## Tests
 
-Après compilation, installer Chromium avec `npx playwright install chromium` puis lancer `npm test`. Les tests à deux et à quatre utilisent un serveur PeerJS et un relais TURN de test sur la boucle locale uniquement.
+Après compilation, installer Chromium avec `npx playwright install chromium` puis lancer `npm test`. Les tests à deux et à quatre utilisent le relais du jeu, un serveur PeerJS et un relais TURN de test sur la boucle locale uniquement.
