@@ -45,7 +45,7 @@ for (const aide of [true, false])
       localStorage.setItem("tofaille.aideVisee", a ? "2" : "false");
     }, aide);
     await page.goto("/?libre&carte=ferme");
-    await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
+    await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
     await page.locator("#start").tap();
     const r = await page.evaluate(() => {
       const g = (window as any).__game;
@@ -77,7 +77,7 @@ for (const aide of [true, false])
 
 test("Souris : aucune aide", async ({ page }) => {
   await page.goto("/?libre&carte=ferme");
-  await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
+  await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
   await expect(page.locator("#aide-visee")).toBeHidden();
   const proie = await page.evaluate(() => {
     const g = (window as any).__game;

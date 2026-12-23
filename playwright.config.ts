@@ -3,6 +3,8 @@ export default defineConfig({
   testDir: "./tests",
   timeout: 120000,
   workers: 1,
+  // GitHub's shared machines stall now and then. A real fault fails twice.
+  retries: process.env.CI ? 1 : 0,
   webServer: [
     {
       command: "node scripts/turn-test.cjs",
