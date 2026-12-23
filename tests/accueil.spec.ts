@@ -17,9 +17,9 @@ test("Accueil utilisable pendant le chargement, départ automatique", async ({ p
   await expect(page.locator('[data-id="difficile"]')).toHaveAttribute("aria-checked", "true");
   await page.locator("#aide > summary").click();
   await page.locator("#quality").selectOption("medium");
-  await page.locator("#plusieurs").click();
-  await expect(page.locator("#coop")).toBeVisible();
-  await page.locator("#retour").click();
+  await page.locator("#ongletMulti").click();
+  await expect(page.locator("#creer")).toBeVisible();
+  await page.locator("#ongletSolo").click();
   // Another map: the choices are kept.
   await page.locator('#maps [data-id="cretes"]').click();
   await expect(page).toHaveURL(/carte=cretes/);
@@ -27,11 +27,11 @@ test("Accueil utilisable pendant le chargement, départ automatique", async ({ p
   await expect(page.locator("#quality")).toHaveValue("medium");
   // Play is asked for too early, given up, then asked for again.
   const start = page.locator("#start");
-  await expect(start).toHaveText("JEU SOLO");
+  await expect(start).toHaveText("JOUER");
   await start.click();
   await expect(start).toHaveText("DÉPART AUTOMATIQUE");
   await start.click();
-  await expect(start).toHaveText("JEU SOLO");
+  await expect(start).toHaveText("JOUER");
   await start.click();
   expect(await page.evaluate(() => document.body.dataset.monde)).toBeUndefined();
   liberer();
@@ -58,13 +58,11 @@ test("Salon : prêt avant la fin du chargement", async ({ browser }) => {
   });
   await a.goto("/?local=1&libre&carte=ferme");
   await expect(a.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
-  await a.locator("#plusieurs").click();
-  await a.locator("#coop").click();
-  await a.locator('[data-mode="C"]').click();
+  await a.locator("#ongletMulti").click();
+  await a.locator("#creer").click();
   await expect(a.locator("#token")).toBeVisible({ timeout: 15000 });
   await b.goto("/?local=1&carte=ferme#" + (await a.locator("#token").innerText()));
-  for (const p of [a, b])
-    await expect(p.locator("#start")).toHaveText("JE SUIS PRÊT", { timeout: 30000 });
+  await expect(b.locator("#start")).toHaveText("JE SUIS PRÊT", { timeout: 30000 });
   await b.locator("#start").click();
   await expect(b.locator("#start")).toHaveText("PRÊT DÈS QUE LE MONDE EST CHARGÉ");
   await a.locator("#start").click();

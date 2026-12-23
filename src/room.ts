@@ -1,6 +1,6 @@
-import { allerA } from "./ecran";
+import { allerA, resterAllume, tactile } from "./ecran";
 import type { DataConnection, Peer } from "peerjs";
-import { grande, level, libre, maps } from "./maps";
+import { carteDe, grande, level, LETTRES, libre, maps } from "./maps";
 
 /** Two to four players. The host is the hub: everyone talks to it alone. */
 export type Format = {
@@ -11,40 +11,43 @@ export type Format = {
   objectif: number;
   titre: string;
 };
-const coop = (places: number): Format => ({
-  sorte: "coop",
-  places,
-  duree: 0,
-  objectif: 0,
-  titre: "Coop · Survie à " + ["deux", "trois", "quatre"][places - 2],
-});
-const versusDe = (
-  sorte: Format["sorte"],
-  places: number,
-  nom: string,
-  duree: number,
-  objectif: number,
-): Format => ({
-  sorte,
-  places,
-  duree,
-  objectif,
-  titre:
-    nom + " · " + (duree ? duree / 60 + " minutes" : objectif + " éliminations"),
-});
-/** First letter of the room code. */
-export const formats: Record<string, Format> = {
-  C: coop(2),
-  K: coop(3),
-  Q: coop(4),
-  T: versusDe("duel", 2, "Duel", 180, 0),
-  D: versusDe("duel", 2, "Duel", 0, 10),
-  G: versusDe("equipes", 4, "2 vs 2", 300, 0),
-  E: versusDe("equipes", 4, "2 vs 2", 0, 20),
-  M: versusDe("libre", 4, "Chacun pour soi", 300, 0),
-  L: versusDe("libre", 4, "Chacun pour soi", 0, 10),
+/** What the host chooses. The number of players is simply how many have come. */
+export type Reglages = { jeu: "coop" | "versus"; equipes: boolean; temps: boolean };
+export const PLACES = 4;
+const LETTRES_CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/** The game that `n` players get out of these settings. */
+export function formatDe({ jeu, equipes, temps }: Reglages, n: number): Format {
+  const places = Math.max(2, n);
+  if (jeu === "coop")
+    return {
+      sorte: "coop",
+      places,
+      duree: 0,
+      objectif: 0,
+      titre: "Coop · Survie à " + ["deux", "trois", "quatre"][places - 2],
+    };
+  const sorte = places === 2 ? "duel" : places === 4 && equipes ? "equipes" : "libre",
+    duree = temps ? (sorte === "duel" ? 180 : 300) : 0,
+    objectif = temps ? 0 : sorte === "equipes" ? 20 : 10;
+  return {
+    sorte,
+    places,
+    duree,
+    objectif,
+    titre:
+      { duel: "Duel", equipes: "2 contre 2", libre: "Chacun pour soi" }[sorte] +
+      " · " +
+      (temps ? duree / 60 + " minutes" : objectif + " éliminations"),
+  };
+}
+export type Membre = {
+  place: number;
+  camp: number;
+  nom: string;
+  pret: boolean;
+  /** Side taken when the game is two against two. */
+  equipe: number;
 };
-export type Membre = { place: number; camp: number; nom: string; pret: boolean };
 /** Colour of a camp: a team, or a single player when each fights alone. */
 export const camps = [
   { nom: "Bleu", equipe: "Bleus", couleur: "#58aef5" },
@@ -57,22 +60,24 @@ const ui = (id: string) => document.getElementById(id) as HTMLButtonElement;
 const field = document.getElementById("roomCode") as HTMLInputElement;
 const pseudo = document.getElementById("pseudo") as HTMLInputElement;
 const status = (text: string) => (ui("roomStatus").textContent = text);
+let reglages: Reglages = { jeu: "coop", equipes: false, temps: true };
+let nomNiveau = "";
 export let guest = false,
   online = false,
   versus = false,
   linked = false,
   /** Our own seat; 0 is the host. */
   moi = 0,
-  format: Format = formats.C,
+  format: Format = formatDe(reglages, 2),
   membres: Membre[] = [];
-type Lien = { c: DataConnection; vu: number };
+type Lien = { c: DataConnection; vu: number; cle?: string };
 const liens = new Map<number, Lien>();
 let peer: Peer | undefined,
   room = "",
-  invite = "",
   closed = false,
-  enCours = false;
-let timeout = 0;
+  enCours = false,
+  /** A game has just ended: the next one is a rematch. */
+  revanche = false;
 const heartbeatNow = performance.now.bind(performance);
 /** From the host to everybody, from a guest to the host. */
 export function send(msg: object) {
@@ -98,8 +103,30 @@ const net = (s: unknown) =>
     .replace(/[^\p{L}\p{N} ._'’-]/gu, "")
     .trim()
     .slice(0, 12);
-const attente = () =>
-  format.places > 2 ? "EN ATTENTE DES AUTRES JOUEURS" : "EN ATTENTE DE L’AUTRE JOUEUR";
+
+// ---- The three faces of the menu ----------------------------------------------------
+export type Vue = "solo" | "multi" | "salon";
+export let vue: Vue = "solo";
+let auChangement = (_v: Vue) => {};
+/** Called at once, then each time the menu changes face. */
+export function surVue(f: typeof auChangement) {
+  auChangement = f;
+  f(vue);
+}
+function montrer(v: Vue) {
+  vue = v;
+  document.getElementById("overlay")!.dataset.vue = v;
+  ui("onglets").hidden = ui("maps").hidden = v === "salon";
+  ui("modes").hidden = ui("creer").hidden = v !== "multi";
+  ui("start").hidden = ui("niveaux").hidden = v !== "solo";
+  ui("room").hidden = ui("leave").hidden = v !== "salon";
+  ui("manual").hidden = v === "salon";
+  for (const [id, q] of [["ongletSolo", "solo"], ["ongletMulti", "multi"]])
+    ui(id).setAttribute("aria-selected", String(q === v));
+  auChangement(v);
+}
+
+// ---- In the room ---------------------------------------------------------------------
 export function localReady() {
   if (!linked || closed) return;
   if (!charge) {
@@ -108,26 +135,30 @@ export function localReady() {
     return;
   }
   ui("start").disabled = true;
-  ui("start").textContent = attente();
-  if (guest) send({ t: "ready" });
-  else {
+  if (guest) {
+    // Shown at once: the host's answer may take a moment.
+    membres = membres.map((m) => (m.place === moi ? { ...m, pret: true } : m));
+    afficher();
+    send({ t: "ready" });
+  } else {
     membres[0].pret = true;
     diffuser();
     launch();
   }
 }
-/** Every camp must have somebody, and full teams must be two against two. */
+/** Two against two means two on each side. */
 function equilibre() {
-  if (format.sorte !== "equipes") return membres.length > 1;
+  if (format.sorte !== "equipes") return true;
   const bleus = membres.filter((m) => !m.camp).length,
     rouges = membres.length - bleus;
   return !!bleus && !!rouges && Math.abs(bleus - rouges) < 2;
 }
-function launch(force = false) {
-  if (guest || !membres.every((m) => m.pret) || !equilibre()) return;
-  if (!enCours && !force && membres.length < format.places) return;
+/** Starts, or goes on, as soon as everyone is ready; the host has the last word. */
+function launch() {
+  if (guest || membres.length < 2 || !membres.every((m) => m.pret) || !equilibre()) return;
   for (const m of membres) m.pret = false;
   enCours = true;
+  revanche = false;
   diffuser();
   send({ t: "partie" });
   ui("start").disabled = false;
@@ -136,58 +167,111 @@ function launch(force = false) {
 /** Pause, or end of the game when `fini`: everyone has to be ready again. */
 export function suspend(fini = false) {
   ui("start").disabled = false;
-  if (fini) enCours = false;
-  if (guest) return;
+  if (fini) {
+    enCours = false;
+    revanche = true;
+  }
+  if (guest) {
+    membres = membres.map((m) => ({ ...m, pret: false }));
+    afficher();
+    return;
+  }
   for (const m of membres) m.pret = false;
   diffuser();
 }
-function fail(msg: string) {
+/** The room cannot go on. `encore`: trying again may help. */
+function fail(msg: string, encore = false) {
   if (closed) return;
   closed = true;
-  clearTimeout(timeout);
+  clearTimeout(minuteur);
   stop();
   linked = false;
   peer?.destroy();
+  void resterAllume(false);
+  montrer("salon");
   ui("overlay").hidden = false;
-  ui("start").hidden = true;
-  ui("restart").hidden = true;
-  ui("room").hidden = false;
-  ui("sharing").hidden = ui("camp").hidden = ui("force").hidden = true;
+  ui("overlay").classList.add("partie");
+  ui("restart").hidden = ui("start").hidden = true;
+  ui("sharing").hidden = ui("camp").hidden = ui("reglages").hidden = ui("resume").hidden = ui("niveaux").hidden = true;
   ui("salle").replaceChildren();
+  ui("reessayer").hidden = !encore;
+  ui("leave").textContent = "Retour au menu";
   ui("loadstatus").textContent = "SALON FERMÉ";
+  ui("description").textContent = "";
   status(msg);
+}
+/** Seats, sides and game follow from who is there. Never during a game. */
+function composer() {
+  if (enCours) return;
+  format = formatDe(reglages, membres.length);
+  versus = format.sorte !== "coop";
+  if (guest) return;
+  membres.forEach((m, i) => {
+    m.camp =
+      format.sorte === "coop" ? 0 : format.sorte === "duel" ? i : format.sorte === "equipes" ? m.equipe : m.place;
+  });
 }
 /** Host: tell everyone who is there, then refresh our own list. */
 function diffuser() {
   if (guest) return;
+  composer();
   for (const place of liens.keys())
-    sendTo(place, { t: "salon", toi: place, membres, enCours });
+    sendTo(place, { t: "salon", toi: place, membres, enCours, reglages, niveau: nomNiveau });
   afficher();
 }
+/** The host has picked another level. */
+export function annoncerNiveau(nom: string) {
+  nomNiveau = nom;
+  if (online && !guest && membres.length) diffuser();
+}
+const segments: [string, () => string, (v: string) => void][] = [
+  ["choixJeu", () => reglages.jeu, (v) => (reglages.jeu = v as Reglages["jeu"])],
+  ["choixEquipes", () => (reglages.equipes ? "equipes" : "libre"), (v) => (reglages.equipes = v === "equipes")],
+  ["choixFin", () => (reglages.temps ? "temps" : "points"), (v) => (reglages.temps = v === "temps")],
+];
 function afficher() {
-  if (closed) return;
-  const seul = membres.length < 2;
-  const complet = membres.length === format.places;
-  ui("sharing").hidden = guest || complet || enCours;
-  if (!seul) {
-    linked = true;
-    ui("start").hidden = false;
-    const pret = !!membres.find((m) => m.place === moi)?.pret,
-      b = ui("start");
-    b.disabled = pret || impatient;
-    if (impatient) b.textContent = PATIENCE;
-    else if (pret) b.textContent = attente();
-    else if (b.textContent === attente() || (!enCours && b.textContent !== "REVANCHE"))
-      b.textContent = enCours ? "REPRENDRE" : "JE SUIS PRÊT";
-  } else if (!guest) {
-    linked = false;
-    ui("start").hidden = true;
-    ui("start").disabled = false;
-  }
-  ui("camp").hidden = format.sorte !== "equipes" || enCours || seul;
-  ui("force").hidden =
-    guest || complet || enCours || seul || !equilibre() || !membres.every((m) => m.pret);
-  ui("force").textContent = "Commencer à " + membres.length;
+  if (closed || !membres.length) return;
+  const seul = membres.length < 2,
+    hote = !guest,
+    lobby = !enCours,
+    pret = !!membres.find((m) => m.place === moi)?.pret,
+    absents = membres.filter((m) => !m.pret && m.place !== moi).map((m) => m.nom),
+    b = ui("start");
+  linked = !seul;
+  ui("token").textContent = room;
+  ui("sharing").hidden = enCours || membres.length === PLACES;
+  // The button says what is expected, and from whom.
+  b.hidden = seul;
+  b.disabled = pret || impatient;
+  b.textContent = impatient
+    ? PATIENCE
+    : pret
+      ? absents.length
+        ? "EN ATTENTE DE " + (absents.length > 1 ? absents.length + " JOUEURS" : absents[0].toUpperCase())
+        : "ÇA PART"
+      : enCours
+        ? "REPRENDRE"
+        : revanche
+          ? "REVANCHE"
+          : hote
+            ? "LANCER À " + membres.length
+            : "JE SUIS PRÊT";
+  ui("camp").hidden = format.sorte !== "equipes" || enCours;
+  // The host chooses the game, the others read what has been chosen.
+  ui("reglages").hidden = !hote || enCours;
+  ui("niveaux").hidden = !hote || enCours || versus;
+  ui("resume").hidden = hote || enCours;
+  ui("resume").textContent = format.titre + (versus ? "" : " · " + nomNiveau);
+  ui("ligneEquipes").hidden = !versus || membres.length < 4;
+  ui("ligneFin").hidden = !versus;
+  for (const [id, lire] of segments)
+    for (const q of ui(id).querySelectorAll("button")) {
+      q.setAttribute("aria-checked", String(q.dataset.v === lire()));
+      if (id === "choixFin") {
+        const f = formatDe({ ...reglages, jeu: "versus", temps: q.dataset.v === "temps" }, membres.length);
+        q.textContent = f.duree ? f.duree / 60 + " minutes" : f.objectif + " points";
+      }
+    }
   ui("salle").replaceChildren(
     ...membres.map((m) => {
       const li = document.createElement("li"),
@@ -197,22 +281,21 @@ function afficher() {
       nom.textContent = m.nom + (m.place === moi ? " (toi)" : "");
       etat.textContent =
         (format.sorte === "equipes" ? camps[m.camp].equipe + " · " : "") +
-        (m.pret ? "Prêt" : enCours ? "En jeu" : "Pas prêt");
+        (m.pret ? "Prêt" : enCours ? "En jeu" : m.place ? "Pas prêt" : "Hôte");
       li.append(nom, etat);
       return li;
     }),
   );
   status(
-    membres.length +
-      "/" +
-      format.places +
-      (seul
-        ? " · Envoie ce code ou le lien."
-        : !enCours && !equilibre()
-          ? " · Les équipes doivent être équilibrées."
-          : !complet && !enCours
-            ? " · Il manque " + (format.places - membres.length) + " joueur" + (format.places - membres.length > 1 ? "s" : "")
-            : ""),
+    hote && !enLigne && membres.length < PLACES && lobby
+      ? "Reconnexion au service de salons…"
+      : seul
+        ? "Envoie le code, puis reviens ici : ils te rejoignent quand le jeu est à l’écran."
+        : lobby && !equilibre()
+          ? "Les équipes doivent être équilibrées."
+          : lobby && membres.length < PLACES
+            ? membres.length + " joueurs · Encore " + (PLACES - membres.length) + " place" + (PLACES - membres.length > 1 ? "s" : "")
+            : membres.length + " joueurs",
   );
 }
 function retirer(place: number) {
@@ -221,28 +304,26 @@ function retirer(place: number) {
   liens.delete(place);
   l.c.close();
   membres = membres.filter((m) => m.place !== place);
-  const reste = new Set(membres.map((m) => m.camp)).size;
   if (membres.length < 2) impatient = false;
-  if (membres.length < 2 && (enCours || format.places === 2)) {
-    fail("L’autre joueur a quitté le salon.");
-    return;
-  }
-  if (enCours && versus && reste < 2) {
-    fail("Il ne reste plus d’adversaire dans le salon.");
-    return;
-  }
-  if (enCours) partir(place);
+  if (enCours) {
+    if (membres.length < 2) return fail("L’autre joueur a quitté le salon.");
+    if (versus && new Set(membres.map((m) => m.camp)).size < 2)
+      return fail("Il ne reste plus d’adversaire dans le salon.");
+    partir(place);
+  } else membres[0].pret = false;
   diffuser();
   launch();
 }
 function basculer(place: number) {
   const m = membres.find((q) => q.place === place);
   if (!m || enCours || format.sorte !== "equipes") return;
-  m.camp = 1 - m.camp;
-  // The line-up has changed: everybody confirms again.
+  m.equipe = 1 - m.equipe;
+  rouvrir();
+}
+/** Something has changed: everybody confirms again. */
+function rouvrir() {
   for (const q of membres) q.pret = false;
   impatient = false;
-  ui("start").disabled = false;
   diffuser();
 }
 /** Host: seat a newcomer. */
@@ -252,29 +333,30 @@ function accueillir(c: DataConnection) {
     window.setTimeout(() => c.close(), 400);
   };
   c.on("open", () => {
-    const libre = Array.from({ length: format.places }, (_, i) => i).find(
+    if (closed) return c.close();
+    // The same player coming back takes the seat he had lost.
+    const cle = (c.metadata as any)?.cle;
+    if (!enCours)
+      for (const [q, l] of [...liens]) if (cle && l.cle === cle) retirer(q);
+    const place = Array.from({ length: PLACES }, (_, i) => i).find(
       (i) => !membres.some((m) => m.place === i),
     );
-    if (closed) return c.close();
     if (enCours) return refus("La partie a déjà commencé.");
-    if (libre === undefined) return refus("Le salon est complet.");
-    const place = libre;
-    liens.set(place, { c, vu: heartbeatNow() });
-    const bleus = membres.filter((m) => !m.camp).length;
+    if (place === undefined) return refus("Le salon est complet.");
+    liens.set(place, { c, vu: heartbeatNow(), cle });
+    const bleus = membres.filter((m) => !m.equipe).length;
     membres = [
       ...membres,
       {
         place,
-        camp:
-          format.sorte === "coop"
-            ? 0
-            : format.sorte === "equipes"
-              ? Number(bleus > membres.length - bleus)
-              : place,
+        camp: 0,
+        equipe: Number(bleus > membres.length - bleus),
         nom: "Joueur " + (place + 1),
         pret: false,
       },
     ].sort((a, b) => a.place - b.place);
+    // One more player may mean another game: the host decides again.
+    membres[0].pret = false;
     c.on("data", (raw) => {
       const m = raw as any,
         l = liens.get(place);
@@ -298,82 +380,34 @@ function accueillir(c: DataConnection) {
     c.on("error", () => {
       if (liens.get(place)?.c === c) retirer(place);
     });
-    // Somebody may already have pressed "ready" alone in a larger room.
     diffuser();
   });
 }
-/** Guest: the only link is the one with the host. */
-function rejoindre(c: DataConnection) {
-  c.on("open", () => {
-    liens.set(0, { c, vu: heartbeatNow() });
-    send({ t: "hello", nom: net(pseudo.value) });
-  });
-  c.on("data", (raw) => {
-    const m = raw as any;
-    if (closed || !m || typeof m.t !== "string") return;
-    const l = liens.get(0);
-    if (l) l.vu = heartbeatNow();
-    if (m.t === "salon") {
-      clearTimeout(timeout);
-      if (!Array.isArray(m.membres)) return;
-      const partis = membres.filter(
-        (a) => !m.membres.some((b: Membre) => b.place === a.place),
-      );
-      moi = m.toi;
-      membres = m.membres;
-      if (enCours && m.enCours) for (const p of partis) partir(p.place);
-      enCours = !!m.enCours;
-      afficher();
-    } else if (m.t === "partie") {
-      enCours = true;
-      ui("start").disabled = false;
-      play();
-    } else if (m.t === "refus") fail(String(m.raison ?? "Salon indisponible.").slice(0, 80));
-    else if (m.t === "bye") fail("L’hôte a quitté le salon.");
-    else if (m.t !== "ping") receive(m, 0);
-  });
-  c.on("close", () => fail("Connexion interrompue. Crée un nouveau salon."));
-  c.on("error", () => fail("Connexion directe impossible. Essaie un autre réseau."));
-}
-const regles = () =>
-  format.sorte === "coop"
-    ? "K.-O. ? Retour en 10 s tant qu’un allié tient bon."
-    : "Retour 3 s après chaque K.-O." +
-      (format.sorte === "equipes" ? " Pas de tir entre alliés." : "");
-async function connect(code: string, joining: boolean) {
-  online = true;
-  guest = joining;
-  room = code;
-  format = formats[code[0]];
-  versus = format.sorte !== "coop";
+
+// ---- Getting there -------------------------------------------------------------------
+// The matchmaking server only introduces the players to each other. A phone cuts that
+// line as soon as the game is no longer on screen, to send the code for instance: this
+// is ordinary, and must never close a room.
+let enLigne = false,
+  minuteur = 0;
+/** Our own mark, so that the host recognises whoever comes back. */
+const cle = crypto.randomUUID();
+const prefixe = "tofaille22-";
+async function appareiller(id: () => string, surOuvert: () => void, surErreur: (type: string) => boolean) {
+  let Classe: typeof Peer;
   try {
-    localStorage.setItem("tofaille.pseudo", net(pseudo.value));
-  } catch {}
-  ui("modes").hidden =
-    ui("plusieurs").hidden =
-    ui("start").hidden =
-    ui("maps").hidden =
-    ui("niveaux").hidden =
-    ui("manual").hidden =
-      true;
-  ui("room").hidden = false;
-  ui("description").textContent = regles();
-  ui("overlay").classList.add("partie");
-  ui("loadstatus").textContent = format.titre;
-  status("Connexion au salon…");
-  timeout = window.setTimeout(
-    () => fail("Connexion expirée. Vérifie le salon et ton réseau."),
-    30000,
-  );
-  try {
-    const { Peer } = await import("peerjs");
-    const local =
-      location.hostname === "127.0.0.1" &&
-      new URLSearchParams(location.search).has("local");
-    // The prefix changes with the protocol: older versions cannot join by mistake.
-    const id = "tofaille15-" + room;
-    peer = new Peer(
-      joining ? "tw-" + crypto.randomUUID() : id,
+    ({ Peer: Classe } = await import("peerjs"));
+  } catch {
+    return fail("Le jeu n’a pas pu charger le mode multijoueur. Vérifie ta connexion.", true);
+  }
+  const local =
+    location.hostname === "127.0.0.1" && new URLSearchParams(location.search).has("local");
+  let essais = 0;
+  const ouvrir = () => {
+    if (closed) return;
+    let ouvert = false;
+    const p = (peer = new Classe(
+      id(),
       local
         ? {
             host: "127.0.0.1",
@@ -382,57 +416,203 @@ async function connect(code: string, joining: boolean) {
             secure: false,
             config: {
               iceServers: [
-                {
-                  urls: "turn:127.0.0.1:3478",
-                  username: "local",
-                  credential: "local",
-                },
+                { urls: "turn:127.0.0.1:3478", username: "local", credential: "local" },
               ],
             },
           }
-        : {},
-    );
-    peer.on("error", (e) => {
-      if (!linked)
-        fail(
-          e.type === "peer-unavailable"
-            ? "Salon introuvable. Vérifie le code."
-            : "Connexion impossible. Vérifie le réseau ou recrée le salon.",
-        );
+        : {
+            config: {
+              iceServers: [
+                { urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] },
+                {
+                  urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"],
+                  username: "peerjs",
+                  credential: "peerjsp",
+                },
+              ],
+            },
+          },
+    ));
+    p.on("open", () => {
+      ouvert = enLigne = true;
+      essais = 0;
+      surOuvert();
     });
-    peer.on("connection", (c) => {
+    p.on("connection", (c) => {
       if (guest) c.on("open", () => c.close());
       else accueillir(c);
     });
-    // The matchmaking server may drop us: a room still short of players needs it.
-    peer.on("disconnected", () => {
-      if (!closed && !guest && !peer!.destroyed) peer!.reconnect();
-    });
-    let ouvert = false;
-    peer.on("open", () => {
-      if (ouvert) return;
-      ouvert = true;
-      if (joining) {
-        rejoindre(peer!.connect(id, { reliable: true, serialization: "json" }));
-        return;
-      }
-      clearTimeout(timeout);
-      const url = new URL(location.href);
-      url.searchParams.set("carte", level.id);
-      url.hash = room;
-      invite = url.href;
-      ui("token").textContent = room;
-      moi = 0;
-      membres = [
-        { place: 0, camp: 0, nom: net(pseudo.value) || "Joueur 1", pret: false },
-      ];
+    const encore = (f: () => void) => {
+      enLigne = false;
+      window.setTimeout(f, Math.min(8000, 400 * 2 ** essais++));
       afficher();
+    };
+    p.on("disconnected", () => {
+      // Never opened: "error" takes care of it.
+      if (closed || p !== peer || !ouvert) return;
+      encore(() => {
+        if (!closed && p === peer && p.disconnected && !p.destroyed) p.reconnect();
+      });
     });
-  } catch {
-    fail("WebRTC indisponible sur ce navigateur.");
-  }
+    p.on("error", (e) => {
+      // Once open, "disconnected" follows and takes care of the rest.
+      if (closed || p !== peer || surErreur(e.type) || ouvert) return;
+      if (essais > 5) return fail("Le service de salons ne répond pas. Réessaie dans une minute.", true);
+      if (e.type !== "unavailable-id") status("Le service de salons ne répond pas, nouvel essai…");
+      p.destroy();
+      encore(ouvrir);
+    });
+  };
+  ouvrir();
+  // Back on screen: the line may be dead without anybody having said so.
+  let parti = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      parti = heartbeatNow();
+      return;
+    }
+    // Time spent away is not silence from the others.
+    for (const l of liens.values()) l.vu = heartbeatNow();
+    if (closed || !peer || peer.destroyed || enCours || heartbeatNow() - parti < 3000) return;
+    essais = 0;
+    if (!peer.disconnected) peer.disconnect();
+    else peer.reconnect();
+  });
 }
-const motif = new RegExp("^[" + Object.keys(formats).join("") + "][012]-[A-Z2-9]{8}$");
+function entrer(code: string, invite: boolean) {
+  online = true;
+  guest = invite;
+  room = code;
+  memoriser();
+  montrer("salon");
+  ui("start").hidden = true;
+  ui("overlay").classList.add("partie");
+  ui("loadstatus").textContent = "";
+  ui("description").textContent = "";
+  ui("token").textContent = code;
+  status("Connexion au salon " + (invite ? code : "") + "…");
+  void resterAllume(true);
+}
+const tirage = () =>
+  LETTRES[maps.indexOf(level)] +
+  Array.from(crypto.getRandomValues(new Uint8Array(4)), (v) => LETTRES_CODE[v % 32]).join("");
+function creer() {
+  entrer(tirage(), false);
+  moi = 0;
+  void appareiller(
+    () => prefixe + room,
+    () => {
+      if (!membres.length)
+        membres = [{ place: 0, camp: 0, equipe: 0, nom: net(pseudo.value) || "Joueur 1", pret: false }];
+      diffuser();
+    },
+    (type) => {
+      // Somebody already has this code: take another one.
+      if (type === "unavailable-id" && !membres.length) room = tirage();
+      return false;
+    },
+  );
+}
+/** Guest: keeps knocking until the host answers. */
+function rejoindre(code: string) {
+  entrer(code, true);
+  const debut = heartbeatNow();
+  let lien: DataConnection | undefined,
+    refuses = 0,
+    dernier = debut;
+  const plusTard = (ms: number) => {
+    clearTimeout(minuteur);
+    minuteur = window.setTimeout(frapper, ms);
+  };
+  /** The two devices know of each other, but no line goes through. */
+  const bloque = () => {
+    if (closed || linked) return;
+    if (++refuses > 2)
+      return fail(
+        "L’hôte est bien là, mais vos deux réseaux refusent de se parler. Mettez-vous sur le même wifi, ou passez par un partage de connexion.",
+        true,
+      );
+    status("Connexion à l’hôte, essai " + (refuses + 1) + "…");
+    plusTard(300);
+  };
+  function frapper() {
+    if (closed || linked || !peer || peer.destroyed || peer.disconnected) return;
+    const ancien = lien;
+    lien = undefined;
+    ancien?.close();
+    const c = (lien = peer.connect(prefixe + code, { reliable: true, serialization: "json", metadata: { cle } }));
+    if (!c) return plusTard(2000);
+    clearTimeout(minuteur);
+    minuteur = window.setTimeout(() => c === lien && !c.open && bloque(), 15000);
+    c.on("open", () => {
+      if (c !== lien) return c.close();
+      liens.clear();
+      liens.set(0, { c, vu: heartbeatNow() });
+      send({ t: "hello", nom: net(pseudo.value) });
+    });
+    c.on("data", (raw) => {
+      const m = raw as any;
+      if (closed || c !== lien || !m || typeof m.t !== "string") return;
+      const l = liens.get(0);
+      if (l) l.vu = heartbeatNow();
+      if (m.t === "salon") {
+        if (!Array.isArray(m.membres)) return;
+        clearTimeout(minuteur);
+        refuses = 0;
+        const partis = membres.filter((a) => !m.membres.some((b: Membre) => b.place === a.place));
+        moi = m.toi;
+        membres = m.membres;
+        reglages = m.reglages;
+        nomNiveau = String(m.niveau ?? "");
+        if (enCours && m.enCours) for (const p of partis) partir(p.place);
+        // Worked out while the game has not started for us yet, then left alone.
+        composer();
+        enCours = !!m.enCours;
+        afficher();
+      } else if (m.t === "partie") {
+        enCours = true;
+        revanche = false;
+        ui("start").disabled = false;
+        play();
+      } else if (m.t === "refus") fail(String(m.raison ?? "Salon indisponible.").slice(0, 80), true);
+      else if (m.t === "bye") fail("L’hôte a quitté le salon.");
+      else if (m.t !== "ping") receive(m, 0);
+    });
+    const perdu = () => {
+      if (closed || c !== lien) return;
+      lien = undefined;
+      liens.clear();
+      if (enCours) return fail("Connexion interrompue avec l’hôte.");
+      if (!linked) return bloque();
+      // Lost in the lobby: the host may have left the game for a moment.
+      linked = impatient = false;
+      membres = [];
+      ui("salle").replaceChildren();
+      ui("start").hidden = ui("resume").hidden = ui("camp").hidden = true;
+      dernier = heartbeatNow();
+      status("L’hôte ne répond plus, on retente…");
+      plusTard(1000);
+    };
+    c.on("close", perdu);
+    c.on("error", perdu);
+  }
+  void appareiller(
+    () => "tw-" + crypto.randomUUID(),
+    frapper,
+    (type) => {
+      if (type !== "peer-unavailable") return false;
+      if (linked) return true;
+      lien = undefined;
+      if (heartbeatNow() - dernier > 120000)
+        fail("Salon " + code + " introuvable. Vérifie le code, et que l’hôte a bien le jeu à l’écran.", true);
+      else {
+        status("Salon " + code + " pas encore joignable. L’hôte doit avoir le jeu à l’écran. On retente…");
+        plusTard(2000);
+      }
+      return true;
+    },
+  );
+}
 export function brancher(
   begin: typeof play,
   end: typeof stop,
@@ -451,89 +631,104 @@ export function salonPret() {
   impatient = false;
   localReady();
 }
-let volet = (_plusieurs: boolean) => {};
-/** Called when the menu goes from one player to several, and back. */
-export function surVolet(f: typeof volet) {
-  volet = f;
+function memoriser() {
+  try {
+    localStorage.setItem("tofaille.pseudo", net(pseudo.value));
+  } catch {}
+}
+/** This page again, on another map and with nothing left of a former room. */
+function adresse(carte: string, code = "") {
+  const u = new URL(location.href);
+  u.searchParams.set("carte", carte);
+  for (const q of ["creer", "essai"]) u.searchParams.delete(q);
+  u.hash = code;
+  return u;
 }
 export function initRoom() {
+  // For the tests: breaks the direct link, as a change of network does.
+  (window as any).salon = { rompre: () => liens.forEach(({ c }) => c.close()) };
   try {
     pseudo.value = net(localStorage.getItem("tofaille.pseudo"));
+    const r = JSON.parse(localStorage.getItem("tofaille.salon") || "null");
+    if (r)
+      reglages = { jeu: r.jeu === "versus" ? "versus" : "coop", equipes: !!r.equipes, temps: r.temps !== false };
   } catch {}
-  const create = (mode: string) => {
-    if (!grande) {
-      // The maps for one are too small: the room opens by itself on the large one.
-      const u = new URL(location.href);
-      u.hash = "";
-      u.searchParams.set("carte", level.soeur);
-      u.searchParams.set("creer", mode);
-      memoriser();
-      allerA(u.href);
-      return;
-    }
-    const code = Array.from(
-      crypto.getRandomValues(new Uint8Array(8)),
-      (v) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[v % 32],
-    ).join("");
-    connect(mode + maps.indexOf(level) + "-" + code, false);
+  ui("creer").onclick = () => {
+    if (grande) return creer();
+    // The maps for one are too small: the room opens by itself on the large one.
+    memoriser();
+    const u = adresse(level.soeur);
+    u.searchParams.set("creer", "1");
+    allerA(u.href);
   };
-  // Two folding panels, one open at a time.
-  const volets = [
-    ["coop", "tailles"],
-    ["duel", "formats"],
-  ];
-  for (const [bouton, volet] of volets)
-    ui(bouton).onclick = () => {
-      const ouvrir = ui(volet).hidden;
-      for (const [b, v] of volets) {
-        ui(v).hidden = !(ouvrir && v === volet);
-        ui(b).setAttribute("aria-expanded", String(!ui(v).hidden));
-      }
-    };
-  const memoriser = () => {
-    try {
-      localStorage.setItem("tofaille.pseudo", net(pseudo.value));
-    } catch {}
-  };
-  for (const b of ui("modes").querySelectorAll<HTMLButtonElement>("[data-mode]"))
-    b.onclick = () => create(b.dataset.mode!);
   ui("join").onclick = () => {
-    const code = field.value.trim().split("#").pop()!.toUpperCase();
-    if (!motif.test(code)) {
-      field.setCustomValidity("Code attendu : C0-ABCDEFGH");
+    const code = field.value.trim().split("#").pop()!.toUpperCase().replace(/[^A-Z0-9]/g, ""),
+      carte = carteDe(code);
+    if (!carte) {
+      field.setCustomValidity("Un code compte cinq caractères, par exemple F7K2Q");
       field.reportValidity();
       return;
     }
-    if (maps[Number(code[1])] !== level) {
-      const u = new URL(location.href);
-      u.searchParams.set("carte", maps[Number(code[1])].id);
-      u.hash = code;
+    if (carte !== level) {
       memoriser();
-      allerA(u.href);
-      return;
-    }
-    connect(code, true);
+      allerA(adresse(carte.id, code).href);
+    } else rejoindre(code);
   };
   field.oninput = () => field.setCustomValidity("");
+  // Kept as it is typed: choosing a map starts the page afresh.
+  pseudo.oninput = memoriser;
+  field.onkeydown = (e) => {
+    if (e.key === "Enter") ui("join").click();
+  };
+  for (const [id, , ecrire] of segments)
+    for (const b of ui(id).querySelectorAll("button"))
+      b.onclick = () => {
+        ecrire(b.dataset.v!);
+        try {
+          localStorage.setItem("tofaille.salon", JSON.stringify(reglages));
+        } catch {}
+        rouvrir();
+      };
   ui("camp").onclick = () => (guest ? send({ t: "camp" }) : basculer(0));
-  ui("force").onclick = () => launch(true);
   ui("copy").onclick = async () => {
+    const u = new URL(location.pathname, location.href);
+    if (new URLSearchParams(location.search).has("local")) u.searchParams.set("local", "1");
+    u.searchParams.set("carte", level.id);
+    u.hash = room;
+    // The phone's own share sheet: one tap to send it to a friend.
+    if (tactile && navigator.share)
+      try {
+        await navigator.share({ title: "Tofaille Warfare", text: "Rejoins mon salon, code " + room, url: u.href });
+        return;
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return;
+      }
     try {
-      await navigator.clipboard.writeText(invite);
+      await navigator.clipboard.writeText(u.href);
       ui("copy").textContent = "Lien copié ✓";
+      window.setTimeout(() => (ui("copy").textContent = "Inviter"), 2500);
     } catch {
-      window.prompt("Copie ce lien", invite);
+      window.prompt("Copie ce lien", u.href);
     }
   };
-  ui("leave").onclick = () => {
+  const quitter = (url: string) => {
     send({ t: "bye" });
     closed = true;
+    clearTimeout(minuteur);
     // Let the goodbye leave before the line is cut.
     window.setTimeout(() => {
       peer?.destroy();
-      history.replaceState(null, "", location.href.split("#")[0]);
-      allerA(location.href);
+      history.replaceState(null, "", adresse(level.id).href);
+      allerA(url);
     }, 60);
+  };
+  ui("leave").onclick = () => quitter(adresse(level.id).href);
+  ui("reessayer").onclick = () => {
+    const u = adresse(level.id, guest ? room : "");
+    // Never the same address: only the code would change, and the page would stay.
+    if (guest) u.searchParams.set("essai", Date.now().toString(36));
+    else u.searchParams.set("creer", "1");
+    quitter(u.href);
   };
   window.addEventListener("pagehide", () => {
     send({ t: "bye" });
@@ -542,9 +737,10 @@ export function initRoom() {
   window.setInterval(() => {
     if (closed) return;
     for (const [place, l] of [...liens])
-      if (heartbeatNow() - l.vu > 20000) {
-        if (guest) fail("L’hôte ne répond plus.");
-        else retirer(place);
+      if (heartbeatNow() - l.vu > (enCours ? 25000 : 45000)) {
+        if (!guest) retirer(place);
+        else if (enCours) fail("L’hôte ne répond plus.");
+        else l.c.close();
       }
     send({ t: "ping" });
   }, 2500);
@@ -554,35 +750,22 @@ export function initRoom() {
       ui("join").click();
     }
   });
-  const plusieurs = (ouvrir: boolean) => {
-    ui("modes").hidden = !ouvrir;
-    ui("start").hidden = ui("plusieurs").hidden = ouvrir;
-    volet(ouvrir);
+  ui("ongletMulti").onclick = () => montrer("multi");
+  ui("ongletSolo").onclick = () => {
+    if (!grande || libre) return montrer("solo");
+    // The large maps are for several: back to the one for a single player.
+    allerA(adresse(level.soeur).href);
   };
-  ui("plusieurs").onclick = () => plusieurs(true);
-  ui("retour").onclick = () => {
-    if (!grande || libre) {
-      plusieurs(false);
-      return;
-    }
-    // Back to the maps for one.
-    const u = new URL(location.href);
-    u.hash = "";
-    u.searchParams.set("carte", level.soeur);
-    allerA(u.href);
-  };
-  ui("plusieurs").hidden = false;
-  if (grande && !libre) plusieurs(true);
-  const demande = new URLSearchParams(location.search).get("creer");
-  if (demande) {
-    // Once only: neither the invitation nor a reload may open another room.
-    const u = new URL(location.href);
-    u.searchParams.delete("creer");
-    history.replaceState(null, "", u.href);
-    if (formats[demande] && location.hash.length < 2) create(demande);
-  }
-  if (location.hash.length > 1) {
+  montrer(grande && !libre ? "multi" : "solo");
+  if (new URLSearchParams(location.search).has("essai"))
+    history.replaceState(null, "", adresse(level.id, location.hash.slice(1)).href);
+  if (new URLSearchParams(location.search).has("creer")) {
+    // Once only: a reload must not open another room.
+    history.replaceState(null, "", adresse(level.id).href);
+    creer();
+  } else if (location.hash.length > 1) {
     field.value = location.hash.slice(1);
+    if (vue !== "multi") montrer("multi");
     ui("join").click();
   }
 }

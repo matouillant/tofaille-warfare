@@ -17,15 +17,13 @@ for (const mode of ["duel", "chrono", "coop"])
         });
         await p.goto("/?local=1&libre&carte=ferme");
         await p.locator("#quality").selectOption("low", { force: true });
-        await expect(p.locator("#plusieurs")).toBeVisible({ timeout: 60000 });
-        await p.locator("#plusieurs").click();
+        await p.locator("#ongletMulti").click({ timeout: 60000 });
         return p;
       }),
     );
     const [a, b] = pages;
     const versus = mode !== "coop";
-    await a.locator(versus ? "#duel" : "#coop").click();
-    await a.locator(versus ? (mode === "chrono" ? "#timed" : "#race") : '[data-mode="C"]').click();
+    await a.locator("#creer").click();
     await expect(a.locator("#token")).toBeVisible({ timeout: 15000 });
     if (mode === "coop") {
       await b.goto(
@@ -35,10 +33,14 @@ for (const mode of ["duel", "chrono", "coop"])
       await b.locator("#roomCode").fill(await a.locator("#token").innerText());
       await b.locator("#join").click();
     }
-    for (const p of pages)
-      await expect(p.locator("#start")).toHaveText("JE SUIS PRÊT", {
-        timeout: 30000,
-      });
+    // Two have come: the host only says what they play.
+    await expect(a.locator("#start")).toHaveText("LANCER À 2", { timeout: 60000 });
+    await expect(b.locator("#start")).toHaveText("JE SUIS PRÊT", { timeout: 30000 });
+    if (versus) {
+      await a.locator('[data-v="versus"]').click();
+      await a.locator(`[data-v="${mode === "chrono" ? "temps" : "points"}"]`).click();
+      await expect(b.locator("#resume")).toHaveText(mode === "chrono" ? "Duel · 3 minutes" : "Duel · 10 éliminations");
+    }
     const ready = async () => {
       for (const p of pages) await p.locator("#start").click();
       for (const p of pages)

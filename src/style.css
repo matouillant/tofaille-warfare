@@ -1565,7 +1565,7 @@ input,
   filter: drop-shadow(0 5px 8px #0005);
 }
 .partie h1 img,
-.panel:has(#modes:not([hidden])) h1 img {
+#overlay:not([data-vue="solo"]) .panel h1 img {
   max-height: 75px;
 }
 #sensibilite,
@@ -1795,14 +1795,14 @@ input,
     margin-top: 10px;
   }
 }
-.panel:has(#modes:not([hidden])) h1 {
+#overlay:not([data-vue="solo"]) .panel h1 {
   font-size: 30px;
   margin-bottom: 14px;
 }
-.panel:has(#modes:not([hidden])) h1 br {
+#overlay:not([data-vue="solo"]) .panel h1 br {
   display: none;
 }
-.panel:has(#modes:not([hidden])) h1 em::before {
+#overlay:not([data-vue="solo"]) .panel h1 em::before {
   content: " ";
 }
 /* The world loads behind the menu: a thin line under the button, never a wall. */
@@ -2675,5 +2675,174 @@ header {
 @media (pointer: coarse) and (orientation: portrait) {
   #equiper:not([hidden]) {
     bottom: calc(20% + 157px);
+  }
+}
+
+/* ---- V0.22 : one tap from one mode to the other ------------------------------ */
+#onglets {
+  display: flex;
+  margin: 0 0 18px;
+  border-bottom: 1px solid #cce4ac55;
+}
+#onglets[hidden],
+#creer[hidden],
+#reessayer[hidden],
+#leave[hidden],
+#reglages[hidden],
+#resume[hidden],
+#overlay .choix[hidden] {
+  display: none;
+}
+#onglets button {
+  flex: 1;
+  min-height: 48px;
+  padding: 8px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: #c9d6c6;
+  font-size: 16px;
+  font-weight: 700;
+}
+#onglets button:hover {
+  color: #fff;
+}
+#onglets [aria-selected="true"] {
+  color: #fff;
+  border-color: #c9e69e;
+}
+#overlay[data-vue="multi"] #restart {
+  display: none;
+}
+#overlay[data-vue="multi"] #modes {
+  margin: 0 0 20px;
+}
+#creer,
+#reessayer {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 5px;
+  background: #c6e49a;
+  color: #14251a;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+}
+#leave {
+  width: 100%;
+  margin-top: 8px;
+  padding: 13px;
+  border: 0;
+  background: none;
+  color: #dbe6d5;
+  font-size: 14px;
+  font-weight: 700;
+}
+#leave:hover {
+  color: #fff;
+}
+#roomCode {
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  font-size: 16px;
+}
+#roomCode::placeholder {
+  text-transform: none;
+  letter-spacing: 0;
+}
+#room #sharing {
+  margin: 0 0 10px;
+}
+#room #token {
+  flex: 1;
+  font-size: 34px;
+  line-height: 1.1;
+  letter-spacing: 6px;
+  text-align: center;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#room #copy {
+  min-height: 48px;
+  background: #c6e49a;
+  color: #14251a;
+}
+#roomStatus {
+  line-height: 1.4;
+}
+#resume {
+  margin: 10px 0 0;
+  font-weight: 700;
+}
+#reglages {
+  margin-top: 16px;
+}
+#reglages .choix {
+  margin-bottom: 12px;
+}
+.segments {
+  display: flex;
+  gap: 6px;
+}
+.segments button {
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 4px;
+  border: 1px solid #dfeccd55;
+  border-radius: 5px;
+  background: #0d211ee0;
+  color: #e8f0db;
+  font-size: 14px;
+  font-weight: 700;
+}
+.segments button:hover {
+  border-color: #fff;
+}
+.segments [aria-checked="true"] {
+  background: #c9e69e;
+  color: #172818;
+}
+@media (max-height: 500px) {
+  #onglets {
+    margin-bottom: 10px;
+  }
+  #onglets button,
+  #creer,
+  .segments button {
+    min-height: 42px;
+  }
+}
+/* Whatever the length of the list, the button that starts the game stays in sight. */
+#overlay[data-vue="salon"] #start {
+  position: sticky;
+  bottom: 8px;
+  z-index: 1;
+}
+@media (max-height: 500px) {
+  #overlay[data-vue="salon"] h1 {
+    display: none;
+  }
+  #overlay[data-vue="multi"] .panel h1 img {
+    max-height: 48px;
+    width: auto;
+  }
+  #overlay[data-vue="multi"] #modes {
+    margin-bottom: 10px;
+  }
+  #modes h2:not(:first-child) {
+    margin-top: 8px;
+  }
+  #salle {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  #salle li {
+    margin: 0;
+  }
+  #reglages {
+    margin-top: 10px;
   }
 }

@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.21.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.22.
 
 ## Jouer
 
@@ -24,21 +24,23 @@ FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-aube
 
 | Mode | Joueurs | Fin de partie |
 | --- | --- | --- |
-| Coop contre les vagues | 2, 3 ou 4 | Tous K.-O. en même temps |
-| 1 vs 1 | 2 | 3 minutes, ou premier à 10 éliminations |
-| 2 vs 2 | 4 | 5 minutes, ou première équipe à 20 |
-| Chacun pour soi | 4 | 5 minutes, ou premier à 10 |
+| Coop contre les vagues | 2 à 4 | Tous K.-O. en même temps |
+| Duel | 2 | 3 minutes, ou premier à 10 éliminations |
+| Chacun pour soi | 3 ou 4 | 5 minutes, ou premier à 10 |
+| 2 contre 2 | 4 | 5 minutes, ou première équipe à 20 |
 
-1. Sur le premier appareil, sélectionne la carte, puis ouvre **Multijoueur**. Écris ton nom, puis choisis **Coop** ou **Compétition** et le format.
-2. Envoie le lien d’invitation en privé. Les autres peuvent aussi saisir le code dans le menu et cliquer sur **Rejoindre**.
-3. En 2 vs 2, **Changer d’équipe** permet de choisir son camp. Les équipes doivent être équilibrées.
-4. Cliquez tous sur **Je suis prêt**. S’il manque du monde dans un salon à quatre, l’hôte peut lancer avec **Commencer à 2** ou **à 3**. Échap met tout le monde en pause, et tous doivent reprendre.
+1. Dans l’onglet **Multijoueur**, écris ton nom, choisis la carte et touche **Créer un salon**.
+2. **Inviter** envoie le lien. Les autres peuvent aussi saisir le code de cinq caractères et toucher **Rejoindre**.
+3. Personne n’annonce le nombre de joueurs : le jeu proposé suit le nombre de présents. L’hôte choisit coop ou compétition, la difficulté, la fin de partie et, à quatre, 2 contre 2 ou chacun pour soi. En 2 contre 2, **Changer d’équipe** permet de choisir son camp.
+4. Les invités touchent **Je suis prêt**, l’hôte touche **Lancer**. Échap met tout le monde en pause, et tous doivent reprendre.
+
+L’hôte peut quitter l’écran un moment pour envoyer le code : le salon l’attend, et les invités réessaient seuls pendant deux minutes.
 
 En coop, les PNJ attaquent le joueur debout le plus proche, et les vagues grossissent à partir de trois joueurs. Les tirs entre alliés sont désactivés. Le munster reste toxique pour tous. Après un K.-O., tenez dix secondes pour que le joueur revienne avec 70 PV.
 
 En compétition, chaque joueur commence avec 100 PV et les patates, sans ennemi contrôlé par le jeu. L’élimination revient au dernier adversaire qui a touché, même si le munster finit le travail. Sans adversaire en cause, le point va au camp d’en face, ou se perd en chacun pour soi. Après 3 secondes, tu reviens avec 100 PV et ton équipement. Si un joueur part, la partie continue tant qu’il reste deux camps.
 
-L’hôte calcule les impacts, la vie, les ressources et les vagues. Garde son onglet ouvert. Les joueurs échangent leurs données de partie par WebRTC via PeerJS, sans utiliser le micro ni la caméra. Le service public de mise en relation et les relais peuvent être indisponibles ou bloqués. Partage le lien avec un joueur de confiance. La partie se termine en cas de déconnexion et il faut recréer un salon. Ce mode amical ne dispose pas de protection anti-triche.
+L’hôte calcule les impacts, la vie, les ressources et les vagues. Son jeu doit rester à l’écran pendant la partie. Les joueurs échangent leurs données de partie par WebRTC via PeerJS, sans utiliser le micro ni la caméra. Le service public de mise en relation et les relais peuvent être indisponibles ou bloqués. Partage le lien avec un joueur de confiance. La partie se termine en cas de déconnexion et il faut recréer un salon. Ce mode amical ne dispose pas de protection anti-triche.
 
 ## Survie et équipement
  

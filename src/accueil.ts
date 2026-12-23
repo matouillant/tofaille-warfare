@@ -6,7 +6,7 @@ import "./style.css";
 import { grande, level, libre, maps, solos } from "./maps";
 import { niveaux, type Niveau } from "./bestiaire";
 import { niveauChoisi, nombre, record, retenir } from "./records";
-import { initRoom, localReady, online, salonPret, surVolet } from "./room";
+import { annoncerNiveau, initRoom, localReady, online, salonPret, surVue, vue } from "./room";
 import { reglerVoix, reveiller } from "./sons";
 import { allerA, initEcran, pleinEcranVoulu, reglerVisee, surDepart } from "./ecran";
 import { ouvrirCave, remplirCave } from "./cave";
@@ -14,7 +14,7 @@ import { abandonne, toutArreter } from "./souffle";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
-const SOLO = "JEU SOLO";
+const SOLO = "JOUER";
 
 export let niveau = niveauChoisi();
 /** The host's level, on a guest's machine: not kept as a choice. */
@@ -32,6 +32,7 @@ function choisirNiveau(n: Niveau) {
   retenir(n);
   for (const b of $("niveaux").querySelectorAll("button"))
     b.setAttribute("aria-checked", String(b.dataset.id === n.id));
+  annoncerNiveau(n.nom);
   if (change) changer(n);
 }
 export function afficherRecords() {
@@ -79,7 +80,7 @@ export function start() {
 export function mondePret(begin: () => void) {
   part = 1;
   jouer = begin;
-  const partir = impatient && !online && $("modes").hidden;
+  const partir = impatient && !online && vue === "solo";
   impatient = false;
   afficher();
   $("start").removeAttribute("aria-pressed");
@@ -133,8 +134,14 @@ function montrerCartes(plusieurs: boolean) {
     else a.removeAttribute("aria-current");
   }
 }
-surVolet(montrerCartes);
-montrerCartes(grande);
+surVue((v) => {
+  montrerCartes(v !== "solo");
+  $("titreCarte").textContent = v === "solo" ? "Carte" : "Ou créer un salon";
+  if (v === "solo") return;
+  // Whoever goes to the other players no longer wants to start alone.
+  impatient = false;
+  if (!jouer) afficher();
+});
 for (const n of niveaux) {
   const b = document.createElement("button");
   b.type = "button";
@@ -170,10 +177,6 @@ qualite.addEventListener("change", () => {
 });
 
 $("start").onclick = start;
-$("plusieurs").addEventListener("click", () => {
-  impatient = false;
-  if (!jouer) afficher();
-});
 initRoom();
 afficher();
 ouvrirCave();

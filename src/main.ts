@@ -3574,7 +3574,6 @@ function finish(gagnants: number[]) {
   keys.clear();
   scope(false);
   document.exitPointerLock?.();
-  suspend(true);
   showOverlay(
     versus
       ? !gagnants.includes(soi.camp)
@@ -3593,6 +3592,8 @@ function finish(gagnants: number[]) {
           ["", "un", "deux", "trois", "quatre"][joueurs.length] + ".",
     "REVANCHE",
   );
+  // Afterwards only: the line-up of the next game may differ from the one just played.
+  suspend(true);
 }
 function ligne(texte: string, fort = false) {
   const el = document.createElement("div");
@@ -4879,7 +4880,6 @@ function etatRendu() {
 }
 function begin() {
   couperVoix();
-  $("modes").hidden = $("plusieurs").hidden = true;
   // The game may start by itself, once the world is loaded.
   if (!mobile && !navigator.userActivation.isActive)
     notify("Clique dans le jeu pour activer la souris");

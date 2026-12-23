@@ -22,7 +22,7 @@ test("Accueil, écoute des six personnages et réaction au lard", async ({
       .locator("h1 img")
       .evaluate((img: HTMLImageElement) => img.naturalWidth),
   ).toBeGreaterThan(800);
-  await expect(page.locator("#plusieurs")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#ongletMulti")).toBeInViewport({ ratio: 1 });
   await page.locator("#aide > summary").click();
   const play = page.locator("#ecouterVoix");
   await page.locator("#volumeVoix").fill("0");

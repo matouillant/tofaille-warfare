@@ -132,7 +132,7 @@ function remplacer(url: string) {
   cadre = document.createElement("iframe");
   cadre.id = "cadre";
   cadre.title = "Tofaille Warfare";
-  cadre.allow = "autoplay; fullscreen; screen-wake-lock; clipboard-write; gamepad";
+  cadre.allow = "autoplay; fullscreen; screen-wake-lock; clipboard-write; web-share; gamepad";
   cadre.onload = () => cadre?.contentWindow?.focus();
   cadre.src = url;
   document.body.append(cadre);

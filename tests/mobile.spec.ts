@@ -149,11 +149,10 @@ test("Mobile : le plein écran survit à tous les choix du menu", async ({ brows
   await page.reload();
   await page.locator("#ecran").tap();
   await expect.poll(plein).toBe(true);
-  await page.locator("#plusieurs").tap();
-  await page.locator("#coop").tap();
-  await page.locator('[data-mode="C"]').tap();
+  await page.locator("#ongletMulti").tap();
+  await page.locator("#creer").tap();
   await page.locator("#leave").tap();
-  await expect(f.locator("#start")).toHaveText("JEU SOLO");
+  await expect(f.locator("#start")).toHaveText("JOUER");
   expect(await plein()).toBe(true);
   expect(errors).toEqual([]);
   await page.close();

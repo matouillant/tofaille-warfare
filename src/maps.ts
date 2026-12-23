@@ -161,8 +161,12 @@ export const solos: Carte[] = [
   },
 ];
 const query = new URLSearchParams(location.search);
-/** A room code says which map it is played on. */
-const invite = maps[Number(/^#[A-Z]([012])-/i.exec(location.hash)?.[1] ?? NaN)];
+/** First letter of a room code: the map it is played on. */
+export const LETTRES = "FSC";
+/** The map of a room code, if it is one. */
+export const carteDe = (code: string): Carte | undefined =>
+  /^[FSC][A-HJ-NP-Z2-9]{4}$/.test(code) ? maps[LETTRES.indexOf(code[0])] : undefined;
+const invite = carteDe(location.hash.slice(1).toUpperCase());
 export const level =
   [...solos, ...maps].find((m) => m.id === query.get("carte")) ?? invite ?? solos[0];
 /** For tests and the curious: the large maps, alone. */

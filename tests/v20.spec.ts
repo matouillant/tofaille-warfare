@@ -1,38 +1,57 @@
 import { test, expect } from "@playwright/test";
 const monde = "body[data-monde=pret]";
 
-test("Menu : petites cartes seul, grandes cartes à plusieurs", async ({ page }) => {
+test("Menu : un onglet par mode, dans les deux sens", async ({ page }) => {
   test.setTimeout(240000);
   await page.goto("/?local=1");
   const cartes = () => page.locator("#maps a:visible").evaluateAll((l) => l.map((a) => (a as HTMLElement).dataset.id));
-  const ici = page.locator("#maps [aria-current]");
+  const ici = page.locator("#maps [aria-current]"),
+    solo = page.locator("#ongletSolo"),
+    multi = page.locator("#ongletMulti");
   expect(await cartes()).toEqual(["cour", "bief", "col"]);
-  await expect(ici).toHaveAttribute("data-id", "cour");
+  await expect(solo).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#modes")).toBeHidden();
   await page.locator('#maps [data-id="col"]').click();
   await expect(page).toHaveURL(/carte=col/);
-  // Several players: the large maps, the same landscape first.
-  await page.locator("#plusieurs").click();
-  expect(await cartes()).toEqual(["ferme", "scierie", "cretes"]);
-  await expect(ici).toHaveAttribute("data-id", "cretes");
-  await page.locator("#retour").click();
-  expect(await cartes()).toEqual(["cour", "bief", "col"]);
-  // The room opens on the large map, once.
-  await page.locator("#plusieurs").click();
+  // Several players: the large maps, the same landscape first. And back, at will.
+  for (let i = 0; i < 2; i++) {
+    await multi.click();
+    expect(await cartes()).toEqual(["ferme", "scierie", "cretes"]);
+    await expect(ici).toHaveAttribute("data-id", "cretes");
+    await expect(page.locator("#start")).toBeHidden();
+    await expect(page.locator("#niveaux")).toBeHidden();
+    await solo.click();
+    expect(await cartes()).toEqual(["cour", "bief", "col"]);
+    await expect(page.locator("#start")).toBeVisible();
+    await expect(page.locator("#creer")).toBeHidden();
+  }
+  // The room opens on the large map, once; the name survives the trip.
+  await multi.click();
   await page.locator("#pseudo").fill("Mémé");
-  await page.locator("#coop").click();
-  await page.locator('[data-mode="C"]').click();
-  await expect(page.locator("#token")).toHaveText(/^C2-/, { timeout: 60000 });
+  await page.locator("#creer").click();
+  await expect(page.locator("#token")).toHaveText(/^C[A-Z2-9]{4}$/, { timeout: 60000 });
+  await expect(page.locator("#salle")).toContainText("Mémé", { timeout: 30000 });
   expect(page.url()).toMatch(/carte=cretes/);
   expect(page.url()).not.toContain("creer");
-  await expect(page.locator("#salle")).toContainText("Mémé");
-  // Leaving it: still among the large maps, then back to the small ones.
+  await expect(page.locator("#onglets")).toBeHidden();
+  // Leaving it: the tabs are back, and lead to the small maps.
   await page.locator("#leave").click();
-  await expect(page.locator("#modes")).toBeVisible();
-  await expect(page.locator("#start")).toBeHidden();
-  expect(await cartes()).toEqual(["ferme", "scierie", "cretes"]);
-  await page.locator("#retour").click();
+  await expect(page.locator("#creer")).toBeVisible();
+  await expect(multi).toHaveAttribute("aria-selected", "true");
+  await solo.click();
   await expect(page).toHaveURL(/carte=col/);
+  await expect(solo).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#start")).toBeVisible();
+  // In the middle of a game too.
+  await expect(page.locator(monde)).toBeAttached({ timeout: 90000 });
+  await page.locator("#start").click();
+  await expect(page.locator("#hud")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await multi.click();
+  await expect(page.locator("#restart")).toBeHidden();
+  await solo.click();
+  await expect(page.locator("#start")).toHaveText("REPRENDRE");
+  await expect(page.locator("#restart")).toBeVisible();
 });
 
 for (const carte of ["cour", "bief", "col"])

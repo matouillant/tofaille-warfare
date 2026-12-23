@@ -8,8 +8,7 @@ async function salon(browser: any, mode: string, nombre: number, errors: string[
     p.on("pageerror", (e) => errors.push(e.message));
     await p.goto("/?local=1&libre&carte=ferme");
     await p.locator("#quality").selectOption("low", { force: true });
-    await expect(p.locator("#plusieurs")).toBeVisible({ timeout: 90000 });
-    await p.locator("#plusieurs").click();
+    await p.locator("#ongletMulti").click({ timeout: 90000 });
     await expect(p.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
     await p.evaluate(() => {
       const g = (window as any).__game;
@@ -19,8 +18,7 @@ async function salon(browser: any, mode: string, nombre: number, errors: string[
     pages.push(p);
   }
   const [hote, ...invites] = pages;
-  await hote.locator("coopKQC".includes(mode) ? "#coop" : "#duel").click();
-  await hote.locator(`[data-mode="${mode}"]`).click();
+  await hote.locator("#creer").click();
   await expect(hote.locator("#token")).toBeVisible({ timeout: 20000 });
   const code = await hote.locator("#token").innerText();
   for (const [i, p] of invites.entries()) {
@@ -29,6 +27,14 @@ async function salon(browser: any, mode: string, nombre: number, errors: string[
     await expect(hote.locator("#salle li")).toHaveCount(i + 2, { timeout: 30000 });
   }
   for (const p of pages) await expect(p.locator("#salle li")).toHaveCount(nombre, { timeout: 15000 });
+  if (mode !== "coop") {
+    await hote.locator('[data-v="versus"]').click();
+    await hote.locator(`[data-v="${mode}"]`).click();
+    await hote.locator(`[data-v="${mode === "equipes" ? "points" : "temps"}"]`).click();
+    await expect(invites[0].locator("#resume")).toHaveText(
+      mode === "equipes" ? "2 contre 2 · 20 éliminations" : "Chacun pour soi · 5 minutes",
+    );
+  }
   return { pages, code };
 }
 const prets = async (pages: Page[]) => {
@@ -69,7 +75,7 @@ const passer = (p: Page, s: number) =>
 test("2 vs 2 : équipes, tir allié sans effet, score commun", async ({ browser }) => {
   test.setTimeout(420000);
   const errors: string[] = [];
-  const { pages } = await salon(browser, "E", 4, errors);
+  const { pages } = await salon(browser, "equipes", 4, errors);
   const [a, b, c, d] = pages;
   await expect(a.locator("#sharing")).toBeHidden();
   // Cléo and Dan change sides, one after the other; an uneven room cannot start.
@@ -80,8 +86,9 @@ test("2 vs 2 : équipes, tir allié sans effet, score commun", async ({ browser 
   await expect(a.locator("#overlay")).toBeVisible();
   await d.locator("#camp").click();
   await expect(a.locator("#roomStatus")).not.toContainText("équilibrées", { timeout: 9000 });
-  for (const p of pages)
+  for (const p of pages.slice(1))
     await expect(p.locator("#start")).toHaveText("JE SUIS PRÊT", { timeout: 9000 });
+  await expect(a.locator("#start")).toHaveText("LANCER À 4");
   await a.screenshot({ path: "/tmp/salon4.jpg" });
   await prets(pages);
   for (const [i, p] of pages.entries())
@@ -152,7 +159,7 @@ test("2 vs 2 : équipes, tir allié sans effet, score commun", async ({ browser 
 test("Chacun pour soi : quatre camps, crédit du tueur, chrono", async ({ browser }) => {
   test.setTimeout(420000);
   const errors: string[] = [];
-  const { pages } = await salon(browser, "M", 4, errors);
+  const { pages } = await salon(browser, "libre", 4, errors);
   const [a, b, c, d] = pages;
   await prets(pages);
   await expect.poll(async () => (await etat(d)).camps, { timeout: 15000 }).toEqual([0, 1, 2, 3]);
@@ -183,14 +190,17 @@ test("Chacun pour soi : quatre camps, crédit du tueur, chrono", async ({ browse
   for (const p of pages) await p.close();
 });
 
-test("Coop à trois sur quatre places : vagues, cibles et K.-O.", async ({ browser }) => {
+test("Coop à trois : vagues, cibles et K.-O.", async ({ browser }) => {
   test.setTimeout(420000);
   const errors: string[] = [];
-  const { pages, code } = await salon(browser, "Q", 3, errors);
+  const { pages, code } = await salon(browser, "coop", 3, errors);
   const [a, b, c] = pages;
-  for (const p of pages) await p.locator("#start").click();
-  await expect(a.locator("#force")).toHaveText("Commencer à 3", { timeout: 9000 });
-  await a.locator("#force").click();
+  // The host asks first: it starts by itself when the last one is ready.
+  await a.locator("#start").click();
+  await expect(a.locator("#start")).toHaveText("EN ATTENTE DE 2 JOUEURS");
+  await b.locator("#start").click();
+  await expect(a.locator("#start")).toHaveText("EN ATTENTE DE CLÉO", { timeout: 9000 });
+  await c.locator("#start").click();
   for (const p of pages) await expect(p.locator("#overlay")).toBeHidden({ timeout: 20000 });
   // Seven rivals for two players, ten for three.
   await expect

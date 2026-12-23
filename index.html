@@ -120,37 +120,22 @@
         <h1><img src="./assets/tofaille.webp" width="1056" height="398" alt="Tofaille Warfare" fetchpriority="high" /></h1>
         <div id="loadstatus" role="status"></div>
         <p id="description"></p>
-        <div class="choix">
-          <h2 id="titreCarte">Carte</h2>
-          <nav id="maps" aria-labelledby="titreCarte"></nav>
-          <div id="mapdesc"></div>
+        <div id="onglets" role="tablist" aria-label="Mode de jeu">
+          <button type="button" id="ongletSolo" role="tab">Solo</button
+          ><button type="button" id="ongletMulti" role="tab">Multijoueur</button>
         </div>
-        <div class="choix">
-          <h2 id="titreNiveau">Difficulté</h2>
-          <div id="niveaux" role="radiogroup" aria-labelledby="titreNiveau"></div>
-        </div>
-        <section id="room" hidden>
-          <div id="roomStatus" role="status"></div>
-          <div class="duo" id="sharing" hidden>
-            <strong id="token"></strong
-            ><button type="button" id="copy">Copier le lien</button>
-          </div>
-          <ul id="salle" aria-label="Joueurs du salon"></ul>
-          <div class="duo">
-            <button type="button" id="camp" hidden>Changer d’équipe</button
-            ><button type="button" id="force" hidden>Commencer</button>
-          </div>
-          <button type="button" id="leave">Quitter le salon</button>
-        </section>
-        <button type="button" id="start">JEU SOLO</button>
-        <div id="chargement" role="status">
-          <span id="etape">Le monde se prépare</span><span id="pourcent" aria-hidden="true">0 %</span>
-        </div>
-        <button type="button" id="restart" hidden>RECOMMENCER</button>
-        <button type="button" id="plusieurs" aria-controls="modes" aria-expanded="false" hidden>
-          Multijoueur
-        </button>
         <section id="modes" hidden>
+          <h2><label for="roomCode">Rejoindre un salon</label></h2>
+          <div class="duo">
+            <input
+              id="roomCode"
+              placeholder="Code, ex. F7K2Q"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              enterkeyhint="go"
+            /><button type="button" id="join">Rejoindre</button>
+          </div>
           <h2><label for="pseudo">Ton nom</label></h2>
           <input
             id="pseudo"
@@ -158,45 +143,57 @@
             maxlength="12"
             autocomplete="off"
           />
-          <h2>Créer une partie</h2>
-          <div class="duo">
-            <button type="button" id="coop" aria-controls="tailles" aria-expanded="false">Coop</button
-            ><button type="button" id="duel" aria-controls="formats" aria-expanded="false">Compétition</button>
-          </div>
-          <section hidden id="tailles" class="volet">
-            <div class="duo">
-              <button type="button" data-mode="C">2 joueurs</button
-              ><button type="button" data-mode="K">3 joueurs</button
-              ><button type="button" data-mode="Q">4 joueurs</button>
-            </div>
-          </section>
-          <section hidden id="formats" class="volet">
-            <div class="duo">
-              <b>1 vs 1</b
-              ><button type="button" id="timed" data-mode="T">3 min</button
-              ><button type="button" id="race" data-mode="D">10 points</button>
-            </div>
-            <div class="duo">
-              <b>2 vs 2</b
-              ><button type="button" data-mode="G">5 min</button
-              ><button type="button" data-mode="E">20 points</button>
-            </div>
-            <div class="duo">
-              <b>Chacun pour soi</b
-              ><button type="button" data-mode="M">5 min</button
-              ><button type="button" data-mode="L">10 points</button>
-            </div>
-          </section>
-          <h2><label for="roomCode">Rejoindre une partie</label></h2>
-          <div class="duo">
-            <input
-              id="roomCode"
-              placeholder="Code ou lien du salon"
-              autocomplete="off"
-            /><button type="button" id="join">Rejoindre</button>
-          </div>
-          <button type="button" id="retour">‹ Retour</button>
         </section>
+        <div class="choix">
+          <h2 id="titreCarte">Carte</h2>
+          <nav id="maps" aria-labelledby="titreCarte"></nav>
+          <div id="mapdesc"></div>
+        </div>
+        <button type="button" id="creer" hidden>CRÉER UN SALON</button>
+        <section id="room" hidden>
+          <div class="duo" id="sharing" hidden>
+            <strong id="token" aria-label="Code du salon"></strong
+            ><button type="button" id="copy">Inviter</button>
+          </div>
+          <div id="roomStatus" role="status"></div>
+          <ul id="salle" aria-label="Joueurs du salon"></ul>
+          <p id="resume" hidden></p>
+          <button type="button" id="camp" hidden>Changer d’équipe</button>
+          <div id="reglages" hidden>
+            <div class="choix">
+              <h2 id="titreJeu">Jeu</h2>
+              <div class="segments" id="choixJeu" role="radiogroup" aria-labelledby="titreJeu">
+                <button type="button" role="radio" data-v="coop">Coop</button
+                ><button type="button" role="radio" data-v="versus">Compétition</button>
+              </div>
+            </div>
+            <div class="choix" id="ligneEquipes" hidden>
+              <h2 id="titreEquipes">À quatre</h2>
+              <div class="segments" id="choixEquipes" role="radiogroup" aria-labelledby="titreEquipes">
+                <button type="button" role="radio" data-v="libre">Chacun pour soi</button
+                ><button type="button" role="radio" data-v="equipes">2 contre 2</button>
+              </div>
+            </div>
+            <div class="choix" id="ligneFin" hidden>
+              <h2 id="titreFin">Fin de partie</h2>
+              <div class="segments" id="choixFin" role="radiogroup" aria-labelledby="titreFin">
+                <button type="button" role="radio" data-v="temps"></button
+                ><button type="button" role="radio" data-v="points"></button>
+              </div>
+            </div>
+          </div>
+        </section>
+        <div class="choix">
+          <h2 id="titreNiveau">Difficulté</h2>
+          <div id="niveaux" role="radiogroup" aria-labelledby="titreNiveau"></div>
+        </div>
+        <button type="button" id="start">JOUER</button>
+        <div id="chargement" role="status">
+          <span id="etape">Le monde se prépare</span><span id="pourcent" aria-hidden="true">0 %</span>
+        </div>
+        <button type="button" id="restart" hidden>RECOMMENCER</button>
+        <button type="button" id="reessayer" hidden>RÉESSAYER</button>
+        <button type="button" id="leave" hidden>Quitter le salon</button>
         <p id="astuceEcran" hidden>Plein écran sur iPhone : bouton Partager, puis « Sur l’écran d’accueil ».</p>
         <details id="aide">
           <summary>Réglages et aide</summary>
@@ -264,7 +261,7 @@
             <div id="book"></div>
           </details>
           <footer>
-            <span id="renderer">Rendu 3D</span><span>V0.21</span>
+            <span id="renderer">Rendu 3D</span><span>V0.22</span>
           </footer>
         </details>
       </div>
