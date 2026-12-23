@@ -28,7 +28,8 @@ const finir = (ws, mot) => {
 
 const server = http.createServer((_req, res) => {
   res.setHeader("content-type", "text/plain; charset=utf-8");
-  res.end("Relais de Tofaille Warfare");
+  // Where it runs decides how late the players see each other.
+  res.end("Relais de Tofaille Warfare · " + (process.env.VERCEL_REGION ?? "local"));
 });
 const wss = new WebSocketServer({
   server,

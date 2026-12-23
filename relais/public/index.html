@@ -32,7 +32,8 @@
         temps.push(performance.now() - depart);
         if (temps.length < 20) return envoyer();
         temps.sort((a, b) => a - b);
-        dire("Le relais marche. D’un joueur à l’autre et retour : " + Math.round(temps[10]) + " ms.");
+        const ms = Math.round(temps[10]);
+        fetch("/api/salon").then((r) => r.text()).then((t) => dire("Le relais marche. D’un joueur à l’autre et retour : " + ms + " ms. Région : " + t.split("· ")[1] + "."));
         invite.close();
         hote.close();
       };
