@@ -3173,6 +3173,43 @@ header {
   }
 }
 
+/* ---- V0.30 ------------------------------------------------------------------- */
+/* What is left of the time to knock the next one out. */
+#serie s {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--or);
+  transform-origin: left;
+  animation: serie linear forwards;
+}
+@keyframes serie {
+  to {
+    transform: scaleX(0);
+  }
+}
+/* The weapons lie above the zone of the stick: a tap on them must not move the player. */
+@media (pointer: coarse) {
+  #bottom {
+    z-index: 3;
+    pointer-events: none;
+  }
+  #inventory {
+    pointer-events: none;
+  }
+  .slot {
+    position: relative;
+    pointer-events: auto;
+    touch-action: none;
+  }
+  /* A thumb often lands a little too high. */
+  .slot::before {
+    content: "";
+    position: absolute;
+    inset: -12px 0 -4px;
+  }
+}
+
 /* ---- V0.26 ------------------------------------------------------------------- */
 /* The bar stops before the hand that throws. */
 @media not (pointer: coarse) {

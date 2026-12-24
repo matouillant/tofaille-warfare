@@ -38,6 +38,9 @@ function ecrire({ sommets, n }: Matiere, ix: Uint32Array, cible: Mesh) {
   const alpha = cible.hasVertexAlpha;
   v.applyToMesh(cible);
   cible.hasVertexAlpha = alpha;
+  // The box tells whether a model is in sight: a wrong one, and a whole farm vanishes.
+  cible.refreshBoundingInfo();
+  cible.computeWorldMatrix(true);
 }
 /**
  * `part`: share of the triangles to keep. `ecart`: how far the surface may move, as a share

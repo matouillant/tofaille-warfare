@@ -14,20 +14,19 @@ test("Commentaires : enchaînements, séries, et jamais deux fois la même blagu
   expect(dire(28)).toBe("CARNAGE ×10");
   // Too late: it starts again from one.
   expect(dire(28 + ENCHAINEMENT + 1)).toBeUndefined();
-  c.touche();
-  expect(c.serie).toBe(0);
+  // The counter runs as long as the next one falls in time, then goes out by itself.
+  expect(c.serie(28 + ENCHAINEMENT + 2)).toBe(1);
+  expect(c.serie(28 + 2 * ENCHAINEMENT + 2)).toBe(0);
   expect(dire(60)).toBeUndefined();
   expect(dire(80, { tete: true })).toBe("EN PLEINE TÊTE");
   expect(dire(100, { boss: true })).toBe("BOSS À TERRE");
-  c.touche();
   expect(dire(120, { pv: 12 })).toBe("MIRACULÉ");
   expect(dire(140, { pv: 12 })).toBeUndefined();
-  // Without hurrying, but without a scratch.
+  // Without hurrying, there is no series, scratched or not.
   const e = new Commentateur();
   const lents = Array.from({ length: 30 }, (_, i) => e.elimination(i * 9, { pv: 100 })?.titre);
-  expect(lents.flatMap((t, i) => (t ? [i + 1 + " " + t] : []))).toEqual([
-    "1 PREMIÈRE PATATE", "5 SÉRIE DE 5", "10 SÉRIE DE 10", "20 SÉRIE DE 20", "30 SÉRIE DE 30",
-  ]);
+  expect(lents.flatMap((t, i) => (t ? [i + 1 + " " + t] : []))).toEqual(["1 PREMIÈRE PATATE"]);
+  expect(e.serie(29 * 9)).toBe(1);
   // Every line of a theme is heard before any comes back.
   const n = repliques.defaite.length;
   expect(new Set(Array.from({ length: n }, () => c.phrase("defaite"))).size).toBe(n);
@@ -104,16 +103,22 @@ test("Mobile : tir automatique, arme gardée en main, danger signalé, demi-tour
       g.pas(1 / 60);
     }
     const face = Math.abs(Math.atan2(Math.sin(g.scene.activeCamera.rotation.y - cap), Math.cos(g.scene.activeCamera.rotation.y - cap)));
-    // Struck: an arc towards the rival, and the series is over.
-    g.commentateur.serie = 3;
+    // Struck: an arc towards the rival.
     e.root.position.set(p.x + 1, g.walk(p.x + 1, p.z), p.z);
     e.attack = 0.01;
     const pv = g.hp;
     for (let i = 0; i < 60 && g.hp === pv; i++) g.pas(1 / 60);
     g.pas(1 / 60);
-    const coup = { pris: g.hp < pv, arcs: document.querySelectorAll(".coup:not([hidden])").length, serie: g.commentateur.serie };
-    // Five without being touched: health back, then weapons as well.
+    const coup = { pris: g.hp < pv, arcs: document.querySelectorAll(".coup:not([hidden])").length };
+    // Five spread over time: nothing. Five in quick succession: health back.
     g.vague([]);
+    g.hp = 50;
+    for (let i = 0; i < 6; i++) {
+      g.damageEnemy(g.convoquer(0, 0, -21), 999);
+      g.vague([]);
+      for (let k = 0; k < 6; k++) g.pas(1);
+    }
+    const lente = g.hp;
     g.hp = 50;
     for (let i = 0; i < 5; i++) g.damageEnemy(g.convoquer(0, 0, -21), 999);
     const prime = g.hp;
@@ -121,14 +126,15 @@ test("Mobile : tir automatique, arme gardée en main, danger signalé, demi-tour
     g.vague([]);
     g.hp = 20;
     for (let i = 0; i < 500; i++) g.pas(1 / 30);
-    return { auto, fleche, bouton, face, coup, prime, souffle: g.hp };
+    return { auto, fleche, bouton, face, coup, lente, prime, souffle: g.hp };
   });
   expect(r.auto).toBe(true);
   expect(r.fleche).toHaveLength(1);
   expect(r.fleche[0]).toContain("DERRIÈRE");
   expect(r.bouton).toBe(true);
   expect(r.face).toBeLessThan(0.15);
-  expect(r.coup).toEqual({ pris: true, arcs: 1, serie: 0 });
+  expect(r.coup).toEqual({ pris: true, arcs: 1 });
+  expect(r.lente).toBe(50);
   expect(r.prime).toBe(75);
   expect(r.souffle).toBe(20);
   // Walking over a weapon fills the bag and leaves the hand alone.

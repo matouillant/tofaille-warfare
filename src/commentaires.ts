@@ -1,13 +1,12 @@
 /**
- * The voice off: comments on what has just been done, and keeps count of the two things
- * that make one want to go on: knocking rivals out in quick succession, and doing so
- * without being touched.
+ * The voice off: comments on what has just been done, and keeps count of the rivals knocked
+ * out in quick succession.
  */
 export type Annonce = { titre: string; texte: string; fort: boolean };
 export type Fait = { tete?: boolean; boss?: boolean; pv: number };
 /** Seconds between two rivals for them to count together. */
-export const ENCHAINEMENT = 4.5;
-/** A reward every so many rivals without being touched. */
+export const ENCHAINEMENT = 5;
+/** A reward every so many rivals in quick succession. */
 export const PALIER = 5;
 
 export const repliques = {
@@ -29,6 +28,9 @@ export const repliques = {
     "Quelqu'un a compté ? Moi, j'ai arrêté.",
     "Le sanglier demande sa mutation en Alsace.",
     "Y a plus personne pour débarrasser les tables.",
+    "On te réserve un coin dans la vitrine de la mairie.",
+    "Légende locale. La fanfare est en route.",
+    "On va donner ton nom à un sentier.",
   ],
   tete: [
     "En plein dans le béret, avec ou sans béret.",
@@ -48,9 +50,6 @@ export const repliques = {
     "À ce niveau, c'est plus de la santé, c'est un souvenir.",
     "Le médecin a dit : une tarte, vite.",
   ],
-  serie5: ["Pas une égratignure. Tu triches ?", "Ils tirent à côté, ou tu danses ?"],
-  serie10: ["Intouchable. Même la pluie t'évite.", "Dix ! On te réserve un coin dans la vitrine de la mairie."],
-  serie20: ["Légende locale. La fanfare est en route.", "On va donner ton nom à un sentier.", "Le ballon d'Alsace demande un autographe."],
   percute: [
     "Le vélo a la priorité. C'est lui qui le dit.",
     "Livré en main propre, avec le guidon.",
@@ -78,9 +77,8 @@ export const repliques = {
 type Theme = keyof typeof repliques;
 
 export class Commentateur {
-  /** Rivals in quick succession, and without being touched. */
+  /** Rivals in quick succession. */
   enchaine = 0;
-  serie = 0;
   private dernier = -99;
   private dit = -99;
   private debut = true;
@@ -88,7 +86,7 @@ export class Commentateur {
   private sacs = new Map<Theme, string[]>();
   constructor(private hasard: () => number = Math.random) {}
   recommencer() {
-    this.enchaine = this.serie = 0;
+    this.enchaine = 0;
     this.dernier = this.dit = -99;
     this.debut = true;
     this.rescape = false;
@@ -99,14 +97,14 @@ export class Commentateur {
     if (!sac?.length) this.sacs.set(theme, (sac = [...repliques[theme]]));
     return sac.splice(Math.floor(this.hasard() * sac.length), 1)[0];
   }
-  touche() {
-    this.serie = 0;
+  /** The series still running at `t` seconds: it dies out if nobody else falls. */
+  serie(t: number) {
+    return t - this.dernier <= ENCHAINEMENT ? this.enchaine : 0;
   }
   /** What deserves to be said about the rival just knocked out at `t` seconds, if anything. */
   elimination(t: number, { tete, boss, pv }: Fait): Annonce | undefined {
     this.enchaine = t - this.dernier <= ENCHAINEMENT ? this.enchaine + 1 : 1;
     this.dernier = t;
-    this.serie++;
     const dire = (titre: string, theme: Theme, fort = false) => {
       this.dit = t;
       return { titre, texte: this.phrase(theme), fort };
@@ -118,8 +116,6 @@ export class Commentateur {
     const n = this.enchaine;
     if (n === 5) return dire("QUINTUPLÉ", "quintuple", true);
     if (n > 5 && n % 5 === 0) return dire("CARNAGE ×" + n, "carnage", true);
-    if (this.serie === 5 || (this.serie && this.serie % 10 === 0))
-      return dire("SÉRIE DE " + this.serie, ("serie" + Math.min(20, this.serie)) as Theme, true);
     if (premier) return dire("PREMIÈRE PATATE", "premiere");
     if (pv > 40) this.rescape = false;
     if (pv <= 20 && !this.rescape) {

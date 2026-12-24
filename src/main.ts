@@ -68,7 +68,7 @@ import {
   vibrer,
 } from "./ecran";
 import { Alertes, type Menace } from "./alertes";
-import { Commentateur, PALIER, type Annonce, type Fait } from "./commentaires";
+import { Commentateur, ENCHAINEMENT, PALIER, type Annonce, type Fait } from "./commentaires";
 import { dessiner, peindre, type Point } from "./minicarte";
 import { choisir, derive, forte, frein, legere, plier, type Cible, type Ecart } from "./visee";
 import { compter, essouffle, souffler, suivreProgression, abandonne, toutArreter } from "./souffle";
@@ -354,7 +354,7 @@ type Enemy = {
   pousse: Vector3;
   vol?: Vector3; // landing spot while airborne
   alt: number;
-  bond?: { t: number; de: Vector3; a: Vector3 };
+  bond?: { t: number; de: Vector3; a: Vector3; mur?: boolean };
   choc: number;
   renfort: number; // calls to the guard so far
   pas: number;
@@ -822,6 +822,39 @@ function blocked(x: number, z: number, r = 0.38) {
     (o) => Math.abs(x - o.x) < o.rx + r && Math.abs(z - o.z) < o.rz + r,
   );
 }
+/** Height to keep above whatever stands there, for a bird coming from `y`. */
+function survol(x: number, z: number, y: number) {
+  let h = -Infinity;
+  for (const { min, max } of solids)
+    // Trees have room between their branches.
+    if (max.y - min.y < 7 && x > min.x - 0.5 && x < max.x + 0.5 && z > min.z - 0.5 && z < max.z + 0.5 && max.y < y + 1.5)
+      h = Math.max(h, max.y + 0.25);
+  return h;
+}
+/** How deep a body of radius r has sunk into something; 0 when it stands free. */
+function enfonce(x: number, z: number, r: number) {
+  let pire = 0;
+  for (const o of (rangement && r <= MARGE ? rangement.get(carre(x, z)) : obstacles) ?? [])
+    pire = Math.max(pire, Math.min(o.rx + r - Math.abs(x - o.x), o.rz + r - Math.abs(z - o.z)));
+  return pire;
+}
+/** What stops a throw stops a walker too: cairns, posts and boulders were only half there. */
+function combler() {
+  for (const { min, max } of solids) {
+    const x = (min.x + max.x) / 2,
+      z = (min.z + max.z) / 2,
+      l = (max.x - min.x) / 2,
+      p = (max.z - min.z) / 2,
+      // The deck of a bridge is ground to walk on.
+      y = walk(x, z);
+    // Neither roofs nor what one steps over.
+    if (min.y > y + 1.2 || max.y < y + 0.55 || Math.max(l, p) > 4) continue;
+    let libres = 0;
+    for (let i = 0; i < 9; i++)
+      if (!blocked(x + (((i % 3) - 1) * l) / 1.5, z + ((Math.floor(i / 3) - 1) * p) / 1.5, 0.2)) libres++;
+    if (libres > 5) obstacle(x, z, l * 0.92, p * 0.92);
+  }
+}
 /** Solid volumes of a building, for walking and for what is thrown at it. */
 function plein(
   x0: number, y0: number, z0: number,
@@ -1055,9 +1088,11 @@ async function forest() {
       q = Math.abs(Math.sin(cap)),
       ex = ((hi.x - lo.x) / 2) * s,
       ez = ((hi.z - lo.z) / 2) * s,
-      [rx, rz] = [ex * c + ez * q, ex * q + ez * c];
+      // Its corners are round.
+      [rx, rz] = [0.88 * (ex * c + ez * q), 0.88 * (ex * q + ez * c)];
     solids.push({ min: V(x - rx, y + lo.y * s, z - rz), max: V(x + rx, y + hi.y * s, z + rz), m: "pierre" });
-    obstacle(x, z, Math.min(rx, rz) * 0.85);
+    // Long ones too, from end to end.
+    obstacle(x, z, rx, rz);
   }
   potatoSource = await loadAsset("sweet_potato");
   for (const m of potatoSource) m.setEnabled(false);
@@ -1065,7 +1100,8 @@ async function forest() {
 let food: TransformNode,
   throwing = 0,
   duration = 0,
-  pending = -1;
+  pending = -1,
+  voulue = -1;
 // Size of what is carried, brought back to the scale of a real hand.
 // The hand is shaped on these sizes: same list in scripts/vivants/bras.py.
 const portions = [0.33, 0.42, 0.37, 0.4, 0.36, 0.42, 0.34, 0.8];
@@ -1187,6 +1223,10 @@ function gesture(dt: number, bob: number) {
       );
       effets.secousse = Math.max(effets.secousse, 0.34);
     } else son(["lancer1", "lancer2"], { volume: w === 4 ? 0.35 : 0.7 });
+  }
+  if (voulue >= 0 && pending < 0) {
+    selectWeapon(voulue);
+    return;
   }
   food.setEnabled(progress < 0.33 || progress > 0.84);
   const taille = portions[weapon];
@@ -1334,7 +1374,12 @@ function proposer(w: number) {
   b.setAttribute("aria-label", "Équiper : " + data[w].name);
 }
 function selectWeapon(i: number) {
-  if (pending >= 0) return;
+  // The throw under way ends first; the choice is not lost.
+  if (pending >= 0) {
+    voulue = i;
+    return;
+  }
+  voulue = -1;
   if (!ammo[i]) {
     track(i);
     return;
@@ -1976,7 +2021,15 @@ function medailler(a: Annonce) {
   m.hidden = false;
   medailleFin = elapsed + (a.fort ? 3.2 : 2.5);
 }
-/** Every fifth rival without being touched: something to keep going. */
+/** One more in the series, or the first of a new one if the last fall is too old. */
+function enchainer(j: Joueur) {
+  // Between players, nobody falls that fast.
+  const delai = ENCHAINEMENT * (versus ? 3 : 1);
+  j.suite = elapsed - (j.chute ?? -99) <= delai ? (j.suite ?? 0) + 1 : 1;
+  j.chute = elapsed;
+  j.bilan.serie = Math.max(j.bilan.serie, j.suite);
+}
+/** Every fifth rival in quick succession: something to keep going. */
 function recompenser(j: Joueur) {
   const plein = (j.suite ?? 0) % (PALIER * 2) === 0;
   j.hp = Math.min(100, j.hp + 25);
@@ -1995,13 +2048,13 @@ function toucherPrime(plein: boolean) {
   son("record", { volume: 0.35, repos: 2 });
 }
 function afficherSerie() {
-  const n = versus ? 0 : commentateur.serie,
+  const n = versus ? 0 : commentateur.serie(elapsed),
     el = $("serie");
   if (n === serieVue) return;
   serieVue = n;
   el.hidden = n < 2;
   const u = n % PALIER || PALIER;
-  el.innerHTML = "<b>SÉRIE " + n + "</b>" + Array.from({ length: PALIER }, (_, i) => (i < u ? "<i class=on></i>" : "<i></i>")).join("");
+  el.innerHTML = "<b>SÉRIE " + n + "</b>" + Array.from({ length: PALIER }, (_, i) => (i < u ? "<i class=on></i>" : "<i></i>")).join("") + "<s style=animation-duration:" + ENCHAINEMENT + "s></s>";
 }
 
 // ---- Danger ------------------------------------------------------------------------
@@ -2011,7 +2064,6 @@ let alertes: Alertes,
   pivot = 0; // what is left of an about-turn
 /** Somebody has just struck, from there. */
 function etreTouche(de?: { x: number; z: number }) {
-  commentateur.touche();
   if (de) alertes?.coup(de.x, de.z, elapsed);
 }
 /** Faces the threat that is out of sight, or simply looks behind. */
@@ -2116,10 +2168,9 @@ function damageEnemy(e: Enemy, base: number, partie: Partie = "corps", reaction 
     kills++;
     const auteur = joueur(origine);
     if (auteur) {
-      auteur.suite = (auteur.suite ?? 0) + 1;
+      enchainer(auteur);
       auteur.bilan.elims++;
-      auteur.bilan.serie = Math.max(auteur.bilan.serie, auteur.suite);
-      if (auteur.suite % PALIER === 0) recompenser(auteur);
+      if (auteur.suite! % PALIER === 0) recompenser(auteur);
     }
     const f = fiches[e.kind];
     gagner(
@@ -3666,7 +3717,8 @@ type Joueur = {
   elims: number;
   vus?: number; // throws already seen, and when the last one was
   bruit?: number;
-  suite?: number; // rivals knocked out since last touched
+  suite?: number; // rivals knocked out in quick succession
+  chute?: number; // when the last of them fell
   bilan: Bilan;
   /** Places received, on the clock of whoever sent them. */
   piste: Piste;
@@ -4057,7 +4109,6 @@ function hurt(j: Joueur, n: number, tueur = -1, de?: { x: number; z: number }) {
     return;
   }
   if (gameover || !j.hp) return;
-  j.suite = 0;
   de ??= tueur === j.place ? undefined : joueur(tueur)?.pos;
   if (j === soi) etreTouche(de);
   else if (de) sendTo(j.place, { t: "coup", x: de.x, z: de.z });
@@ -4081,8 +4132,7 @@ function hurt(j: Joueur, n: number, tueur = -1, de?: { x: number; z: number }) {
       score[a.camp]++;
       a.elims++;
       a.bilan.elims++;
-      a.suite = (a.suite ?? 0) + 1;
-      a.bilan.serie = Math.max(a.bilan.serie, a.suite);
+      enchainer(a);
     } else if (score.length === 2) score[1 - j.camp]++;
     else score[j.camp] = Math.max(0, score[j.camp] - 1);
     j.quand = -99;
@@ -4625,11 +4675,14 @@ function raconterVelo(touche: boolean) {
   });
 }
 /** Drive one rival for a frame. True when it follows a bait. */
+const NEZ: Partial<Record<Espece, number>> = { chamois: 0.55, cerf: 0.72, sanglier: 0.62, lynx: 0.5, vtt: 0.72 };
 function conduire(e: Enemy, dt: number, baits: Zone[]) {
   const f = fiches[e.kind],
     p = e.root.position,
     k = taille(e),
-    r = e.boss || f.charge ? 0.32 : 0.25;
+    r = e.boss || f.charge ? 0.32 : 0.25,
+    // From the middle of the body to the tip of the muzzle, or of the front wheel.
+    nez = (NEZ[f.espece] ?? 0) * k;
   // Always the nearest player still standing.
   let cible = soi,
     pres = Infinity;
@@ -4646,20 +4699,29 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
   e.slow = Math.max(0, e.slow - dt);
   if (e.kind === 6) son("vtt_roue", { p, volume: 0.5, repos: 1.5, portee: 26 });
   const avancer = (mx: number, mz: number) => {
-    // Whoever has been pushed into an obstacle may always walk out of it.
-    if (blocked(p.x, p.z, r)) {
-      p.x += mx;
-      p.z += mz;
-      return true;
-    }
-    const a = !blocked(p.x + mx, p.z, r),
-      b = !blocked(p.x, p.z + mz, r);
-    if (a) p.x += mx;
-    if (b) p.z += mz;
-    const x = Math.abs(mx),
-      z = Math.abs(mz);
-    return Number(a) * x + Number(b) * z > 0.4 * (x + z);
+    // Small steps: at full speed, a bike would jump over a wall between two frames.
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(mx), Math.abs(mz)) / 0.15)),
+      sx = Math.sin(e.root.rotation.y) * nez,
+      sz = Math.cos(e.root.rotation.y) * nez,
+      // Whoever is stuck may move, but only outwards; and a head must not go through either.
+      gene = (x: number, z: number) => enfonce(x, z, r) * 4 + (nez ? enfonce(x + sx, z + sz, 0.14) : 0);
+    let fait = 0,
+      ici = gene(p.x, p.z);
+    for (let i = 0; i < n; i++)
+      for (const [x, z] of [[mx / n, 0], [0, mz / n]]) {
+        if (!x && !z) continue;
+        const la = gene(p.x + x, p.z + z);
+        if (la > 0 && la >= ici) continue;
+        p.x += x;
+        p.z += z;
+        ici = la;
+        fait += Math.abs(x) + Math.abs(z);
+      }
+    return fait > 0.4 * (Math.abs(mx) + Math.abs(mz));
   };
+  // Turning round next to a wall pushes the body back instead of the head through.
+  if (nez && !e.vol && !e.bond && enfonce(p.x + Math.sin(e.root.rotation.y) * nez, p.z + Math.cos(e.root.rotation.y) * nez, 0.14))
+    avancer(-Math.sin(e.root.rotation.y) * 1.8 * dt, -Math.cos(e.root.rotation.y) * 1.8 * dt);
   if (e.pousse.lengthSquared() > 0.04) {
     avancer(e.pousse.x * dt, e.pousse.z * dt);
     e.pousse.scaleInPlace(Math.exp(-dt * 5));
@@ -4684,7 +4746,8 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
     }
     e.alt = Math.min(e.alt, d * 0.42);
     if (blocked(e.vol.x, e.vol.z, 0.5)) e.vol.x += 0.8;
-    p.y = walk(p.x, p.z) + e.alt;
+    // Over the roofs, not through them.
+    p.y = Math.max(walk(p.x, p.z) + e.alt, survol(p.x, p.z, p.y));
     son("tetras_vol", { p, volume: 0.8, repos: 1.1 });
     if (d < 0.6) {
       e.vol = undefined;
@@ -4703,10 +4766,11 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
     const u = clamp((b.t - 0.24) / 0.62, 0, 1);
     const x = b.de.x + (b.a.x - b.de.x) * u,
       z = b.de.z + (b.a.z - b.de.z) * u;
-    if (!blocked(x, z, 0.2)) {
+    // Against a wall, it comes down on this side of it.
+    if (!b.mur && !blocked(x, z, 0.25) && wallHit(p.add(V(0, 0.5, 0)), V(x, p.y + 0.5, z)) === Infinity) {
       p.x = x;
       p.z = z;
-    }
+    } else b.mur = true;
     p.y = walk(p.x, p.z) + 1.05 * k * Math.sin(Math.PI * u);
     if (b.t >= 1) {
       e.bond = undefined;
@@ -5204,7 +5268,7 @@ function reset() {
   wave = 0;
   nextWave = 0;
   ammo = data.map((_, i) => (i ? 0 : Infinity));
-  pending = -1;
+  pending = voulue = -1;
   throwing = duration = cool = 0;
   vertical = 0;
   yaw = 0;
@@ -5220,6 +5284,7 @@ function reset() {
   rappel = 0;
   pivot = surCible = medailleFin = carteA = 0;
   soi.suite = 0;
+  soi.chute = undefined;
   commentateur.recommencer();
   alertes.vider();
   $("medaille").hidden = true;
@@ -5719,6 +5784,7 @@ export async function init() {
   );
   await souffler();
   etancher();
+  combler();
   ranger();
   avancement(0.88);
   fondCarte = await peindre(

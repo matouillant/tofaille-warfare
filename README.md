@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.29.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.30.
 
 ## Jouer
 
@@ -83,7 +83,7 @@ Chaque boss amène une escorte à son image : petit corps, grosse tête, et une 
 
 - Tête : dégâts × 2,2 (× 1,7 sur un boss). Corps : × 1. Bras, jambes et pattes : × 0,7.
 - Chaque point de dégât rapporte un point, chaque adversaire éliminé une prime, plus élevée pour les espèces difficiles et les boss. Le tout est multiplié par la difficulté.
-- Série : tous les cinq adversaires éliminés sans être touché, +25 PV ; tous les dix, les armes du sac sont aussi rechargées. Les enchaînements sont commentés à partir de cinq, puis tous les cinq (`src/commentaires.ts`).
+- Série : seuls comptent les adversaires éliminés coup sur coup, à moins de 5 secondes l’un de l’autre (un trait se vide sous le compteur). Tous les cinq, +25 PV ; tous les dix, les armes du sac sont aussi rechargées. Les enchaînements sont commentés à partir de cinq, puis tous les cinq (`src/commentaires.ts`).
 - Le meilleur score de chaque carte est enregistré dans le navigateur et affiché dans le menu.
 
 Trois tartes aux brimbelles par carte rendent chacune jusqu’à 35 PV par proximité, sans dépasser 100. Elles reviennent après 30 s. Suis la flèche verte dès que tu es blessé.
