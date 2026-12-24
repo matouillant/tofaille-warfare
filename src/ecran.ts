@@ -171,6 +171,32 @@ export function vibrer(ms: number | number[]) {
 // ---- Sensitivity ----------------------------------------------------------------
 /** Multiplies the speed of the look, mouse and finger alike. */
 export let sensibilite = 1;
+/** Frames per second, next to the map. */
+let voirFps = false,
+  images = 0,
+  depuis = 0;
+/** Back from the menu: the time spent there does not count. */
+export function oublierImages() {
+  depuis = images = 0;
+  $("fps").textContent = "";
+}
+/** Once a frame drawn while playing. The figure changes twice a second, to stay readable. */
+export function compterImage(t: number) {
+  if (!voirFps) return;
+  if (!depuis) {
+    depuis = t;
+    return;
+  }
+  const d = t - depuis;
+  images++;
+  if (d < 500) return;
+  const n = Math.round((images * 1000) / d),
+    o = $("fps");
+  o.textContent = n + " FPS";
+  o.className = n < 20 ? "bas" : n < 35 ? "moyen" : "";
+  depuis = t;
+  images = 0;
+}
 /** Only for thumbs: a mouse needs no help. */
 export let aideVisee = 0; // 1: light, 2: strong
 /** The weapon fires by itself at whoever is in the reticle. */
@@ -205,6 +231,18 @@ export function reglerVisee() {
     try {
       localStorage.setItem(cle, v);
     } catch {}
+  };
+  const f = $("voir-fps") as HTMLInputElement;
+  f.checked = garder("tofaille.fps", "false") === "true";
+  const montrer = () => {
+    voirFps = f.checked;
+    $("fps").hidden = !voirFps;
+    oublierImages();
+  };
+  montrer();
+  f.onchange = () => {
+    montrer();
+    poser("tofaille.fps", String(f.checked));
   };
   for (const l of document.querySelectorAll<HTMLElement>(".tactile")) l.hidden = !tactile;
   const a = $("aide-visee") as HTMLSelectElement,

@@ -1997,6 +1997,7 @@ input,
 .encadre > :not(#cadre) {
   visibility: hidden;
 }
+#voir-fps,
 #tir-auto {
   width: 26px;
   height: 26px;
@@ -2036,6 +2037,22 @@ input,
 #alt {
   top: 212px;
   left: 24px;
+}
+#fps {
+  position: absolute;
+  top: 22px;
+  left: 216px;
+  font: 600 13px/1 var(--net);
+  font-variant-numeric: tabular-nums;
+  color: #c6e49a;
+  text-shadow: 0 1px 3px #000, 0 0 1px #000;
+  pointer-events: none;
+}
+#fps.moyen {
+  color: var(--or);
+}
+#fps.bas {
+  color: #ff8a78;
 }
 header {
   justify-content: flex-end;
@@ -2340,6 +2357,11 @@ header {
     width: 108px;
     height: 108px;
   }
+  #fps {
+    top: calc(12px + var(--mh));
+    left: calc(126px + var(--mg));
+    font-size: 12px;
+  }
   #alt {
     display: none;
   }
@@ -2602,6 +2624,10 @@ header {
     left: 12px;
     width: 130px;
     height: 130px;
+  }
+  #fps {
+    top: 12px;
+    left: 150px;
   }
   #bottom {
     grid-template-columns: 120px minmax(0, 1fr) 140px;
@@ -3182,5 +3208,11 @@ header {
     right: calc(50% + 46px);
     top: 34%;
     justify-items: end;
+  }
+}
+/* Upright, the wave stands right against the map. */
+@media (pointer: coarse) and (orientation: portrait) {
+  #fps {
+    top: calc(106px + var(--mh));
   }
 }

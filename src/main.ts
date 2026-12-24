@@ -49,7 +49,17 @@ import {
 } from "./accueil";
 import { actif } from "./cave";
 import { Regulateur, SOMMET, cranDe, images, verts, type Detail, type Vert } from "./detail";
-import { aideVisee, resterAllume, sensibilite, surDepart, tactile, tirAuto, vibrer } from "./ecran";
+import {
+  aideVisee,
+  compterImage,
+  oublierImages,
+  resterAllume,
+  sensibilite,
+  surDepart,
+  tactile,
+  tirAuto,
+  vibrer,
+} from "./ecran";
 import { Alertes, type Menace } from "./alertes";
 import { Commentateur, PALIER, type Annonce, type Fait } from "./commentaires";
 import { dessiner, peindre, type Point } from "./minicarte";
@@ -5171,7 +5181,7 @@ function etatRendu() {
   const { image, vert } = detail!;
   $("renderer").textContent =
     moteur +
-    (regulateur.fps ? " · " + Math.round(regulateur.fps) + " i/s" : "") +
+    (regulateur.fps ? " · " + Math.round(regulateur.fps) + " FPS" : "") +
     " · végétation " +
     Math.round((vert / (verts.length - 1)) * 100) +
     " %" +
@@ -5191,6 +5201,7 @@ function begin() {
   horloge.oublier();
   for (const j of joueurs) j.horloge.oublier();
   active = true;
+  oublierImages();
   $("bilan").hidden = true;
   $<HTMLDetailsElement>("aide").open = $<HTMLDetailsElement>("manual").open = false;
   $("overlay").hidden = true;
@@ -5613,6 +5624,7 @@ export async function init() {
     scene.render();
     fini = performance.now();
     cout = fini - debut;
+    if (active) compterImage(debut);
     if (document.hidden) precedent = 0;
     else {
       if (precedent) {

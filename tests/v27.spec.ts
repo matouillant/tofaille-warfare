@@ -42,10 +42,13 @@ test("Taches : sur la façade, un tronc et le sol, là où ça touche", async ({
     const mesurer = (f: () => void) => {
       g.effets.vider();
       f();
-      return { n: g.effets.bilan.taches, eclats: g.effets.bilan.eclats, ...derniere() };
+      return { n: g.effets.bilan.taches, eclats: g.effets.bilan.eclats, ...(derniere() as { c: number[]; t: number[] }) };
     };
     const mur = mesurer(() => tirer(0, [-3.6, y(0, 2) + 1.7, 2], [-3.6, y(0, 2) + 1.75, 7])),
-      sol = mesurer(() => tirer(0, [-14, y(-14, 2) + 1.7, 2], [-13, y(-13, 3) - 0.2, 3]));
+      // An animal may be standing there and take it: then a few steps away.
+      sol = [-14, -11, -8, 9]
+        .map((x) => ({ ...mesurer(() => tirer(0, [x, y(x, 2) + 1.7, 2], [x + 1, y(x + 1, 3) - 0.2, 3])), bas: y(x + 1, 3) }))
+        .find((q) => q.n === 1);
     const pres = (s: any) => Math.hypot(s.min.x, s.min.z) < 60,
       milieu = (s: any) => [(s.min.x + s.max.x) / 2, s.min.y, (s.min.z + s.max.z) / 2],
       fut = g.solides.find((s: any) => pres(s) && s.max.y - s.min.y > 5 && s.max.x - s.min.x < 1.4);
@@ -53,14 +56,14 @@ test("Taches : sur la façade, un tronc et le sol, là où ça touche", async ({
       tronc = mesurer(() => tirer(4, [x + 2, h + 1.6, z], [x, h + 1.6, z])),
       // Barely touched: the bark is marked all the same.
       rase = mesurer(() => tirer(4, [x + 1.8, h + 1.7, z + 1.8], [x - 0.2, h + 1.5, z + 0.2]));
-    return { mur, sol, tronc, rase, fut: [x, z, fut.max.x - fut.min.x], bas: y(-13, 3) };
+    return { mur, sol, tronc, rase, fut: [x, z, fut.max.x - fut.min.x] };
   });
   expect(r.mur.n).toBe(1);
   expect(r.mur.eclats).toBeGreaterThan(4);
   expect(Math.abs(r.mur.c[0] + 3.6)).toBeLessThan(0.4);
   expect(r.mur.t[1]).toBeGreaterThan(0.2);
-  expect(r.sol.n).toBe(1);
-  expect(Math.abs(r.sol.c[1] - r.bas)).toBeLessThan(0.3);
+  expect(r.sol?.n).toBe(1);
+  expect(Math.abs(r.sol!.c[1] - r.sol!.bas)).toBeLessThan(0.3);
   expect([r.tronc.n, r.rase.n]).toEqual([1, 1]);
   // On the side it was thrown at, on the bark.
   const [x, z, l] = r.fut;

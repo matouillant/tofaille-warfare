@@ -42,6 +42,7 @@
       </div>
       <div id="gains" aria-live="off"></div>
       <canvas id="carte" aria-label="Mini-carte"></canvas>
+      <output id="fps" aria-live="off" hidden></output>
       <div id="alertes" aria-hidden="true"></div>
       <div id="medaille" role="status" hidden></div>
       <div hidden id="scope"></div>
@@ -212,6 +213,10 @@
             </select>
           </div>
           <div class="settings">
+            <label for="voir-fps">Afficher les FPS</label>
+            <input id="voir-fps" type="checkbox" />
+          </div>
+          <div class="settings">
             <label for="sensibilite">Sensibilité</label>
             <input id="sensibilite" type="range" min="40" max="220" step="10" value="100" />
             <output for="sensibilite" id="niveauVisee">100 %</output>
@@ -266,7 +271,7 @@
             <div id="book"></div>
           </details>
           <footer>
-            <span id="renderer">Rendu 3D</span><span>V0.27</span>
+            <span id="renderer">Rendu 3D</span><span>V0.28</span>
           </footer>
         </details>
         </div>
