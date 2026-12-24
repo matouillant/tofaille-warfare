@@ -1,4 +1,5 @@
 import {
+  type AbstractMesh,
   Color3,
   Color4,
   DynamicTexture,
@@ -6,6 +7,7 @@ import {
   Mesh,
   MeshBuilder,
   ParticleSystem,
+  PBRMaterial,
   PointLight,
   Quaternion,
   Scene,
@@ -73,6 +75,114 @@ const bouffee = (dur: number, grain: number) => (
     }
   c.putImageData(im, 0, 0);
 };
+/** Colour of each food once squashed: heart, edge, bits. The green sweet only burns. */
+type Sauce = [string, string, string];
+const SAUCES: (Sauce | null)[] = [
+  ["#ecd694", "#c9a75a", "#8a5c33"],
+  ["#e2ae4c", "#b5782a", "#7c4a1c"],
+  ["#b9564a", "#8a332c", "#ead9c8"],
+  ["#f3dfa6", "#d98f3a", "#c4662a"],
+  ["#5a2a7c", "#2e1450", "#241238"],
+  ["#dba79a", "#b8766a", "#f3e2d8"],
+  null,
+  ["#f0b732", "#c98216", "#8f5510"],
+];
+/** How wide, in metres. */
+const TAILLES = [0.78, 0.85, 0.34, 1.05, 0.3, 0.6, 0, 0.4];
+/**
+ * A squashed handful: a thick heart, fingers thrown outwards, drops, and runs downwards.
+ * Painted as a height first; colour, thickness and light all come from it.
+ */
+function sauce(scene: Scene, [coeur, bord, grumeau]: Sauce, graine: number, leger: boolean) {
+  const n = leger ? 128 : 256,
+    h = new Float32Array(n * n),
+    alea = ((g: number) => () => (g = (g * 16807) % 2147483647) / 2147483647)(graine * 7919 + coeur.charCodeAt(1) * 31 + 11),
+    entre = (a: number, b: number) => a + alea() * (b - a);
+  const goutte = (x: number, y: number, r: number, e = 1) => {
+    const x0 = Math.max(0, Math.floor((x - r) * n)), x1 = Math.min(n - 1, Math.ceil((x + r) * n)),
+      y0 = Math.max(0, Math.floor((y - r) * n)), y1 = Math.min(n - 1, Math.ceil((y + r) * n));
+    for (let j = y0; j <= y1; j++)
+      for (let i = x0; i <= x1; i++) {
+        const d = Math.hypot(i / n - x, j / n - y) / r;
+        if (d < 1) h[j * n + i] += e * (1 - d * d) ** 2;
+      }
+  };
+  goutte(0.5, 0.44, 0.24, 1.5);
+  for (let i = 0; i < 9; i++) {
+    const a = entre(0, 6.283);
+    goutte(0.5 + Math.cos(a) * 0.12, 0.44 + Math.sin(a) * 0.12, entre(0.07, 0.15), entre(0.5, 1));
+  }
+  // Fingers: smaller and smaller, with a drop at the end.
+  const doigts = 11;
+  for (let i = 0; i < doigts; i++) {
+    const a = (i / doigts) * 6.283 + entre(-0.25, 0.25),
+      l = entre(0.2, 0.4);
+    for (let u = 0.3; u < 1; u += 0.045)
+      goutte(0.5 + Math.cos(a) * l * u, 0.44 + Math.sin(a) * l * u, 0.042 * (1.15 - u), 0.75);
+    goutte(0.5 + Math.cos(a) * l, 0.44 + Math.sin(a) * l, entre(0.016, 0.034), 1);
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = entre(0, 6.283),
+      l = entre(0.28, 0.45);
+    goutte(0.5 + Math.cos(a) * l, 0.45 + Math.sin(a) * l, entre(0.006, 0.02), 1);
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = entre(0.36, 0.64),
+      y1 = entre(0.7, 0.96);
+    for (let y = 0.5; y < y1; y += 0.012) goutte(x + Math.sin(y * 20 + i) * 0.004, y, 0.019, 0.42);
+    goutte(x, y1, 0.026, 0.9);
+  }
+  // Lumps.
+  const bosses = new Float32Array(n * n),
+    pente = (i: number, j: number) => {
+      const k = Math.max(0, Math.min(n - 1, j)) * n + Math.max(0, Math.min(n - 1, i));
+      return Math.min(1.5, h[k]) + bosses[k];
+    };
+  for (let k = 0; k < 26; k++) {
+    const x = entre(0.32, 0.68), y = entre(0.28, 0.62), r = entre(0.012, 0.034);
+    for (let j = Math.floor((y - r) * n); j < (y + r) * n; j++)
+      for (let i = Math.floor((x - r) * n); i < (x + r) * n; i++) {
+        const d = Math.hypot(i / n - x, j / n - y) / r;
+        if (d < 1) bosses[j * n + i] = Math.max(bosses[j * n + i], 0.5 * Math.sqrt(1 - d * d));
+      }
+  }
+  const c = [coeur, bord, grumeau].map((x) => Color3.FromHexString(x)),
+    peindre = (nom: string, pixel: (i: number, j: number) => number[]) =>
+      sprite(scene, nom, n, (g) => {
+        const im = g.createImageData(n, n);
+        // Upside down: a texture starts at the bottom, and the runs have to go downwards.
+        for (let j = 0; j < n; j++)
+          for (let i = 0; i < n; i++) im.data.set(pixel(i, j), ((n - 1 - j) * n + i) * 4);
+        g.putImageData(im, 0, 0);
+      });
+  const m = new PBRMaterial("Tache " + coeur + graine, scene);
+  m.albedoTexture = peindre("Tache", (i, j) => {
+    const v = h[j * n + i],
+      e = Math.min(1, Math.max(0, (v - 0.18) / 0.75)),
+      b = bosses[j * n + i] * 1.5,
+      t = 0.88 + 0.12 * alea();
+    return [
+      ...(["r", "g", "b"] as const).map((k) => 255 * t * ((c[1][k] * (1 - e) + c[0][k] * e) * (1 - b * 0.75) + c[2][k] * b * 0.75)),
+      255 * Math.min(1, Math.max(0, (v - 0.1) / 0.12)),
+    ];
+  });
+  if (!leger)
+    m.bumpTexture = peindre("Relief", (i, j) => {
+      const q = new Vector3(pente(i - 1, j) - pente(i + 1, j), pente(i, j + 1) - pente(i, j - 1), 0.42).normalize();
+      return [128 + 127 * q.x, 128 + 127 * q.y, 128 + 127 * q.z, 255];
+    });
+  m.useAlphaFromAlbedoTexture = true;
+  m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+  m.metallic = 0;
+  m.roughness = 0.5;
+  // Full sun would burn the pale sauces out.
+  m.directIntensity = 0.72;
+  m.zOffset = -2;
+  m.disableDepthWrite = true;
+  m.backFaceCulling = false;
+  m.twoSidedLighting = true;
+  return m;
+}
 type Salve = {
   p: Vector3;
   n: number;
@@ -156,7 +266,7 @@ type Eclat = {
   t: number;
   taille: number;
 };
-type Marque = { m: InstancedMesh; t: number };
+type Marque = { m: Mesh | InstancedMesh; t: number };
 
 export class Effets {
   private jets: Record<string, Jet>;
@@ -164,6 +274,9 @@ export class Effets {
   private modeles: Record<string, Mesh>;
   private marques: Marque[] = [];
   private taches: Record<string, Mesh>;
+  /** By food: the pieces it breaks into, and the stains it leaves. */
+  private restes: { m: Mesh; n: number }[];
+  private empreintes: PBRMaterial[][];
   private lampe: PointLight;
   private eclair = 0;
   private ondes: { m: Mesh; t: number; r: number }[] = [];
@@ -200,17 +313,26 @@ export class Effets {
     this.lampe.range = 26;
     this.lampe.intensity = 0;
     const mat = (nom: string, hex: string) => {
-      const m = new StandardMaterial("éclat " + nom, scene);
-      m.diffuseColor = Color3.FromHexString(hex);
-      m.specularColor = new Color3(0.04, 0.04, 0.04);
+      const m = new PBRMaterial("éclat " + nom, scene);
+      m.albedoColor = Color3.FromHexString(hex).toLinearSpace();
+      m.metallic = 0;
+      m.roughness = 0.9;
       return m;
     };
     const modele = (nom: string, hex: string, l: number, h: number, p: number) => {
-      const m = MeshBuilder.CreatePolyhedron(
+      const m = MeshBuilder.CreateIcoSphere(
         "Éclat " + nom,
-        { type: 1, sizeX: l, sizeY: h, sizeZ: p },
+        { radius: 1, radiusX: l * 0.75, radiusY: h * 0.75, radiusZ: p * 0.75, subdivisions: 1, flat: true, updatable: true },
         scene,
       );
+      // Broken, not cut: each corner is pushed its own way.
+      const q = m.getVerticesData("position")!;
+      for (let i = 0; i < q.length; i += 3) {
+        const k = 1 + 0.38 * Math.sin(q[i] * 700 + q[i + 1] * 430 + q[i + 2] * 910);
+        for (let j = 0; j < 3; j++) q[i + j] *= k;
+      }
+      m.updateVerticesData("position", q);
+      m.createNormals(true);
       m.material = mat(nom, hex);
       m.isVisible = false;
       m.isPickable = false;
@@ -220,8 +342,62 @@ export class Effets {
       bois: modele("bois", "#8d6a45", 0.016, 0.075, 0.01),
       pierre: modele("pierre", "#77736b", 0.034, 0.026, 0.03),
       terre: modele("terre", "#4a3a28", 0.032, 0.026, 0.034),
-      aliment: modele("aliment", "#c79b55", 0.03, 0.022, 0.028),
     };
+    // What is left of each kind of food, with its skin on one side and its flesh on the other.
+    const chair = new PBRMaterial("éclat chair", scene);
+    chair.metallic = 0;
+    chair.roughness = 0.9;
+    const morceau = (nom: string, m: Mesh, peau: string, dedans: string, coupe: (p: Vector3) => boolean) => {
+      const p = m.getVerticesData("position")!,
+        c1 = Color3.FromHexString(peau).toLinearSpace(),
+        c2 = Color3.FromHexString(dedans).toLinearSpace(),
+        teintes: number[] = [];
+      for (let i = 0; i < p.length; i += 3) {
+        const c = coupe(Vector3.FromArray(p, i)) ? c2 : c1,
+          k = 0.86 + 0.14 * Math.sin(i * 12.9);
+        teintes.push(c.r * k, c.g * k, c.b * k, 1);
+      }
+      m.setVerticesData("color", teintes);
+      m.name = "Éclat " + nom;
+      m.material = chair;
+      m.isVisible = false;
+      m.isPickable = false;
+      return m;
+    };
+    /** A lump cut in two: round and rough on one side, flat on the other. */
+    const quartier = (nom: string, r: number, peau: string, dedans: string) => {
+      const m = MeshBuilder.CreateIcoSphere(nom, { radius: r, subdivisions: 3, flat: false, updatable: true }, scene),
+        p = m.getVerticesData("position")!;
+      for (let i = 0; i < p.length; i += 3) {
+        const bosse = 1 + 0.16 * Math.sin(p[i] * 90 + p[i + 1] * 130) * Math.cos(p[i + 2] * 110);
+        p[i + 1] = p[i + 1] < 0 ? p[i + 1] * 0.12 : p[i + 1] * bosse * 0.8;
+        p[i] *= bosse * 1.15;
+      }
+      m.updateVerticesData("position", p);
+      m.createNormals(true);
+      return morceau(nom, m, peau, dedans, (q) => q.y < r * 0.12);
+    };
+    const boite = (nom: string, x: number, y: number, z: number, peau: string, dedans: string) =>
+      morceau(nom, MeshBuilder.CreateBox(nom, { width: x, height: y, depth: z }, scene), peau, dedans, (q) => q.x > 0);
+    this.restes = [
+      { m: quartier("patate", 0.046, "#7d5a38", "#e6cf8e"), n: 10 },
+      { m: boite("tofaille", 0.05, 0.034, 0.044, "#c98a2e", "#f0cd72"), n: 12 },
+      {
+        m: morceau(
+          "saucisson",
+          MeshBuilder.CreateCylinder("saucisson", { diameter: 0.085, height: 0.012, tessellation: 14 }, scene),
+          "#e8dccb",
+          "#8a2f2a",
+          (q) => Math.hypot(q.x, q.z) < 0.04 || Math.abs(q.y) > 0.005,
+        ),
+        n: 6,
+      },
+      { m: quartier("munster", 0.05, "#bd7a3a", "#efdcae"), n: 9 },
+      { m: quartier("brimbelle", 0.02, "#33235e", "#7d2f7c"), n: 3 },
+      { m: boite("lard", 0.1, 0.012, 0.03, "#b5524e", "#f0d9cc"), n: 8 },
+      { m: quartier("pastille", 0.03, "#1f9d6c", "#a7f0cf"), n: 8 },
+      { m: quartier("mirabelle", 0.026, "#e39a1c", "#f7cf5a"), n: 4 },
+    ];
     const tache = (nom: string, dessin: (c: CanvasRenderingContext2D) => void) => {
       const t = sprite(scene, nom, 128, dessin);
       const m = new StandardMaterial(nom, scene);
@@ -237,26 +413,9 @@ export class Effets {
       p.isPickable = false;
       return p;
     };
-    const eclaboussure = (r: number, g: number, b: number, coulures: number) => (
-      c: CanvasRenderingContext2D,
-    ) => {
-      c.fillStyle = `rgba(${r},${g},${b},.92)`;
-      const rond = (x: number, y: number, q: number) => {
-        c.beginPath();
-        for (let i = 0; i <= 18; i++) {
-          const a = (i / 18) * 6.283,
-            u = q * (0.78 + 0.34 * Math.abs(Math.sin(a * 2.5 + x)));
-          c.lineTo(x + Math.cos(a) * u, y + Math.sin(a) * u);
-        }
-        c.fill();
-      };
-      rond(64, 64, 23);
-      for (let i = 0; i < coulures; i++) {
-        const a = rng(0, 6.283),
-          d = rng(20, 56);
-        rond(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, rng(1, 8) * (1.2 - d / 70));
-      }
-    };
+    this.empreintes = SAUCES.map((c) =>
+      c ? Array.from({ length: leger ? 1 : 3 }, (_, i) => sauce(scene, c, i, leger)) : [],
+    );
     this.taches = {
       brulure: tache("Brûlure", (c) => {
         bouffee(0.85, 3)(c, 128);
@@ -269,8 +428,6 @@ export class Effets {
         c.fillRect(0, 0, 128, 128);
         c.globalCompositeOperation = "source-over";
       }),
-      puree: tache("Purée", eclaboussure(202, 172, 104, 26)),
-      jus: tache("Jus de brimbelle", eclaboussure(52, 24, 74, 34)),
       trou: tache("Impact", (c) => {
         const g = c.createRadialGradient(64, 64, 2, 64, 64, 46);
         g.addColorStop(0, "rgba(6,5,4,1)");
@@ -282,30 +439,72 @@ export class Effets {
       }),
     };
   }
-  private marquer(nom: string, p: Vector3, n: Vector3, taille: number, vie = 22) {
-    const m = this.taches[nom].createInstance("Marque");
-    m.isVisible = true;
-    m.isPickable = false;
+  /**
+   * The stain left by a throw. On a wall, a rock or a log it follows the shape of what it
+   * lands on, and runs down a little; on the ground it is a simple patch.
+   */
+  tacher(p: Vector3, n: Vector3, aliment: number, support?: AbstractMesh) {
+    const choix = this.empreintes[aliment];
+    if (!choix?.length) return;
+    const m = choix[Math.floor(Math.random() * choix.length)],
+      t = TAILLES[aliment] * rng(0.8, 1.2),
+      mur = Math.abs(n.y) < 0.6;
+    if (support) {
+      const d = MeshBuilder.CreateDecal("Tache", support, {
+        position: p,
+        normal: n,
+        size: new Vector3(t, t, Math.min(0.4, t)),
+        angle: mur ? rng(-0.25, 0.25) : rng(0, 6.28),
+        cullBackFaces: false,
+      });
+      if (!d.getTotalVertices()) return d.dispose();
+      d.material = m;
+      d.isPickable = false;
+      d.receiveShadows = true;
+      this.garder(d, 45);
+      return;
+    }
+    const d = MeshBuilder.CreatePlane("Tache", { size: t }, this.scene);
+    d.material = m;
+    d.isPickable = false;
+    d.receiveShadows = true;
+    this.coucher(d, p, n);
+    this.garder(d, 30);
+  }
+  private coucher(m: Mesh | InstancedMesh, p: Vector3, n: Vector3) {
     m.position.copyFrom(p).addInPlace(n.scale(0.016 + Math.random() * 0.006));
     const haut = Math.abs(n.y) > 0.9 ? new Vector3(0, 0, 1) : Vector3.Up();
     m.rotationQuaternion = Quaternion.FromLookDirectionLH(n.scale(-1), haut).multiply(
       Quaternion.RotationAxis(new Vector3(0, 0, 1), rng(0, 6.28)),
     );
+  }
+  private garder(m: Mesh | InstancedMesh, t: number) {
+    this.marques.push({ m, t });
+    if (this.marques.length > 60 * this.k + 6) this.marques.shift()!.m.dispose();
+  }
+  get bilan() {
+    return { taches: this.marques.filter((q) => q.m.name === "Tache").length, eclats: this.eclats.length };
+  }
+  private marquer(nom: string, p: Vector3, n: Vector3, taille: number, vie = 22) {
+    const m = this.taches[nom].createInstance("Marque");
+    m.isVisible = true;
+    m.isPickable = false;
+    this.coucher(m, p, n);
     m.scaling.setAll(taille);
-    this.marques.push({ m, t: vie });
-    if (this.marques.length > 44 * this.k + 6) this.marques.shift()!.m.dispose();
+    this.garder(m, vie);
   }
   private projeter(
-    nom: string,
+    modele: Mesh,
     p: Vector3,
     n: Vector3,
     nombre: number,
     force: number,
     taille = 1,
+    duree = 1.9,
   ) {
     nombre = Math.ceil(nombre * this.k);
     for (let i = 0; i < nombre; i++) {
-      const m = this.modeles[nom].createInstance("Débris");
+      const m = modele.createInstance("Débris");
       m.isVisible = true;
       m.position.copyFrom(p);
       m.rotationQuaternion = null;
@@ -318,11 +517,11 @@ export class Effets {
           .addInPlace(n.scale(1.1))
           .scaleInPlace(force * rng(0.45, 1.15)),
         w: new Vector3(rng(-14, 14), rng(-14, 14), rng(-14, 14)),
-        t: rng(1.2, 2.6),
+        t: duree * rng(0.65, 1.35),
         taille: s,
       });
     }
-    while (this.eclats.length > 170 * this.k + 10)
+    while (this.eclats.length > 240 * this.k + 10)
       this.eclats.shift()!.m.dispose();
   }
   /** What a throw does to the surface it meets. `n` points out of that surface. */
@@ -378,22 +577,20 @@ export class Effets {
       if (aliment !== 7)
         this.jets.miette.lancer({
           p: q,
-          n: aliment === 4 ? 9 : 22,
+          n: aliment === 4 ? 10 : 30,
           c1: c,
           c2: teinte(c.r * 0.7, c.g * 0.65, c.b * 0.6),
           d1,
           d2,
-          force: [0.8, 3.8],
-          taille: [0.012, 0.045],
-          vie: [0.35, 0.85],
+          force: [0.8, 4.4],
+          taille: [0.018, 0.07],
+          vie: [0.35, 0.95],
         });
-      if (aliment === 0 || aliment === 2)
-        this.projeter("aliment", q, n, 4, 2.4, aliment ? 0.7 : 1);
+      const reste = this.restes[aliment];
+      if (reste) this.projeter(reste.m, q, n, reste.n, 3, 1, 4.5);
       if (matiere !== "corps") {
-        this.projeter(matiere, q, n, dur ? 9 : 4, dur ? 4.6 : 2.3);
-        if (aliment === 7 || dur) this.marquer("trou", p, n, 0.11);
-        else if (aliment === 4) this.marquer("jus", p, n, rng(0.12, 0.2));
-        else if (aliment < 4) this.marquer("puree", p, n, rng(0.28, 0.44));
+        this.projeter(this.modeles[matiere], q, n, dur ? 9 : 5, dur ? 4.6 : 2.6);
+        if (dur) this.marquer("trou", p, n, 0.11);
       }
     }
     if (matiere === "pierre" && dur)
@@ -468,8 +665,8 @@ export class Effets {
       etendue: 0.5,
       dessous: 0,
     });
-    this.projeter("terre", p, Vector3.Up(), 34, 7.5, 1.7);
-    this.projeter("pierre", p, Vector3.Up(), 12, 8.5, 1);
+    this.projeter(this.modeles.terre, p, Vector3.Up(), 34, 7.5, 1.7);
+    this.projeter(this.modeles.pierre, p, Vector3.Up(), 12, 8.5, 1);
     const g = new Vector3(p.x, this.sol(p.x, p.z) + 0.03, p.z);
     this.marquer("brulure", g, Vector3.Up(), r * 0.95, 40);
     this.onde(p, r);
@@ -611,7 +808,9 @@ export class Effets {
     }
     for (const q of [...this.marques]) {
       q.t -= dt;
-      if (q.t < 1.5) q.m.scaling.scaleInPlace(Math.max(0.01, 1 - dt * 1.4));
+      // A stain that follows a wall cannot shrink: it dries and fades.
+      if (q.t < 1.5 && q.m.name === "Tache") q.m.visibility = Math.max(0, q.t / 1.5);
+      else if (q.t < 1.5) q.m.scaling.scaleInPlace(Math.max(0.01, 1 - dt * 1.4));
       if (q.t <= 0) {
         q.m.dispose();
         this.marques.splice(this.marques.indexOf(q), 1);

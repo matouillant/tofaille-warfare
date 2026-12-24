@@ -23,7 +23,9 @@ import {
   type Patron,
 } from "./bestiaire";
 import { Champ, RAYON, cartographier, direct, praticable } from "./navigation";
+import { Coiffes } from "./coiffes";
 import { Effets, type Matiere } from "./effets";
+import { Parois } from "./parois";
 import {
   crier,
   couperVoix,
@@ -163,6 +165,7 @@ let engine: Engine | WebGPUEngine,
   pipeline: DefaultRenderingPipeline;
 type Bounds = Volume & { m?: Matiere };
 let effets: Effets;
+let coiffes: Coiffes;
 let points = 0;
 let physics = false,
   active = false,
@@ -1449,6 +1452,7 @@ function abattre(e: Enemy) {
   const p = e.root.position;
   if (e.alt > 0.2 || p.y > walk(p.x, p.z) + 0.2) e.alt = 0.01;
   e.corps.tomber(walk);
+  if (e.boss || Math.random() < 0.6) decoiffer(e);
   crier(voixDe(e), "fin", p, 1, grave(e));
   son(["corps1", "corps2"], { p, delai: 0.62, volume: 0.8 });
   // A bike does not stop with its rider.
@@ -3219,8 +3223,46 @@ function surface(p: Vector3, solMin: boolean): { n: Vector3; m: Matiere } {
   }
   return { n, m };
 }
-function heurter(p: Vector3, n: Vector3, m: Matiere, w: number, tete = false) {
+/** What does not move, and can be stained. Listed once the world is there. */
+let parois: Parois | undefined;
+function listerDecor() {
+  const mobiles = new Set<unknown>(supplies.map((s) => s.root));
+  const bouge = (m: { parent: unknown } | null): boolean =>
+    !!m && (mobiles.has(m) || m === cam || (m as TransformNode).name === "Corps" || bouge(m.parent as { parent: unknown } | null));
+  return scene.meshes.filter(
+    (m) =>
+      // The trees come and go with the distance.
+      (m.isEnabled() || m.name === "Épicéa") &&
+      m.isVisible &&
+      !m.skeleton &&
+      !m.hasThinInstances &&
+      m.getTotalIndices() > 0 &&
+      m.getTotalIndices() < 240000 &&
+      !m.infiniteDistance &&
+      !/herbe|grass|ciel|sky|eau|feuill|aiguilles|fétuque|brimbelles|sol\b|ground|terrain|tache|marque|débris/i.test(m.name + " " + m.material?.name) &&
+      !bouge(m),
+  );
+}
+/** Leaves its mark on whatever stands there. */
+function salir(p: Vector3, n: Vector3, m: Matiere, w: number, dir = n.scale(-1)) {
+  if (m === "eau" || m === "corps") return;
+  if (n.y > 0.85 && p.y < terrain(p.x, p.z) + 0.25) return effets.tacher(p, n, w);
+  // The real surface behind the rough boxes that stop a throw.
+  parois ??= new Parois(scene, listerDecor());
+  const d = dir.normalizeToNew(),
+    // Grazing a round trunk, the throw itself goes past: then straight in.
+    s = parois.toucher(p.subtract(d.scale(0.7)), d, 2.4) ?? parois.toucher(p.add(n.scale(0.4)), n.scale(-1), 1.4);
+  const support = s && parois.decouper(s.p, s.n, 0.6);
+  if (support) effets.tacher(s.p, s.n, w, support);
+}
+/** A shot to the head takes the hat with it. The King keeps his crown to the end. */
+function decoiffer(e: Enemy | undefined, dir?: Vector3) {
+  if (!e || (dir && e.boss)) return;
+  coiffes.envoler(e.corps, dir);
+}
+function heurter(p: Vector3, n: Vector3, m: Matiere, w: number, tete = false, dir?: Vector3) {
   effets.impact(p, n, m, w, w === 7);
+  salir(p, n, m, w, dir);
   if (m === "eau") son("eau", { p, volume: 1.1 });
   else son([m + "1", m + "2"], { p, volume: w === 7 ? 1.2 : w === 4 ? 0.35 : 0.85 });
   if (w < 2 || w === 3 || w === 4)
@@ -3360,6 +3402,7 @@ function advance(p: Projectile, dt: number) {
     const n = a.subtract(b).normalize();
     if (hit.player !== soi)
       heurter(at, n, "corps", p.w, hit.partie === "tete");
+    if (hit.partie === "tete") decoiffer(hit.e, n.scale(-1));
     if (p.fictif) {
       if (hit.e) p.hit.add(hit.e);
       if (hit.pig) p.hit.add(hit.pig);
@@ -3371,7 +3414,7 @@ function advance(p: Projectile, dt: number) {
       return;
     }
     if (online)
-      send({ t: "impact", p: at.asArray(), n: n.asArray(), m: "corps", w: p.w, a: p.hostile ? -1 : p.tireur });
+      send({ t: "impact", p: at.asArray(), n: n.asArray(), m: "corps", w: p.w, a: p.hostile ? -1 : p.tireur, e: hit.partie === "tete" ? hit.e?.root.uniqueId : undefined });
     if (p.hostile)
       hurt(hit.player!, Math.round((5 + wave) * niveau.degats), -1, p.from);
     else if (d.radius) zone(at, p.w, p.tireur, p.n);
@@ -3393,7 +3436,7 @@ function advance(p: Projectile, dt: number) {
   if (block <= 1) {
     const at = Vector3.Lerp(a, b, block);
     const { n, m } = surface(at, auSol <= auMur);
-    heurter(at, n, m, p.w);
+    heurter(at, n, m, p.w, false, b.subtract(a));
     if (online && !guest)
       send({ t: "impact", p: at.asArray(), n: n.asArray(), m, w: p.w, a: p.hostile ? -1 : p.tireur });
     if (!p.hostile && d.radius) zone(at, p.w, p.tireur, p.n, p.fictif);
@@ -4302,8 +4345,11 @@ function receive(m: any, place: number) {
     }
     zone(p, m.w, m.a, m.k);
   }
-  if (m.t === "impact" && m.a !== moi)
-    heurter(Vector3.FromArray(m.p), Vector3.FromArray(m.n), m.m, m.w);
+  if (m.t === "impact" && m.a !== moi) {
+    const n = Vector3.FromArray(m.n);
+    heurter(Vector3.FromArray(m.p), n, m.m, m.w);
+    if (m.e) decoiffer(enemies.find((e) => e.net === m.e), n.scale(-1));
+  }
   if (m.t === "choc") secouer(Vector3.FromArray(m.p));
   if (m.t === "gain") annoncer(m.n, m.motif, m.fort);
   if (m.t === "hit") {
@@ -4877,6 +4923,7 @@ function update(dt: number, realDt = dt) {
   }
   animerVivants(dt);
   effets.tick(dt);
+  coiffes.tick(dt);
   tableau();
   $("cooldown").style.width = (1 - cool / data[weapon].delay) * 100 + "%";
   const deg = ((Math.round((yaw * 180) / Math.PI) % 360) + 360) % 360;
@@ -4957,6 +5004,7 @@ function reset() {
   reserve = points = 0;
   oublier();
   effets.vider();
+  coiffes.vider();
   $("gains").innerHTML = "";
   for (const p of [...projectiles]) removeProjectile(p);
   for (const z of zones) {
@@ -5448,6 +5496,7 @@ export async function init() {
   pipeline.bloomWeight = 0.073;
   shade = contact(scene);
   effets = new Effets(scene, walk, software || mobile);
+  coiffes = new Coiffes(scene, walk, software || mobile, (m) => shadow.addShadowCaster(m));
   await groundMesh();
   await souffler();
   if (meadow) farm();
@@ -5734,6 +5783,9 @@ export async function init() {
     newWave,
     damageEnemy,
     effets,
+    coiffes,
+    solides: solids,
+    salir,
     poison,
     damagePlayer,
     gather,
