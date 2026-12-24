@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.28.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.29.
 
 ## Jouer
 
@@ -17,7 +17,11 @@ FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-aube
 
 ## Fluidité et téléchargements
 
-- **Qualité « Automatique »** (par défaut) : le jeu reste en Ultra tant qu’il tient 35 images par seconde. En dessous, il n’allège que les sapins et la végétation, les plus coûteux. D’abord les ombres des sapins lointains, puis la densité des plantes et le nombre de sapins éloignés. Le reste demeure en Ultra. La résolution ne baisse qu’en dernier recours, sous 25 images par seconde environ. Le palier trouvé est retenu pour la fois suivante. « Réglages et aide » affiche les images par seconde et la part de végétation.
+- **Qualité « Automatique »** (par défaut) : le jeu vise 46 images par seconde, pour ne jamais passer sous 35 dans les gros combats.
+  - Sur ordinateur, il part de l’image la plus belle et n’allège d’abord que l’herbe, les plantes et les sapins éloignés. La résolution ne baisse qu’en dernier recours.
+  - Sur téléphone, il part du milieu, puis netteté et végétation montent ou descendent ensemble. L’affichage est limité à 60 images par seconde pour éviter la chauffe.
+  - Le palier trouvé est retenu pour la fois suivante. « Réglages et aide » affiche les images par seconde et la part de végétation.
+- **Modèles** : `scripts/vivants/alleger.mjs` produit les personnages (un squelette, un volume d’ombre) et leur version téléphone, dans `public/assets/vivants/leger`. `tests/v29.spec.ts` vérifie le budget de triangles d’une image de téléphone.
 - **Cache** : chaque fichier est demandé avec l’empreinte de son contenu et gardé par le navigateur (`public/sw.js`). Une nouvelle version ne télécharge que ce qui a changé. Une carte déjà jouée se relance en solo sans réseau.
 
 ## Jouer à plusieurs

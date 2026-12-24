@@ -13,6 +13,8 @@ import {
   TransformNode,
   MeshBuilder,
 } from "@babylonjs/core";
+import { heure, passage } from "./nuages";
+import type { Peuplement } from "./peuplement";
 import { batie, trail, terrain, mountain, meadow, mill } from "./maps";
 const assets = import.meta.env.BASE_URL + "assets/";
 
@@ -20,7 +22,7 @@ const assets = import.meta.env.BASE_URL + "assets/";
 export class GroundCover extends MaterialPluginBase {
   grass: Texture;
   stone: Texture;
-  constructor(material: PBRMaterial) {
+  constructor(material: PBRMaterial, leger = false) {
     super(material, "Chaumes", 150, {}, true, true);
     this.grass = new Texture(
       assets + "grass_ground_diff.jpg",
@@ -30,7 +32,7 @@ export class GroundCover extends MaterialPluginBase {
       assets + (mill ? "eau/galets.webp" : "mossy_rock_diff.jpg"),
       material.getScene(),
     );
-    this.grass.anisotropicFilteringLevel = this.stone.anisotropicFilteringLevel = 8;
+    this.grass.anisotropicFilteringLevel = this.stone.anisotropicFilteringLevel = leger ? 2 : 8;
   }
   isCompatible() {
     return true;
@@ -38,7 +40,11 @@ export class GroundCover extends MaterialPluginBase {
   getSamplers(s: string[]) {
     s.push("sod", "granite");
   }
+  getUniforms() {
+    return { ubo: [{ name: "heure", size: 1, type: "float" }], fragment: "uniform float heure;" };
+  }
   bindForSubMesh(b: UniformBuffer) {
+    b.updateFloat("heure", heure());
     b.setTexture("sod", this.grass);
     b.setTexture("granite", this.stone);
   }
@@ -66,6 +72,7 @@ export class GroundCover extends MaterialPluginBase {
     surfaceAlbedo = mix(mix(surfaceAlbedo,field,verge*0.91),rockRGB*rockRGB*${mill ? "vec3(0.95,0.90,0.78)" : "vec3(0.62,0.68,0.71)"},crag);${mill ? "\n    float trempe = 1.0-smoothstep(4.25,4.75,abs(loc.y-4.0)+edge*0.35);\n    surfaceAlbedo = surfaceAlbedo*(1.0-0.52*trempe);" : ""}
     surfaceAlbedo = surfaceAlbedo*(0.91+0.28*broad+0.18*edge);
     `;
+    const ciel = passage(gpu ? "fragmentInputs.vPositionW" : "vPositionW", gpu ? "uniforms.heure" : "heure", gpu) + "\n    surfaceAlbedo = surfaceAlbedo*nuage;\n";
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: gpu
         ? "var sodSampler: sampler; var sod: texture_2d<f32>; var graniteSampler: sampler; var granite: texture_2d<f32>;"
@@ -74,28 +81,172 @@ export class GroundCover extends MaterialPluginBase {
         ? body
             .replace(/(vec[23]|float) (\w+) =/g, "let $2 =")
             .replaceAll("vec3(", "vec3f(")
-            .replace("vPositionW", "fragmentInputs.vPositionW")
-        : body,
+            .replace("vPositionW", "fragmentInputs.vPositionW") + ciel
+        : body + ciel,
     };
   }
 }
 
 type Random = (a: number, b: number) => number;
-// Volumetric ground tufts with curved, tapering leaves and dark roots.
-export async function meadowGrass(scene: Scene, rng: Random, small: boolean) {
+/** Grass bends in long waves, and no two square metres have the same green. */
+class Brise extends MaterialPluginBase {
+  private t = 0;
+  constructor(m: StandardMaterial) {
+    super(m, "Brise", 160, {}, true, true);
+    m.getScene().onBeforeRenderObservable.add(() => {
+      this.t = heure();
+    });
+  }
+  isCompatible() {
+    return true;
+  }
+  getUniforms() {
+    return { ubo: [{ name: "brise", size: 1, type: "float" }], vertex: "uniform float brise;" };
+  }
+  bindForSubMesh(b: UniformBuffer) {
+    b.updateFloat("brise", this.t);
+  }
+  getCustomCode(stage: string, lang?: ShaderLanguage): Record<string, string> | null {
+    if (stage !== "vertex") return null;
+    const gpu = lang === ShaderLanguage.WGSL,
+      t = gpu ? "uniforms.brise" : "brise",
+      h = gpu ? "vertexInputs.position.y" : "position.y",
+      c = gpu ? "vertexOutputs.vColor" : "vColor",
+      f = gpu ? "let" : "float",
+      v4 = gpu ? "vec4f" : "vec4";
+    return {
+      CUSTOM_VERTEX_UPDATE_WORLDPOS: `
+        ${f} rafale = sin(${t}*1.25 - worldPos.x*0.21 - worldPos.z*0.15) * sin(${t}*0.43 + worldPos.z*0.09);
+        ${f} frisson = sin(${t}*5.1 + worldPos.x*2.7 + worldPos.z*3.1);
+        ${f} souple = ${h}*${h};
+        worldPos.x += souple*(0.115*rafale + 0.022*frisson + 0.03);
+        worldPos.z += souple*(0.075*rafale + 0.018*frisson);
+        worldPos.y -= souple*0.03*abs(rafale);
+      `,
+      CUSTOM_VERTEX_MAIN_END: `${passage("worldPos", t, gpu)}
+        ${f} large = sin(worldPos.x*0.31 + sin(worldPos.z*0.27)*1.7)*0.5 + 0.5;
+        ${f} brulee = smoothstep(0.55, 1.0, sin(worldPos.x*0.83 + worldPos.z*0.52)*0.5 + 0.5);
+        ${c} = ${c} * ${v4}(0.84 + 0.22*large + 0.22*brulee, 0.90 + 0.18*large + 0.06*brulee, 0.78 + 0.22*large, 1.0) * ${v4}(nuage, nuage, nuage, 1.0);
+      `,
+    };
+  }
+}
+/** A tuft: curved, tapering blades with dark roots. `segments`: how smoothly they curve. */
+function touffe(scene: Scene, rng: Random, brins: number, segments: number, largeur: number, etale: number) {
+  const positions: number[] = [],
+    indices: number[] = [],
+    colors: number[] = [],
+    normals: number[] = [];
+  for (let j = 0; j < brins; j++) {
+    const a = rng(-3.14, 3.14),
+      c = Math.cos(a),
+      s = Math.sin(a),
+      e = etale * Math.sqrt(rng(0, 1)),
+      b = rng(-3.14, 3.14),
+      x = e * Math.cos(b),
+      z = e * Math.sin(b),
+      ht = rng(0.55, 1.25),
+      w = rng(0.7, 1.4) * largeur,
+      pli = rng(0.25, 0.75),
+      seche = rng(0, 1) < 0.1,
+      lum = rng(0.8, 1.12);
+    for (let i = 0; i <= segments; i++) {
+      const f = i / segments,
+        k = positions.length / 3,
+        l = lum * (0.5 + 0.55 * f);
+      for (const d of i < segments ? [-1, 1] : [0]) {
+        positions.push(x + f * f * ht * pli * c + d * s * w * (1 - f * 0.75), f * ht * (1 - 0.18 * f * pli), z + f * f * ht * pli * s - d * c * w * (1 - f * 0.75));
+        normals.push(0.35 * c, 0.93, 0.35 * s);
+        colors.push((seche ? 0.84 : 0.6) * l, (seche ? 0.74 : 0.69) * l, (seche ? 0.44 : 0.33) * l, 1);
+      }
+      if (i < segments - 1) indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      else if (i < segments) indices.push(k, k + 1, k + 2);
+    }
+  }
+  const m = new Mesh("Touffe", scene),
+    d = new VertexData();
+  Object.assign(d, { positions, indices, colors, normals });
+  d.applyToMesh(m);
+  return m;
+}
+/** Mountain flowers, a few heads on thin stems. */
+function bouquet(scene: Scene, rng: Random, [r, v, b]: number[], coeur: number[], tetes: number, petales: number) {
+  const positions: number[] = [],
+    indices: number[] = [],
+    colors: number[] = [],
+    normals: number[] = [];
+  const point = (x: number, y: number, z: number, c: number[], k = 1) => {
+    positions.push(x, y, z);
+    normals.push(0, 1, 0);
+    colors.push(c[0] * k, c[1] * k, c[2] * k, 1);
+    return positions.length / 3 - 1;
+  };
+  for (let i = 0; i < tetes; i++) {
+    const a = rng(0, 6.28),
+      e = rng(0.05, 0.42),
+      x = Math.cos(a) * e,
+      z = Math.sin(a) * e,
+      h = rng(0.65, 1.15),
+      g = rng(0.07, 0.115),
+      vert = [0.34, 0.46, 0.17];
+    const p = point(x - 0.008, 0, z, vert, 0.6),
+      q = point(x + 0.008, 0, z, vert, 0.6),
+      s = point(x, h, z, vert);
+    indices.push(p, q, s);
+    const [tx, tz] = [rng(-0.45, 0.45), rng(-0.45, 0.45)],
+      o = point(x, h + 0.006, z, coeur);
+    for (let j = 0; j < petales; j++) {
+      const w = (j / petales) * 6.283,
+        l = 6.283 / petales / 2.3,
+        bord = (d: number) => {
+          const cx = Math.cos(w + d) * g,
+            cz = Math.sin(w + d) * g;
+          return point(x + cx, h + cx * tx + cz * tz + 0.012, z + cz, [r * 1.5, v * 1.5, b * 1.5], rng(0.85, 1.1));
+        };
+      indices.push(o, bord(-l), bord(l));
+    }
+  }
+  const m = new Mesh("Fleurs", scene),
+    d = new VertexData();
+  Object.assign(d, { positions, indices, colors, normals });
+  d.applyToMesh(m);
+  return m;
+}
+/** The meadow: thousands of tufts, drawn only where one looks. */
+export async function meadowGrass(scene: Scene, foule: Peuplement, rng: Random, small: boolean, logiciel: boolean) {
   const m = new StandardMaterial("Fétuque", scene);
   m.backFaceCulling = false;
   m.specularColor = Color3.Black();
   // Blades let the light through: never black in the shade.
   m.ambientColor = new Color3(0.85, 0.9, 0.7);
-  const positions: number[] = [],
-    indices: number[] = [],
-    colors: number[] = [],
-    normals: number[] = [];
-  for (let i = 0; i < (small ? 5200 : 31000); i++) {
-    if (!(i & 31) && essouffle()) await souffler();
+  if (!logiciel) new Brise(m);
+  const sortes = small ? 3 : 5,
+    etage = (brins: number, segments: number, largeur: number, jusque: number, part = 1) => ({
+      jusque,
+      part,
+      fait: () => {
+        const t = touffe(scene, rng, brins, segments, largeur, small ? 0.42 : 0.36);
+        t.material = m;
+        t.receiveShadows = true;
+        return t;
+      },
+    });
+  const etages = small
+    ? [etage(8, 2, 0.05, 11), etage(6, 1, 0.075, 26, 0.75)]
+    : [etage(13, 3, 0.036, 13), etage(11, 2, 0.048, 27), etage(8, 1, 0.085, 58, 0.7)];
+  const planter = Array.from({ length: sortes }, () =>
+    foule.espece({
+      nom: "Prairie",
+      souple: "herbe",
+      maille: small ? 6 : 5,
+      etages: etages.map(({ jusque, part, fait }) => ({ jusque, part, pieces: [fait()] })),
+    }),
+  );
+  const total = logiciel ? 5200 : small ? 10000 : 64000;
+  for (let i = 0; i < total; i++) {
+    if (!(i & 63) && essouffle()) await souffler();
     const a = rng(-3.142, 3.142),
-      r = Math.sqrt(rng(0, 1)) * (i % 3 === 0 ? 14 : 50);
+      r = Math.sqrt(rng(0, 1)) * (i % 4 === 0 ? 17 : 54);
     const x = r * Math.cos(a),
       z = r * Math.sin(a) - 4;
     if (
@@ -104,52 +255,43 @@ export async function meadowGrass(scene: Scene, rng: Random, small: boolean) {
       batie(x, z)
     )
       continue;
-    const h =
-        rng(0.08, 0.39) * (0.79 + 0.37 * Math.sin(x * 1.1 + Math.sin(z * 1.6))),
-      lum = rng(0.52, 1.05);
-    const dry = rng(0, 1) < 0.17;
-    for (let j = 0; j < 6; j++) {
-      const angle = rng(-3.14, 3.14),
-        c = Math.cos(angle),
-        s = Math.sin(angle),
-        xx = x + c * 0.095,
-        zz = z + s * 0.095;
-      const y = terrain(xx, zz) - 0.028,
-        ht = h * rng(0.7, 1.36),
-        w = rng(0.007, 0.021),
-        k = positions.length / 3;
-      for (const [f, d] of [
-        [0, -1],
-        [0, 1],
-        [0.6, -0.62],
-        [0.6, 0.62],
-        [1, 0],
-      ]) {
-        positions.push(
-          xx + f * f * ht * c * 0.58 + d * s * w,
-          y + f * ht,
-          zz + f * f * ht * s * 0.58 - d * c * w,
-        );
-        normals.push(0.35 * c, 0.93, 0.35 * s);
-        const b = lum * (0.23 + f * 0.77);
-        colors.push(
-          (dry ? 0.85 : 0.57) * b,
-          (dry ? 0.71 : 0.68) * b,
-          0.32 * b,
-          1,
-        );
-      }
-      indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2, k + 2, k + 3, k + 4);
-    }
+    const h = rng(0.13, 0.4) * (0.79 + 0.37 * Math.sin(x * 1.1 + Math.sin(z * 1.6)));
+    planter[i % sortes](x, terrain(x, z) - 0.02, z, rng(0.24, 0.42), rng(0, 6.283), Math.max(0.08, h));
   }
-  const mesh = new Mesh("Prairie", scene),
-    data = new VertexData();
-  Object.assign(data, { positions, indices, colors, normals });
-  data.applyToMesh(mesh);
-  mesh.material = m;
-  mesh.receiveShadows = true;
-  mesh.isPickable = false;
-  mesh.freezeWorldMatrix();
+  if (logiciel) return;
+  // Arnica, bellflowers, daisies and wild pansies, each in its own patches.
+  const fleurs = [
+    [[1, 0.72, 0.06], [0.8, 0.42, 0.02]],
+    [[0.5, 0.42, 0.95], [0.85, 0.8, 0.9]],
+    [[1, 1, 0.96], [0.95, 0.74, 0.1]],
+    [[0.86, 0.32, 0.62], [0.98, 0.85, 0.3]],
+  ].map(([c, coeur], k) => {
+    const fait = (tetes: number, petales: number) => {
+      const t = bouquet(scene, rng, c, coeur, tetes, petales);
+      t.material = m;
+      t.receiveShadows = true;
+      return t;
+    };
+    return {
+      k,
+      planter: foule.espece({
+        nom: "Fleurs",
+        souple: "plantes",
+        maille: 8,
+        etages: small
+          ? [{ jusque: 20, pieces: [fait(4, 4)] }]
+          : [{ jusque: 18, pieces: [fait(7, 7)] }, { jusque: 48, pieces: [fait(6, 4)] }],
+      }),
+    };
+  });
+  for (let i = 0; i < (small ? 1500 : 9000); i++) {
+    const x = rng(-46, 46),
+      z = rng(-50, 42),
+      f = fleurs[i % fleurs.length];
+    if (Math.sin(x * 0.19 + f.k * 1.9) * Math.cos(z * 0.23 - f.k * 2.3) < 0.3) continue;
+    if (Math.abs(x - trail(z)) < 1.7 || (mill && Math.abs(z - 4) < 5) || batie(x, z)) continue;
+    f.planter(x, terrain(x, z) - 0.01, z, rng(0.5, 0.8), rng(0, 6.283), rng(0.27, 0.44));
+  }
 }
 
 // Contact shadows remain present on devices without shadow maps.

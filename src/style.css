@@ -783,6 +783,13 @@ summary {
 #guide {
   bottom: 100px;
 }
+.pin,
+.tag,
+.life,
+#landing {
+  left: 0;
+  top: 0;
+}
 #guide:empty {
   display: none;
 }

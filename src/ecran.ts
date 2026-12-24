@@ -171,6 +171,39 @@ export function vibrer(ms: number | number[]) {
 // ---- Sensitivity ----------------------------------------------------------------
 /** Multiplies the speed of the look, mouse and finger alike. */
 export let sensibilite = 1;
+/** Size of the page, read when it changes and not at every frame: reading it lays the page out. */
+export const ecran = { l: innerWidth, h: innerHeight };
+addEventListener("resize", () => {
+  ecran.l = innerWidth;
+  ecran.h = innerHeight;
+});
+/** One element of the display, only written to when something changes. */
+class Case {
+  private t?: string;
+  private w?: string;
+  private c: Record<string, boolean> = {};
+  constructor(readonly el: HTMLElement) {}
+  set texte(v: string) {
+    // Others write there too, now and then.
+    if (v === this.t && (v || !this.el.firstChild)) return;
+    this.t = v;
+    this.el.textContent = v;
+  }
+  set largeur(v: string) {
+    if (v !== this.w) this.el.style.width = this.w = v;
+  }
+  classe(nom: string, oui: boolean) {
+    if (this.c[nom] === oui) return;
+    this.c[nom] = oui;
+    this.el.classList.toggle(nom, oui);
+  }
+}
+const cases = new Map<string, Case>();
+export function ecrire(id: string) {
+  let c = cases.get(id);
+  if (!c) cases.set(id, (c = new Case($(id))));
+  return c;
+}
 /** Frames per second, next to the map. */
 let voirFps = false,
   images = 0,

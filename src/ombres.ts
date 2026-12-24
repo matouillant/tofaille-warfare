@@ -6,7 +6,7 @@ import {
   Vector3,
 } from "@babylonjs/core";
 
-type Porteur = { m: AbstractMesh; u: number; v: number; r: number; x: number; z: number; vert: boolean };
+type Porteur = { m: AbstractMesh; u: number; v: number; r: number };
 /**
  * Shadows of the sun. One map follows the player over the whole valley. It moves by
  * whole texels, so that edges do not crawl, and only draws what can reach it.
@@ -23,13 +23,16 @@ export class Ombres {
   private vu = new Vector3(1e6, 0, 0);
   private change = true;
   private age = 0;
-  /** Firs and bushes cast a shadow up to this distance from the player. */
-  private verts = 1000;
+  private tour = 0;
+  /** What stands in numbers gives its own shadows, for a given place. */
+  semes?: (x: number, z: number, touche: (x: number, y: number, z: number, r: number) => boolean) => AbstractMesh[];
   /** `portee`: half the side of the square covered, in metres. */
   constructor(
     private soleil: DirectionalLight,
     private taille: number,
     private portee: number,
+    /** Drawn every so many frames: a phone can do without half of them. */
+    private cadence = 1,
   ) {
     this.sens = soleil.direction.normalizeToNew();
     this.droite = Vector3.Cross(Vector3.Up(), this.sens).normalize();
@@ -45,6 +48,7 @@ export class Ombres {
     g.normalBias = 0.018;
     g.frustumEdgeFalloff = 0.3;
     g.darkness = 0;
+    if (cadence > 1) g.getShadowMap()!.refreshRate = 0;
   }
   addShadowCaster(m: AbstractMesh) {
     if (m.isWorldMatrixFrozen) {
@@ -54,9 +58,6 @@ export class Ombres {
         u: Vector3.Dot(b.centerWorld, this.droite),
         v: Vector3.Dot(b.centerWorld, this.haut),
         r: b.radiusWorld,
-        x: b.centerWorld.x,
-        z: b.centerWorld.z,
-        vert: /^(Épicéa|Fourré)$/.test(m.name),
       });
     } else this.mobiles.add(m);
     this.change = true;
@@ -67,6 +68,12 @@ export class Ombres {
   }
   /** Once a frame, before drawing. */
   suivre(camera: Camera, dt: number) {
+    this.age += dt;
+    // The light stays where it was, and so do the shadows on the ground.
+    if (this.cadence > 1) {
+      if (this.tour++ % this.cadence) return;
+      this.generateur.getShadowMap()!.resetRefreshCounter();
+    }
     // Mostly ahead of the player, a little behind.
     const avant = camera.getForwardRay(1).direction,
       l = Math.hypot(avant.x, avant.z) || 1,
@@ -79,7 +86,6 @@ export class Ombres {
     c.addInPlace(this.droite.scale(Math.round(u / pas) * pas - u));
     c.addInPlace(this.haut.scale(Math.round(v / pas) * pas - v));
     this.soleil.position = c.subtract(this.sens.scale(95));
-    this.age += dt;
     if (
       (this.change && this.age > 0.1) ||
       this.age > 2 ||
@@ -94,8 +100,14 @@ export class Ombres {
         ...this.mobiles,
         ...this.fixes
           .filter((f) => Math.abs(f.u - u) < e + f.r && Math.abs(f.v - v) < e + f.r)
-          .filter((f) => !f.vert || Math.hypot(f.x - x, f.z - z) < this.verts)
           .map((f) => f.m),
+        ...(this.semes?.(
+          x,
+          z,
+          (a, b, d, r) =>
+            Math.abs(a * this.droite.x + b * this.droite.y + d * this.droite.z - u) < e + r &&
+            Math.abs(a * this.haut.x + b * this.haut.y + d * this.haut.z - v) < e + r,
+        ) ?? []),
       ];
     }
   }
@@ -103,11 +115,12 @@ export class Ombres {
     if (this.taille === taille) return;
     this.taille = taille;
     this.generateur.mapSize = taille;
+    if (this.cadence > 1) this.generateur.getShadowMap()!.refreshRate = 0;
     this.change = true;
     this.age = 9;
   }
-  eclaircir(distance: number) {
-    this.verts = distance;
+  /** The landscape has changed. */
+  eclaircir() {
     this.change = true;
     this.age = 9;
   }

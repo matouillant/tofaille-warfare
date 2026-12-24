@@ -26,6 +26,11 @@ import { Champ, RAYON, cartographier, direct, praticable } from "./navigation";
 import { Coiffes } from "./coiffes";
 import { Effets, type Matiere } from "./effets";
 import { Parois } from "./parois";
+import { Peuplement } from "./peuplement";
+import { Candidats } from "./candidats";
+import { eclaircir, pret, silhouette, version } from "./alleger";
+import { etendre } from "./sol";
+import { pollen, rais } from "./ambiance";
 import {
   crier,
   couperVoix,
@@ -48,10 +53,12 @@ import {
   surPleinEcranQuitte,
 } from "./accueil";
 import { actif } from "./cave";
-import { Regulateur, SOMMET, cranDe, images, verts, type Detail, type Vert } from "./detail";
+import { Regulateur, SOMMET, SOMMET_MOBILE, cranDe, images, verts, type Detail, type Vert } from "./detail";
 import {
   aideVisee,
   compterImage,
+  ecran,
+  ecrire,
   oublierImages,
   resterAllume,
   sensibilite,
@@ -140,6 +147,8 @@ import {
   AbstractMesh,
   Quaternion,
   Tools,
+  ColorCurves,
+  InstancedMesh,
   DefaultRenderingPipeline,
   Ray,
 } from "@babylonjs/core";
@@ -165,6 +174,8 @@ const software =
   })(),
 );
 // ?rendu=relief: the light world, but with every step of the graphics (tests).
+/** Phones, and pictures drawn without a graphics card. */
+const leger = software || mobile;
 const simple = software && !/rendu=relief/.test(location.search);
 const assets = import.meta.env.BASE_URL + "assets/";
 let engine: Engine | WebGPUEngine,
@@ -172,6 +183,8 @@ let engine: Engine | WebGPUEngine,
   cam: UniversalCamera,
   sun: DirectionalLight,
   shadow: Ombres,
+  peuplement: Peuplement,
+  candidats: Candidats,
   pipeline: DefaultRenderingPipeline;
 type Bounds = Volume & { m?: Matiere };
 let effets: Effets;
@@ -673,8 +686,7 @@ function eparpiller() {
 }
 /** Loads the models of the place and puts them where the collisions already are. */
 async function decor() {
-  const leger = software || mobile,
-    ombre = (m: AbstractMesh) => shadow.addShadowCaster(m),
+  const ombre = (m: AbstractMesh) => shadow.addShadowCaster(m),
     lots: Promise<unknown>[] = [];
   const [px, pz] = portes[0];
   lots.push(
@@ -691,7 +703,7 @@ async function decor() {
     grands = blocs.filter((b) => b[2] >= 1.5),
     pierres = [...petits, ...murger, ...rocs.map(([x, z, k]): [number, number, number, number] => [x, z, k, x * 2])];
   for (let i = 0; i < 3; i++)
-    lots.push(semer(scene, "rocher" + (i + 1), pierres.filter((_, j) => j % 3 === i).map(pose), leger));
+    lots.push(semer(scene, "rocher" + (i + 1), pierres.filter((_, j) => j % 3 === i).map(pose), leger, undefined, peuplement));
   if (cloture.length && !mountain) barriere(leger);
   const tas = (n: number) => rondins.filter((_, i) => i % 2 === n).map(([x, z]) => ({ x, y: terrain(x, z), z, ry: n * Math.PI }));
   if (rondins.length)
@@ -700,15 +712,17 @@ async function decor() {
     lots.push(semer(scene, "planchier", planchiers.map(([x, z, ry]) => ({ x, y: terrain(x, z), z, ry })), leger, ombre));
   if (grands.length)
     for (let i = 0; i < 2; i++)
-      lots.push(semer(scene, "falaise" + (i + 1), grands.filter((_, j) => j % 2 === i).map(pose), leger));
+      lots.push(semer(scene, "falaise" + (i + 1), grands.filter((_, j) => j % 2 === i).map(pose), leger, undefined, peuplement));
   lots.push(
-    batir(scene, "caisse", leger, () => {}).then(({ pieces }) => {
-      caisse = pieces;
-      for (const m of pieces) m.isVisible = false;
+    batir(scene, "caisse", leger).then(({ pieces }) => {
+      const volume = silhouette("Caisse", pieces, 0.1, scene);
+      volume.name = "Silhouette";
+      caisse = [...pieces, volume];
+      for (const m of caisse) m.isVisible = false;
     }),
-    batir(scene, "tarte", leger, () => {}).then(({ pieces }) => {
+    batir(scene, "tarte", leger).then(({ pieces }) => {
       tarte = pieces;
-      for (const m of pieces) m.isVisible = false;
+      for (const m of caisse) m.isVisible = false;
     }),
   );
   if (meadow)
@@ -729,7 +743,7 @@ async function decor() {
     lots.push(
       semer(scene, "croix", [sol([0, 27])], leger, ombre),
       semer(scene, "panneau", panneaux.map(sol), leger, ombre),
-      semer(scene, "balise", balises.map(([x, z], i) => sol([x, z, 0.12 * Math.sin(i * 2.3)])), leger, ombre),
+      semer(scene, "balise", balises.map(([x, z], i) => sol([x, z, 0.12 * Math.sin(i * 2.3)])), leger, ombre, peuplement),
       semer(scene, "cairn1", cairns.filter((_, i) => i % 2 === 0).map(([x, z]) => sol([x, z, x])), leger, ombre),
       semer(scene, "cairn2", cairns.filter((_, i) => i % 2).map(([x, z]) => sol([x, z, z])), leger, ombre),
     );
@@ -760,68 +774,29 @@ let riviere: ReturnType<typeof torrent> | undefined;
 let caisse: Mesh[] = [],
   tarte: Mesh[] = [];
 async function groundMesh() {
-  const groundColor: number[] = [];
-  const n = software ? 250 : 500,
-    s = 500,
-    p: number[] = [],
-    idx: number[] = [],
-    uv: number[] = [],
-    norm: number[] = [];
-  for (let i = 0; i <= n; i++)
-    for (let j = 0; j <= n; j++) {
-      if (!j && essouffle()) await souffler();
-      const x = (j / n) * s - s / 2,
-        z = (i / n) * s - s / 2;
-      p.push(x, terrain(x, z), z);
-      uv.push((j / n) * 95, (i / n) * 95);
-      const path = clamp(
-          (Math.abs(x - trail(z)) - (mountain ? 1.95 : 1.3)) * 0.65,
-          0,
-          1,
-        ),
-        shade =
-          0.69 +
-          0.13 * Math.cos(x * 1.1 + z * 0.3) +
-          0.15 * Math.sin(z * 0.9 + x * 0.48);
-      if (mountain && Math.hypot(x, z) > 58) {
-        const light = clamp(
-          0.65 + terrain(x, z) * 0.013 + Math.sin(z * 1.6 + x) * 0.06,
-          0.5,
-          1.52,
-        );
-        groundColor.push(light * 0.73, light * 0.87, light, 1);
-      } else
-        groundColor.push(
-          1 - path * (1 - shade * 0.78),
-          1 - path * (1 - shade * 1.18),
-          1 - path * (1 - shade * 0.55),
-          1,
-        );
-    }
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++) {
-      const a = i * (n + 1) + j;
-      idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1);
-    }
-  await souffler();
-  VertexData.ComputeNormals(p, idx, norm);
-  await souffler();
-  const mesh = new Mesh("Terrain des Hautes-Vosges", scene);
-  const vd = new VertexData();
-  vd.positions = p;
-  vd.indices = idx;
-  vd.normals = norm;
-  vd.uvs = uv;
-  vd.colors = groundColor;
-  vd.applyToMesh(mesh);
-  mesh.material = textured(
+  const m = textured(
     "ground",
     meadow ? "grass_path_2" : mill ? "brown_mud_rocks_01" : "rocky_trail",
   );
-  new GroundCover(mesh.material as PBRMaterial);
-  mesh.material.backFaceCulling = false;
-  mesh.receiveShadows = true;
-  return mesh;
+  new GroundCover(m as PBRMaterial, leger);
+  m.backFaceCulling = false;
+  await etendre(
+    scene,
+    terrain,
+    (x, z) => {
+      if (mountain && Math.hypot(x, z) > 58) {
+        const l = clamp(0.65 + terrain(x, z) * 0.013 + Math.sin(z * 1.6 + x) * 0.06, 0.5, 1.52);
+        return [l * 0.73, l * 0.87, l];
+      }
+      const path = clamp((Math.abs(x - trail(z)) - (mountain ? 1.95 : 1.3)) * 0.65, 0, 1),
+        shade = 0.69 + 0.13 * Math.cos(x * 1.1 + z * 0.3) + 0.15 * Math.sin(z * 0.9 + x * 0.48);
+      return [1 - path * (1 - shade * 0.78), 1 - path * (1 - shade * 1.18), 1 - path * (1 - shade * 0.55)];
+    },
+    m,
+    leger
+      ? (d) => (d < 10 ? 1 : d < 60 ? 2 : 8)
+      : (d) => (d < 60 ? 1 : 2),
+  );
 }
 const obstacle = (x: number, z: number, rx: number, rz = rx) =>
   obstacles.push({ x, z, rx, rz });
@@ -930,7 +905,7 @@ async function details() {
   const dome = new PhotoDome(
     "Ciel des crêtes",
     assets + "ciel.jpg",
-    { resolution: 64, size: 622, generateMipMaps: true, faceForward: false },
+    { resolution: leger ? 20 : 48, size: 622, generateMipMaps: true, faceForward: false },
     scene,
   );
   dome.mesh.applyFog = false;
@@ -941,12 +916,32 @@ async function details() {
   const f = await SceneLoader.ImportMeshAsync("", assets, "fern.glb", scene);
   for (const src of f.meshes) {
     if (!(src instanceof Mesh) || !src.getTotalVertices()) continue;
+    if (leger && /_[ad]$/.test(src.name)) {
+      src.setEnabled(false);
+      continue;
+    }
     src.bakeCurrentTransformIntoVertices();
     src.parent = null;
     src.isVisible = false;
     src.receiveShadows = true;
-    const radius = src.getBoundingInfo().boundingSphere.radius || 1;
-    for (let i = 0; i < (software ? 24 : mobile ? 130 : 620); i++) {
+    src.refreshBoundingInfo();
+    src.setEnabled(false);
+    const radius = src.getBoundingInfo().boundingSphere.radius || 1,
+      planter = peuplement.espece({
+        nom: "Fougère",
+        souple: "plantes",
+        maille: 9,
+        etages: leger
+          ? [
+              { jusque: 9, pieces: [version(src, 0.45, 0.05)] },
+              { jusque: 40, pieces: [eclaircir(version(src, 0.3, 0.1), 0.6)] },
+            ]
+          : [
+              { jusque: 22, pieces: [version(src, 1)] },
+              { jusque: 70, pieces: [version(src, 0.35, 0.06)] },
+            ],
+      });
+    for (let i = 0; i < (software ? 48 : mobile ? 260 : 620); i++) {
       if (essouffle()) await souffler();
       const x = rng(-46, 46),
         z = rng(-46, 46);
@@ -956,12 +951,7 @@ async function details() {
         (Math.abs(x) < 7 && z > 4 && z < 16)
       )
         continue;
-      const t = src.createInstance("Fougère");
-      t.position.set(x, terrain(x, z), z);
-      t.scaling.setAll(rng(0.27, 0.75) / radius);
-      t.rotation.y = rng(0, 6.28);
-      t.isVisible = true;
-      t.freezeWorldMatrix();
+      planter(x, terrain(x, z), z, rng(0.27, 0.75) / radius, rng(0, 6.28));
     }
   }
 }
@@ -979,7 +969,7 @@ async function loadAsset(folder: string) {
 }
 async function forest() {
   const rng = seeded(535);
-  await planter(scene, {
+  await planter(scene, peuplement, {
     tirage: seeded,
     libre: (x, z, m) => !clear(x, z) && !blocked(x, z, m),
     tronc: (x, z, r, y, h) => {
@@ -989,11 +979,14 @@ async function forest() {
         solids.push({ min: V(x - k, y, z - k), max: V(x + k, y + h * 0.9, z + k), m: "bois" });
       if (h > 9 && Math.hypot(x, z) > 16 && Math.hypot(x, z) < 90) troncs.push([x, z]);
     },
-    ombre: (m) => shadow.addShadowCaster(m),
-    leger: software || mobile,
+    leger,
     logiciel: software,
   });
-  await meadowGrass(scene, seeded(757), software || mobile);
+  await meadowGrass(scene, peuplement, seeded(757), leger, software);
+  if (!leger) {
+    rais(scene, seeded(91), sun.direction, troncs.filter(([x, z]) => Math.hypot(x, z) > 20 && Math.hypot(x, z) < 62), terrain);
+    pollen(scene, cam);
+  }
   // Scanned boulders, each brought back to its own origin: the set is a display row.
   const rocks = (await loadAsset("rock_moss_set_01")).filter(
     (m) => m instanceof Mesh && m.getTotalVertices() > 0,
@@ -1007,25 +1000,64 @@ async function forest() {
     m.rotationQuaternion = null;
     m.rotation.setAll(0);
     m.scaling.setAll(1);
+    m.computeWorldMatrix(true);
+    // Read again: the box still speaks of the place in the row.
+    m.refreshBoundingInfo();
     const { center, minimum } = m.getBoundingInfo().boundingBox;
     m.bakeTransformIntoVertices(Matrix.Translation(-center.x, -minimum.y, -center.z));
     m.refreshBoundingInfo();
-    m.isVisible = false;
+    m.setEnabled(false);
     m.receiveShadows = true;
   }
+  // A scan has an uneven underside: how deep to sink it until every side touches.
+  const assises = rocks.map((m) => {
+    const P = m.getVerticesData("position")!,
+      { maximum: hi } = m.getBoundingInfo().boundingBox,
+      bas = Array(8).fill(Infinity);
+    for (let i = 0; i < P.length; i += 3)
+      if (Math.hypot(P[i] / hi.x, P[i + 2] / hi.z) > 0.55) {
+        const k = Math.floor((Math.atan2(P[i], P[i + 2]) / Math.PI + 1) * 3.999);
+        bas[k] = Math.min(bas[k], P[i + 1]);
+      }
+    return Math.min(hi.y * 0.55, Math.max(...bas.filter(Number.isFinite)));
+  });
+  const poser = rocks.map((m) =>
+    peuplement.espece({
+      nom: "Rocher",
+      dur: true,
+      maille: 1, // each on its own: few, large and costly
+      etages: leger
+        ? [
+            { jusque: 14, pieces: [version(m, 0.12, 0.05)] },
+            { jusque: 95, pieces: [version(m, 0.03, 0.2, true)] },
+          ]
+        : [
+            { jusque: 16, pieces: [version(m, 1)] },
+            { jusque: 40, pieces: [version(m, 0.25, 0.03)] },
+            { jusque: 200, pieces: [version(m, 0.06, 0.1)] },
+          ],
+      ombre: [silhouette("Rocher", [m], 0.04, scene)],
+    }),
+  );
   for (let i = 0; i < 64; i++) {
     const x = rng(-84, 84),
       z = rng(-84, 84);
     if (clear(x, z) || Math.hypot(x, z) < 17 || !rocks.length) continue;
     const s = rng(0.5, 1.8),
-      r = rocks[i % rocks.length].createInstance("Rocher");
-    r.isVisible = true;
-    r.position.set(x, terrain(x, z) - 0.12 * s, z);
-    r.scaling.setAll(s);
-    r.rotation.y = rng(0, 6.28);
-    r.freezeWorldMatrix();
-    const { extendSizeWorld: e } = r.getBoundingInfo().boundingBox;
-    obstacle(x, z, Math.min(e.x, e.z) * 0.85);
+      cap = rng(0, 6.28),
+      k = i % rocks.length,
+      // On a slope, the lowest side decides.
+      y = Math.min(...[0, 1, 2, 3, 4].map((q) => terrain(x + (q % 2 ? q - 2 : 0) * s * 0.8, z + (q && q % 2 === 0 ? q - 3 : 0) * s * 0.8))) - (0.06 + assises[k]) * s,
+      { minimum: lo, maximum: hi } = rocks[k].getBoundingInfo().boundingBox;
+    poser[k](x, y, z, s, cap);
+    // Room it takes once turned.
+    const c = Math.abs(Math.cos(cap)),
+      q = Math.abs(Math.sin(cap)),
+      ex = ((hi.x - lo.x) / 2) * s,
+      ez = ((hi.z - lo.z) / 2) * s,
+      [rx, rz] = [ex * c + ez * q, ex * q + ez * c];
+    solids.push({ min: V(x - rx, y + lo.y * s, z - rz), max: V(x + rx, y + hi.y * s, z + rz), m: "pierre" });
+    obstacle(x, z, Math.min(rx, rz) * 0.85);
   }
   potatoSource = await loadAsset("sweet_potato");
   for (const m of potatoSource) m.setEnabled(false);
@@ -1122,7 +1154,7 @@ function gesture(dt: number, bob: number) {
     recover = Math.sin(Math.PI * clamp((progress - 0.48) / 0.52, 0, 1));
   const side = weapon === 2 ? 1.7 : weapon === 4 ? 0.22 : 1;
   held.position.set(
-    (mobile && innerWidth < innerHeight ? 0.09 : 0.225) +
+    (mobile && ecran.l < ecran.h ? 0.09 : 0.225) +
       side * (wind * 0.084 - swing * 0.14),
     -0.186 + bob + wind * 0.047 + swing * 0.1 - recover * 0.17,
     0.47 - wind * 0.1 + swing * 0.2,
@@ -1163,7 +1195,7 @@ function gesture(dt: number, bob: number) {
   );
   if (weapon === 7) {
     held.position.set(
-      mobile && innerWidth < innerHeight ? 0.115 : 0.225,
+      mobile && ecran.l < ecran.h ? 0.115 : 0.225,
       -0.35 + bob,
       0.708 - 0.066 * swing,
     );
@@ -1344,6 +1376,8 @@ function couronner(corps: Vivant, cape = true) {
     m.setParent(corps.os(os));
     corps.meshes.push(m);
   };
+  const tas = new Map<NonNullable<Mesh["material"]>, Mesh[]>(),
+    sertir = (m: Mesh) => tas.set(m.material!, [...(tas.get(m.material!) ?? []), m]);
   const base = corps.root.getChildTransformNodes(true).find((q) => q.name === "Corps")!;
   corps.root.computeWorldMatrix(true);
   for (const q of corps.root.getDescendants()) (q as TransformNode).computeWorldMatrix?.(true);
@@ -1357,7 +1391,7 @@ function couronner(corps: Vivant, cape = true) {
   const cercle = MeshBuilder.CreateCylinder("Couronne", { diameter: r * 2, height: 0.055, tessellation: 32, cap: Mesh.NO_CAP }, scene);
   cercle.material = or;
   place(cercle, crane.x, crane.y + 0.15, crane.z + 0.02);
-  poser(cercle, "Bip01 Head");
+  sertir(cercle);
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2,
       pointe = MeshBuilder.CreateCylinder("Couronne", { diameterTop: 0, diameterBottom: 0.07, height: 0.085, tessellation: 4 }, scene),
@@ -1367,12 +1401,18 @@ function couronner(corps: Vivant, cape = true) {
     pointe.scaling.z = 0.22;
     pointe.rotation.y = a;
     place(pointe, x, crane.y + 0.215, z);
-    poser(pointe, "Bip01 Head");
+    sertir(pointe);
     const bout = MeshBuilder.CreateSphere("Couronne", { diameter: 0.036, segments: 6 }, scene);
     bout.material = patate;
     bout.scaling.y = 1.35;
     place(bout, x, crane.y + 0.265, z);
-    poser(bout, "Bip01 Head");
+    sertir(bout);
+  }
+  for (const [matiere, l] of tas) {
+    const m = Mesh.MergeMeshes(l, true, true)!;
+    m.name = "Couronne";
+    m.material = matiere;
+    poser(m, "Bip01 Head");
   }
   if (!cape) return;
   // The cape: folds hanging from the shoulders, wider at the hem.
@@ -1399,7 +1439,7 @@ function acteur(kind: number, root: TransformNode, boss?: Patron, dossard = fals
   // The King's guard wears the crown too: he is the only boss of that species.
   if (boss?.couronne || (mini && kind === 1)) couronner(corps, !mini);
   if (mini) corps.enfler(MIGNON.tete);
-  for (const m of corps.meshes) shadow.addShadowCaster(m);
+  for (const m of corps.ombres) shadow.addShadowCaster(m);
   const hp = Math.round(
     (f.pv + f.gain * wave) * niveau.pv * (boss?.pv ?? (mini ? MIGNON.pv : 1)),
   );
@@ -1470,7 +1510,7 @@ function abattre(e: Enemy) {
   if (chutes.length > (software ? 3 : mobile ? 6 : 14)) enterrer(chutes.shift()!);
 }
 function enterrer({ e }: { e: Enemy }) {
-  e.parts.forEach((p) => shadow.removeShadowCaster(p));
+  e.corps.ombres.forEach((p) => shadow.removeShadowCaster(p));
   retire(e);
 }
 /** Follows a track exactly, and absorbs the corrections instead of jumping. */
@@ -1484,6 +1524,83 @@ function glisser(root: TransformNode, q: { x: number; y: number; z: number; cap:
   p.z += (q.z - p.z) * k;
   root.rotation.y += Math.atan2(Math.sin(c), Math.cos(c)) * k;
 }
+/**
+ * Everything that may show up goes on stage once, behind the menu, so that no shader is
+ * compiled in mid-fight: a first rival or a first throw used to stop the game.
+ */
+async function repeter() {
+  // With its list still empty, the sun would seem to cast no shadow at all.
+  shadow.suivre(cam, 9);
+  peuplement.suivre(cam);
+  // A program goes away with the last thing that used it: these ones have to stay.
+  const compiles = (engine as any)._compiledEffects as Record<string, { _refCount: number }>,
+    gardes = new Set<string>(),
+    garder = () => {
+      let n = 0;
+      for (const k in compiles)
+        if (!gardes.has(k)) {
+          gardes.add(k);
+          compiles[k]._refCount++;
+          n++;
+        }
+      return n;
+    };
+  const vus = new Set<AbstractMesh>();
+  const preparer = async () => {
+    for (const m of [...scene.meshes]) {
+      if (vus.has(m) || !m.subMeshes || m instanceof InstancedMesh) continue;
+      vus.add(m);
+      if (m.layerMask) m instanceof Mesh ? m.isReady(true, m.instances.length > 0) : m.isReady(true);
+      else for (const s of m.subMeshes) shadow.generateur.isReady(s, m.hasThinInstances || (m as Mesh).instances?.length > 0, false);
+      await souffler(garder() > 0);
+    }
+  };
+  await preparer();
+  for (const espece of especes()) {
+    const n = new TransformNode("Répétition", scene),
+      v = new Vivant(espece, n, scene);
+    if (espece === fiches[1].espece) couronner(v);
+    await preparer();
+    coiffes.envoler(v);
+    await preparer();
+    coiffes.vider();
+    v.dispose();
+    n.dispose();
+  }
+  const la = V(0, walk(0, -4) + 0.5, -4);
+  for (let w = 0; w < data.length; w++) {
+    heldObject(w);
+    for (const m of ["pierre", "bois", "terre", "corps"] as Matiere[]) effets.impact(la, Vector3.Up(), m, w, w === 7);
+    effets.tacher(la, Vector3.Up(), w);
+    await preparer();
+    effets.vider();
+  }
+  heldObject(0);
+  gesture(0, 0);
+}
+/** All the creatures of this map. */
+const especes = () =>
+  [
+    ...new Set([...population.map(([k]) => k), ...patrons.map((b) => b.kind)].map((k) => fiches[k].espece)),
+    ...(population.some(([k]) => k === 5) ? ["dossard24"] : []),
+    "allie",
+    "porc",
+  ] as Espece[];
+/** Tells what may be in front of the camera, with some room to spare. */
+function champ(marge = 0.1) {
+  const { x, z } = cam.position,
+    cap = cam.rotation.y,
+    demi =
+      Math.abs(cam.rotation.x) > 0.6
+        ? 4
+        : Math.atan(Math.tan(cam.fov / 2) * (ecran.l / ecran.h)) / Math.cos(cam.rotation.x) + marge;
+  return (p: Vector3, r: number) => {
+    const d = Math.hypot(p.x - x, p.z - z);
+    if (d < r + 1.5) return true;
+    const a = Math.atan2(p.x - x, p.z - z) - cap;
+    return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < demi + Math.asin(r / d);
+  };
+}
 function animerVivants(dt: number) {
   if (guest) {
     const t = horloge.montre(ici());
@@ -1496,7 +1613,9 @@ function animerVivants(dt: number) {
       if (q) mesh.position.set(q.x, q.y, q.z);
     }
   }
+  const vu = leger ? champ(0.25) : () => true;
   for (const e of enemies) {
+    e.corps.dormir(!vu(e.root.position, 3));
     e.corps.animer(dt, walk);
     e.cri -= dt;
     if (e.cri <= 0) {
@@ -1779,7 +1898,7 @@ function retire(e: Enemy) {
   e.root.dispose();
 }
 function notify(text: string) {
-  $("toast").textContent = text;
+  ecrire("toast").texte = text;
   toastTime = 2.7;
 }
 let distribution: number[] = [];
@@ -1907,8 +2026,8 @@ function surveiller(dt: number) {
     pivot = Math.abs(pivot - pas) < 1e-4 ? 0 : pivot - pas;
   }
   const o = { x: cam.position.x, z: cam.position.z, cap: yaw },
-    l = innerWidth,
-    h = innerHeight,
+    l = ecran.l,
+    h = ecran.h,
     demi = Math.atan(Math.tan(cam.fov / 2) * (l / h)) * 0.92;
   const menaces: Menace[] = hp
     ? enemies.map((e) => ({
@@ -1927,15 +2046,15 @@ function surveiller(dt: number) {
       if (j.hp && j.camp !== soi.camp && elapsed - (j.bruit ?? -99) < 1.6)
         menaces.push({ x: j.pos.x, z: j.pos.z });
   alertes.tick(elapsed, o, menaces, demi, l, h);
-  $("demitour").classList.toggle("alerte", !!alertes.pire);
-  $("vignette").classList.toggle("faible", hp > 0 && hp <= 30);
+  ecrire("demitour").classe("alerte", !!alertes.pire);
+  ecrire("vignette").classe("faible", hp > 0 && hp <= 30);
   if (nouvelle >= 0 && elapsed > offreFin) $("equiper").hidden = true;
   if (medailleFin && elapsed > medailleFin) {
     medailleFin = 0;
     $("medaille").hidden = true;
   }
   if (elapsed < carteA && elapsed > carteA - 1) return;
-  carteA = elapsed + 0.05;
+  carteA = elapsed + (leger ? 0.1 : 0.05);
   afficherSerie();
   const points: Point[] = [];
   for (const s of supplies)
@@ -2373,7 +2492,7 @@ function berryPlant() {
       {
         path: [base, mid, tip],
         radiusFunction: (n) => 0.008 - 0.0025 * n,
-        tessellation: 5,
+        tessellation: leger ? 3 : 5,
       },
       scene,
     );
@@ -2420,9 +2539,9 @@ function berryPlant() {
       );
     }
     for (let j = 0; j < 3; j++) {
-      const berry = MeshBuilder.CreateSphere(
+      const berry = MeshBuilder.CreateIcoSphere(
         "Baie",
-        { diameter: rand(0.034, 0.051), segments: 4 },
+        { radius: rand(0.017, 0.0255), subdivisions: leger ? 1 : 2, flat: false },
         scene,
       );
       berry.position = Vector3.Lerp(mid, tip, 0.72 + 0.078 * j).add(
@@ -2437,17 +2556,28 @@ function berryPlant() {
   Object.assign(data, { positions, indices, normals, colors });
   data.applyToMesh(leaves);
   leaves.material = blade;
-  // Keep the vertex-coloured leaves separate from the UV-mapped stems and fruit.
-  const groups = [
-    Mesh.MergeMeshes(twigs, true, true)!,
-    Mesh.MergeMeshes(berries, true, true)!,
-    leaves,
-  ];
-  for (const part of groups) {
-    part.isVisible = false;
-    part.receiveShadows = true;
-  }
-  return groups;
+  // Stems and fruit take their colour with them: the whole plant is one single piece.
+  const teindre = (m: Mesh, [r, v, b]: number[]) => {
+    const c = new Float32Array(m.getTotalVertices() * 4);
+    for (let i = 0; i < c.length; i += 4) c.set([r, v, b, 1], i);
+    m.setVerticesData("color", c);
+    m.removeVerticesData("uv");
+    m.material = blade;
+    return m;
+  };
+  const plante = Mesh.MergeMeshes(
+    [
+      teindre(Mesh.MergeMeshes(twigs, true, true)!, stalk.diffuseColor.asArray()),
+      teindre(Mesh.MergeMeshes(berries, true, true)!, fruit.diffuseColor.asArray()),
+      leaves,
+    ],
+    true,
+    true,
+  )!;
+  plante.name = "Myrtillier";
+  plante.isVisible = false;
+  plante.receiveShadows = true;
+  return [plante];
 }
 async function vegetation() {
   async function read(name: string) {
@@ -2479,14 +2609,48 @@ async function vegetation() {
   const grass = await read("grass_medium_01");
   bilberry = berryPlant();
   const bush = bilberry;
+  /** Tufts are scanned leaf by leaf: far away, a few of them are enough. */
+  const sortes = leger ? grass.filter((m) => /(large_a|mid_a|mid_c|small_a)/.test(m.name)) : grass;
+  const herbes = sortes.map((m) => {
+      const t = m.getTotalIndices() / 3,
+        cible = (n: number) => Math.min(1, n / t);
+      return peuplement.espece({
+        nom: "Herbier",
+        souple: "plantes",
+        maille: 9,
+        etages: leger
+          ? [
+              { jusque: 8, pieces: [eclaircir(m, cible(800), 0.5)] },
+              { jusque: 34, pieces: [eclaircir(m, Math.min(0.5, cible(280)), 0.5)] },
+            ]
+          : [
+              { jusque: 12, pieces: [version(m, 1)] },
+              { jusque: 30, pieces: [eclaircir(m, cible(2600), 0.6)] },
+              { jusque: 80, pieces: [eclaircir(m, Math.min(0.6, cible(700)), 0.6)] },
+            ],
+      });
+    }),
+    [plante] = bush,
+    fourre = peuplement.espece({
+      nom: "Fourré",
+      souple: "plantes",
+      maille: 9,
+      etages: [
+        { jusque: leger ? 7 : 16, pieces: [version(plante, 1)] },
+        { jusque: leger ? 16 : 40, pieces: [eclaircir(plante, 0.5)] },
+        { jusque: leger ? 45 : 90, pieces: [eclaircir(plante, 0.25)] },
+      ],
+      ombre: [eclaircir(plante, leger ? 0.2 : 0.6)],
+    });
+  for (const m of grass) m.setEnabled(false);
   for (const [list, n] of [
-    [grass, software ? 180 : mobile ? 520 : 2300],
+    [sortes, software ? 180 : mobile ? 520 : 2300],
     [bush, software ? 12 : mobile ? 40 : 130],
   ] as const) {
     for (let i = 0; i < n; i++) {
       if (essouffle()) await souffler();
       const a = rng(0, Math.PI * 2),
-        r = rng(4, list === grass ? 46 : 62),
+        r = rng(4, list === sortes ? 46 : 62),
         x = r * Math.sin(a),
         z = r * Math.cos(a) - 3;
       if (
@@ -2498,21 +2662,16 @@ async function vegetation() {
         level.tartes.some(([u, v]) => Math.hypot(x - u, z - v) < 1)
       )
         continue;
-      const count = list === grass ? 1 : 3;
       const extent =
-        list === grass ? rng(0.11, 0.38) : rng(0.3, mountain ? 0.55 : 0.8);
-      for (let j = 0; j < count; j++) {
-        const src = list[(count * i + j) % list.length],
-          m = src.createInstance(list === grass ? "Herbier" : "Fourré");
-        m.isVisible = true;
-        m.position.set(x, terrain(x, z) - 0.023, z);
-        m.rotation.y = a * 3.1;
-        m.scaling.setAll(
-          extent / Math.max(0.05, list === grass ? src.getBoundingInfo().boundingBox.maximum.y : 0.9),
-        );
-        m.freezeWorldMatrix();
-        if (list === bush && r < 22) shadow.addShadowCaster(m);
-      }
+        list === sortes ? rng(0.11, 0.38) : rng(0.3, mountain ? 0.55 : 0.8);
+      const src = list[i % list.length];
+      (list === sortes ? herbes[i % list.length] : fourre)(
+        x,
+        terrain(x, z) - 0.023,
+        z,
+        extent / Math.max(0.05, list === sortes ? src.getBoundingInfo().boundingBox.maximum.y : 0.9),
+        a * 3.1,
+      );
     }
   }
 }
@@ -2644,7 +2803,7 @@ function scentField(pos: Vector3) {
 let shade: ReturnType<typeof contact>;
 function libererPorc(s: Supply) {
   if (!s.corps) return;
-  for (const m of s.corps.meshes) shadow.removeShadowCaster(m);
+  for (const m of s.corps.ombres) shadow.removeShadowCaster(m);
   s.corps.dispose();
   s.corps = undefined;
 }
@@ -2670,18 +2829,21 @@ function model(s: Supply) {
       m.isVisible = true;
       m.isPickable = false;
       if (w >= 6) m.scaling.set(1.14, 0.9, 0.74);
-      shadow.addShadowCaster(m);
+      if (source.name === "Silhouette") {
+        m.layerMask = 0;
+        shadow.addShadowCaster(m);
+      }
     }
   if (w >= 6) {
     const mount = new TransformNode("Support", scene);
     mount.parent = t;
     mount.position.y = 0.73;
     if (w === 6) {
-      vivre(6, mount);
+      vivre(6, mount, true);
       mount.scaling.setAll(1.65);
     }
     if (w === 7) {
-      vivre(7, mount);
+      vivre(7, mount, true);
       mount.rotation.y = Math.PI / 2;
       mount.position.x = -0.29;
     }
@@ -2692,27 +2854,25 @@ function model(s: Supply) {
         m.position.y = -0.12;
         m.isVisible = true;
         m.isPickable = false;
-        shadow.addShadowCaster(m);
       }
-      for (const i of [-1, 1])
-        box(
-          "Croix",
-          i < 0 ? 0.17 : 0.05,
-          i > 0 ? 0.17 : 0.05,
-          0.024,
-          0,
-          0.3,
-          0,
-          material("Soin", "#6eff83"),
-          mount,
-        );
+      if (!croix || croix.getScene() !== scene) {
+        const vert = material("Soin", "#6eff83");
+        croix = Mesh.MergeMeshes([-1, 1].map((i) => box("Croix", i < 0 ? 0.17 : 0.05, i > 0 ? 0.17 : 0.05, 0.024, 0, 0, 0, vert)), true)!;
+        croix.name = "Croix";
+        croix.isVisible = false;
+      }
+      const c = croix.createInstance("Croix");
+      c.isVisible = true;
+      c.parent = mount;
+      c.position.y = 0.3;
     }
+    figer(s);
     return;
   }
   if (w === 5) {
     t.rotation.x = t.rotation.z = 0;
     s.corps = new Vivant("porc", t, scene);
-    for (const m of s.corps.meshes) shadow.addShadowCaster(m);
+    for (const m of s.corps.ombres) shadow.addShadowCaster(m);
     if (!s.hp) s.corps.tomber(walk, true);
   } else if (w === 4) {
     for (const src of bilberry) {
@@ -2725,13 +2885,23 @@ function model(s: Supply) {
   } else {
     // Set the provisions down on the lid.
     for (const x of w === 2 ? [-0.27, 0, 0.27] : [0]) {
-      const pose = vivre(w, t);
+      const pose = vivre(w, t, true);
       pose.position.set(x, [0, 0.81, 0.735, 0.765][w], 0);
       pose.rotation.set(w === 2 ? Math.PI / 2 : 0, 0.3, 0);
       pose.scaling.setAll(w === 2 ? 0.95 : 1.35);
-      for (const m of pose.getChildMeshes()) shadow.addShadowCaster(m);
+      if (!leger) for (const m of pose.getChildMeshes()) shadow.addShadowCaster(m);
     }
   }
+  figer(s);
+}
+let croix: Mesh | undefined;
+/** A crate does not move: its place is worked out once. */
+function figer({ root, w }: Supply) {
+  if (w === 5) return;
+  root.computeWorldMatrix(true);
+  for (const n of root.getDescendants()) (n as TransformNode).unfreezeWorldMatrix?.();
+  for (const n of root.getDescendants()) (n as TransformNode).computeWorldMatrix?.(true);
+  for (const n of root.getDescendants()) (n as TransformNode).freezeWorldMatrix?.();
 }
 function darkMeat() {
   return material("viande", "#a3453d");
@@ -2809,8 +2979,10 @@ function gather() {
     pres: number[] = [];
   for (const s of supplies) {
     const { w, label, root } = s;
-    label.hidden = true;
-    if (guest ? s.ready : s.ready > elapsed) continue;
+    if (guest ? s.ready : s.ready > elapsed) {
+      cacher(label);
+      continue;
+    }
     if (s.ready) {
       s.ready = 0;
       s.home = chooseHome(w, s.anchor, s); // never twice in the same place
@@ -2889,30 +3061,28 @@ function gather() {
       best = dist + (s.hp ? 15 : 0);
     }
     const top = p.add(V(0, s.hp ? 1.36 : w === 5 ? 0.72 : 1.32, 0));
-    if (
+    const ou =
       (dist < (mobile ? 8 : 16) || w === tracked) &&
+      !(labels.has(root) && labels.get(root)!.until > elapsed) &&
       wallHit(pos, top) === Infinity &&
-      project(label, top)
-    ) {
-      label.textContent =
-        (s.hp
-          ? "🐖 Cochon"
-          : w === 8
-            ? "🥧 +35 PV"
-            : data[w].icon + " " + data[w].short) +
+      project(top);
+    if (
+      !ou ||
+      ou.y > ecran.h - (ecran.l < 600 ? 155 : 110) ||
+      ou.y < 85 ||
+      ou.x < 55 ||
+      ou.x > ecran.l - 55
+    )
+      cacher(label);
+    else {
+      const nom =
+        (s.hp ? "🐖 Cochon" : w === 8 ? "🥧 +35 PV" : data[w].icon + " " + data[w].short) +
         " · " +
         Math.ceil(dist) +
         " m";
-      label.classList.toggle("tracked", w === tracked);
-      if (
-        parseFloat(label.style.top) >
-          innerHeight - (innerWidth < 600 ? 155 : 110) ||
-        parseFloat(label.style.top) < 85 ||
-        parseFloat(label.style.left) < 55 ||
-        parseFloat(label.style.left) > innerWidth - 55 ||
-        (labels.has(root) && labels.get(root)!.until > elapsed)
-      )
-        label.hidden = true;
+      if (label.textContent !== nom) label.textContent = nom;
+      if (label.classList.contains("tracked") !== (w === tracked)) label.classList.toggle("tracked");
+      placerEn(label, ou);
     }
   }
   if (!choisie) {
@@ -2994,12 +3164,6 @@ function guide() {
 }
 const solids: Bounds[] = [];
 function environment() {
-  for (const mesh of scene.meshes) {
-    if (mesh.name !== "Rocher") continue;
-    mesh.computeWorldMatrix(true);
-    const { minimumWorld, maximumWorld } = mesh.getBoundingInfo().boundingBox;
-    solids.push({ min: minimumWorld.clone(), max: maximumWorld.clone(), m: "pierre" });
-  }
   if (!meadow) return;
   // A sloping roof cannot be represented by its whole bounding box.
   for (let i = -25; i <= 25; i++) {
@@ -3053,26 +3217,31 @@ function wallHit(a: Vector3, b: Vector3, r = 0) {
   }
   return best;
 }
-function project(el: HTMLElement, v: Vector3) {
+/** Written only when it changes: otherwise the page is laid out again at every frame. */
+function cacher(el: HTMLElement, oui = true) {
+  if (el.hidden !== oui) el.hidden = oui;
+}
+function placerEn(el: HTMLElement, p: Vector3) {
+  // Moved by the graphics card alone, without any layout.
+  el.style.translate = p.x.toFixed(1) + "px " + p.y.toFixed(1) + "px";
+  cacher(el, false);
+}
+/** Where a point of the world shows on the page, if it does. */
+function project(v: Vector3) {
   const p = Vector3.Project(
     v,
     Matrix.IdentityReadOnly,
     scene.getTransformMatrix(),
-    cam.viewport.toGlobal(innerWidth, innerHeight),
+    cam.viewport.toGlobal(ecran.l, ecran.h),
   );
   const show =
     p.z > 0 &&
     p.z < 1 &&
     p.x > 0 &&
-    p.x < innerWidth &&
+    p.x < ecran.l &&
     p.y > 0 &&
-    p.y < innerHeight;
-  el.hidden = !show;
-  if (show) {
-    el.style.left = p.x + "px";
-    el.style.top = p.y + "px";
-  }
-  return show;
+    p.y < ecran.h;
+  return show ? p : undefined;
 }
 const labels = new Map<
   TransformNode,
@@ -3098,7 +3267,7 @@ function feedback(
   const color = dead ? "#ffbf57" : tete ? "#ff9d5c" : "#edffc3";
   $("hitmarker").classList.toggle("tete", tete);
   $("hitmarker").style.color = color;
-  $("result").textContent = dead
+  ecrire("result").texte = dead
     ? pig
       ? "LARD À RAMASSER"
       : // The points already say who, and how; one text is enough on a small screen.
@@ -3150,8 +3319,8 @@ function landing() {
   const start = cam.position.clone(),
     v = cam.getForwardRay().direction.scale(w.speed);
   v.y += 3;
-  let a = start;
-  el.hidden = true;
+  let a = start,
+    montrer: Vector3 | undefined;
   for (let i = 1; i <= 100; i++) {
     const t = i * 0.05,
       b = start.add(v.scale(t));
@@ -3160,22 +3329,27 @@ function landing() {
     if (f <= 1) {
       const p = Vector3.Lerp(a, b, f);
       el.textContent = "◎ " + Math.round(Vector3.Distance(start, p)) + " m";
-      project(el, p);
-      return;
+      montrer = project(p);
+      break;
     }
     a = b;
   }
+  if (montrer) placerEn(el, montrer);
+  else cacher(el);
 }
 function markers() {
   landing();
-  if (elapsed > resultUntil) $("result").textContent = "";
+  if (elapsed > resultUntil) ecrire("result").texte = "";
   for (const [root, b] of labels) {
     if (root.isDisposed()) {
       b.el.remove();
       labels.delete(root);
       continue;
     }
-    b.el.hidden = true;
+    if (b.until <= elapsed) {
+      cacher(b.el);
+      continue;
+    }
     const top = root.position.add(
       V(
         0,
@@ -3183,8 +3357,9 @@ function markers() {
         0,
       ),
     );
-    if (b.until > elapsed && wallHit(cam.position, top) === Infinity)
-      project(b.el, top);
+    const ou = wallHit(cam.position, top) === Infinity && project(top);
+    if (ou) placerEn(b.el, ou);
+    else cacher(b.el);
   }
 }
 /** Matter and outward normal where a throw has just been stopped. */
@@ -3241,11 +3416,12 @@ function listerDecor() {
     !!m && (mobiles.has(m) || m === cam || (m as TransformNode).name === "Corps" || bouge(m.parent as { parent: unknown } | null));
   return scene.meshes.filter(
     (m) =>
-      // The trees come and go with the distance.
-      (m.isEnabled() || m.name === "Épicéa") &&
+      m.isEnabled() &&
       m.isVisible &&
       !m.skeleton &&
       !m.hasThinInstances &&
+      // Plants and boulders answer for themselves, copy by copy.
+      !m.doNotSyncBoundingInfo &&
       m.getTotalIndices() > 0 &&
       m.getTotalIndices() < 240000 &&
       !m.infiniteDistance &&
@@ -3258,7 +3434,7 @@ function salir(p: Vector3, n: Vector3, m: Matiere, w: number, dir = n.scale(-1))
   if (m === "eau" || m === "corps") return;
   if (n.y > 0.85 && p.y < terrain(p.x, p.z) + 0.25) return effets.tacher(p, n, w);
   // The real surface behind the rough boxes that stop a throw.
-  parois ??= new Parois(scene, listerDecor());
+  parois ??= new Parois(scene, listerDecor(), (p, r) => peuplement.autour(p, r));
   const d = dir.normalizeToNew(),
     // Grazing a round trunk, the throw itself goes past: then straight in.
     s = parois.toucher(p.subtract(d.scale(0.7)), d, 2.4) ?? parois.toucher(p.add(n.scale(0.4)), n.scale(-1), 1.4);
@@ -3631,7 +3807,7 @@ const spawnPoint = (j: Joueur) => (departs.get(j.place) ?? degager(0, -7)).clone
 const depart = (x: number, z: number) =>
   online && [...departs.values()].some((p) => Math.hypot(x - p.x, z - p.z) < 6);
 function clearActor(e: Enemy) {
-  e.parts.forEach((p) => shadow.removeShadowCaster(p));
+  e.corps.ombres.forEach((p) => shadow.removeShadowCaster(p));
   retire(e);
 }
 let score = [0, 0],
@@ -3746,7 +3922,7 @@ function setupPair() {
         ? "Première équipe à " + format.objectif
         : "Atteins " + format.objectif + " éliminations"
     : "Restez en vie ensemble";
-  $("poison").textContent = $("bait").textContent = "";
+  $("poison").textContent = ecrire("bait").texte = "";
 }
 /** Somebody has left while the others go on. */
 function quitter(place: number) {
@@ -4059,22 +4235,23 @@ function displayPair(dt: number) {
     corps.animer(dt, walk);
     const tag = j.tag!,
       allie = !versus || j.camp === soi.camp;
-    tag.hidden = true;
+    let ou: Vector3 | undefined;
     // Friends are always marked, opponents only when in sight.
     if (j.hp && (allie || wallHit(cam.position, a.position.add(V(0, yeux(j), 0))) === Infinity)) {
-      tag.textContent =
-        format.places === 2 ? (versus ? "RIVAL" : "ALLIÉ") : j.nom;
-      project(tag, a.position.add(V(0, (j.bas ? 1.05 : 1.68) + 0.52, 0)));
+      const nom = format.places === 2 ? (versus ? "RIVAL" : "ALLIÉ") : j.nom;
+      if (tag.textContent !== nom) tag.textContent = nom;
+      ou = project(a.position.add(V(0, (j.bas ? 1.05 : 1.68) + 0.52, 0)));
     }
+    if (ou) placerEn(tag, ou);
+    else cacher(tag);
   }
   if (versus) {
     const tete = Math.max(...score);
-    $("wave").textContent = format.duree ? timeText() : scoreText();
-    $("remaining").textContent = format.duree
+    ecrire("wave").texte = format.duree ? timeText() : scoreText();
+    ecrire("remaining").texte = format.duree
       ? scoreText()
       : "Objectif · " + format.objectif + " éliminations";
-    $("progress").style.width =
-      (format.duree ? remaining / format.duree : tete / format.objectif) * 100 + "%";
+    ecrire("progress").largeur = (format.duree ? remaining / format.duree : tete / format.objectif) * 100 + "%";
   }
 }
 function pose() {
@@ -4199,7 +4376,7 @@ function readFrame(m: any) {
   reserve = m.reserve;
   points = m.points;
   imposerNiveau(m.niveau);
-  $("bait").textContent = String(m.bait);
+  ecrire("bait").texte = String(m.bait);
   const seen = new Set<Enemy>();
   for (const [id, k, x, y, z, rot, life, coups, geste, max, nom, dossard, odeur, mini] of m.foes) {
     let e = enemies.find((q) => q.net === id);
@@ -4236,9 +4413,11 @@ function readFrame(m: any) {
     s.hp = life;
     s.ready = ready;
     s.root.setEnabled(!ready);
+    const ailleurs = s.root.position.x !== x || s.root.position.z !== z;
     s.root.position.set(x, y, z);
     s.root.rotation.y = rot;
     if (rebuild) model(s);
+    else if (ailleurs) figer(s);
   });
   const ids = new Set<number>();
   for (const [id, w, x, y, z, a] of m.shots) {
@@ -4366,8 +4545,7 @@ function receive(m: any, place: number) {
     const senti = pressenties.shift() !== undefined;
     if (!senti) hitTime = 0.32;
     resultUntil = elapsed + 0.9;
-    $("result").textContent =
-      m.life > 0 ? "−" + m.n + " PV · " + m.life + " PV restants" : tactile && !versus ? "" : "K.-O.";
+    ecrire("result").texte = m.life > 0 ? "−" + m.n + " PV · " + m.life + " PV restants" : tactile && !versus ? "" : "K.-O.";
     if (m.z === "tete" && !senti) son(["tete1", "tete2"]);
     if (m.life <= 0 && m.r) commenter({ tete: m.z === "tete", boss: !!m.b, pv: hp });
   }
@@ -4871,7 +5049,7 @@ function update(dt: number, realDt = dt) {
       if (attire) lured++;
       sentir(e, e.exposure > 0 ? "munster" : attire ? "lard" : undefined);
     }
-    $("bait").textContent = baits.length
+    ecrire("bait").texte = baits.length
       ? "🥓 " +
         lured +
         " attiré" +
@@ -4892,8 +5070,7 @@ function update(dt: number, realDt = dt) {
     origine = moi;
   } else for (const p of [...projectiles]) advance(p, dt);
   if (mountain)
-    $("alt").textContent =
-      Math.round(1150 + walk(pos.x, pos.z)) + " m · altitude";
+    ecrire("alt").texte = Math.round(1150 + walk(pos.x, pos.z)) + " m · altitude";
   if (!active) return;
   gather();
   markers();
@@ -4915,18 +5092,17 @@ function update(dt: number, realDt = dt) {
     nextWave -= realDt;
     if (nextWave <= 0) newWave();
     else
-      $("toast").textContent =
-        "Vague repoussée ! Prochaine vague dans " + Math.ceil(nextWave) + " s.";
+      ecrire("toast").texte = "Vague repoussée ! Prochaine vague dans " + Math.ceil(nextWave) + " s.";
   }
-  $("hp").textContent = String(hp);
+  ecrire("hp").texte = String(hp);
   surveiller(dt);
-  $("hpbar").style.width = hp + "%";
-  $("stambar").style.width = stamina + "%";
-  $("wave").textContent = "VAGUE " + String(wave).padStart(2, "0");
-  $("remaining").textContent = enemies.length +
+  ecrire("hpbar").largeur = hp + "%";
+  ecrire("stambar").largeur = stamina + "%";
+  ecrire("wave").texte = "VAGUE " + String(wave).padStart(2, "0");
+  ecrire("remaining").texte = enemies.length +
     reserve +
     (enemies.length + reserve > 1 ? " rivaux" : " rival");
-  $("progress").style.width = ((enemies.length + reserve) / total) * 100 + "%";
+  ecrire("progress").largeur = ((enemies.length + reserve) / total) * 100 + "%";
   if (online && active) {
     displayPair(dt);
     sync();
@@ -4935,32 +5111,31 @@ function update(dt: number, realDt = dt) {
   effets.tick(dt);
   coiffes.tick(dt);
   tableau();
-  $("cooldown").style.width = (1 - cool / data[weapon].delay) * 100 + "%";
+  ecrire("cooldown").largeur = (1 - cool / data[weapon].delay) * 100 + "%";
   const deg = ((Math.round((yaw * 180) / Math.PI) % 360) + 360) % 360;
-  $("direction").textContent =
-    ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][Math.round(deg / 45) % 8] +
+  ecrire("direction").texte = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][Math.round(deg / 45) % 8] +
     " · " +
     String(deg).padStart(3, "0") +
     "°";
   toastTime -= dt;
-  if (toastTime <= 0 && nextWave <= 0) $("toast").textContent = "";
+  if (toastTime <= 0 && nextWave <= 0) ecrire("toast").texte = "";
   hitTime -= dt;
-  $("hitmarker").classList.toggle("hit", hitTime > 0);
+  ecrire("hitmarker").classe("hit", hitTime > 0);
   damageTime -= dt;
-  $("vignette").classList.toggle("damage", damageTime > 0);
+  ecrire("vignette").classe("damage", damageTime > 0);
 }
 function tableau() {
   if (versus) {
-    $("score").textContent = "";
+    ecrire("score").texte = "";
     $("boss").hidden = true;
     return;
   }
-  $("score").textContent = nombre(points) + " pts";
+  ecrire("score").texte = nombre(points) + " pts";
   const b = enemies.find((e) => e.boss);
   $("boss").hidden = !b;
   if (b) {
-    $("bossNom").textContent = b.boss!.nom;
-    $("bossVie").style.width = Math.max(0, (100 * b.hp) / b.pvMax) + "%";
+    ecrire("bossNom").texte = b.boss!.nom;
+    ecrire("bossVie").largeur = Math.max(0, (100 * b.hp) / b.pvMax) + "%";
   }
 }
 // Mid-game, another level means another game.
@@ -5083,51 +5258,15 @@ function relief(force: number) {
   // The film comes last, after the relief.
   pipeline.prepare();
 }
-/** Plants that can be thinned out, and fir trees with their distance of detail. */
-let plantes: AbstractMesh[] | undefined,
-  prairie: { m: AbstractMesh; n: number } | undefined,
-  epiceas: { m: AbstractMesh; x: number; z: number }[] = [],
-  finesses: { l: { distanceOrScreenCoverage: number }; d: number }[] = [],
-  lisiereA = 1000;
-const dernier = { x: 1e6, z: 1e6 };
+/** Plants, grass and firs, as far and as many as the machine can take. */
 function garnir(g: Vert) {
-  if (!plantes) {
-    plantes = scene.meshes.filter(
-      (m) => /^(Herbier|Fourré|Fougère|Semis)$/.test(m.name) && m.isWorldMatrixFrozen,
-    );
-    epiceas = scene.meshes
-      .filter((m) => m.name === "Épicéa")
-      .map((m) => ({ m, x: m.position.x, z: m.position.z }));
-    const m = scene.getMeshByName("Prairie");
-    if (m) prairie = { m, n: m.subMeshes[0].indexCount };
-    finesses = scene.meshes.flatMap((m) =>
-      m instanceof Mesh && m.hasLODLevels
-        ? m.getLODLevels().map((l) => ({ l, d: l.distanceOrScreenCoverage }))
-        : [],
-    );
-  }
-  // Evenly spread: thinning never empties one corner.
-  plantes.forEach((m, i) => m.setEnabled((i * 0.618034) % 1 < g.plantes));
-  // Tufts were sown at random: the first ones cover the whole meadow. 9 indices a blade.
-  if (prairie) prairie.m.subMeshes[0].indexCount = Math.floor((prairie.n * g.herbe) / 9) * 9;
-  for (const { l, d } of finesses) l.distanceOrScreenCoverage = d * g.finesse;
-  shadow.eclaircir(g.ombre);
-  lisiereA = g.sapins;
-  dernier.x = 1e6;
-  reculer();
-}
-/** Far away, the painted forest stands in for the firs. Those nearby can be bumped into: they stay. */
-function reculer() {
-  const { x, z } = cam.position;
-  if (Math.hypot(x - dernier.x, z - dernier.z) < 3) return;
-  dernier.x = x;
-  dernier.z = z;
-  for (const e of epiceas) e.m.setEnabled(Math.hypot(e.x - x, e.z - z) < lisiereA);
+  peuplement.regler(g);
+  shadow.eclaircir();
 }
 const gamme = images[mobile ? "mobile" : "bureau"];
 /** The fixed settings, on the same scale as the automatic one. */
 const fixes: Record<string, Detail> = {
-  low: { image: 0, vert: 2 },
+  low: mobile ? { image: 1, vert: 1 } : { image: 0, vert: 2 },
   medium: { image: 4, vert: 6 },
   high: { image: 6, vert: 8 },
 };
@@ -5135,43 +5274,48 @@ let detail: Detail | undefined;
 function detailler(d: Detail) {
   if (detail?.image !== d.image) {
     const i = gamme[d.image];
-    engine.setHardwareScalingLevel(i.echelle);
-    scene.shadowsEnabled = i.ombre > 0;
+    // At its best, the picture uses the real dots of the screen.
+    engine.setHardwareScalingLevel(simple && mobile && !d.image ? 2.3 : i.fin ? i.echelle / clamp(devicePixelRatio || 1, 1, 1.5) : i.echelle);
+    scene.shadowsEnabled = i.ombre > 0 && !(simple && !d.image);
     relief(i.relief);
     pipeline.bloomEnabled = i.fin;
-    pipeline.samples = i.fin ? 2 : 1;
+    pipeline.samples = i.fin ? 4 : 1;
     if (!simple && i.ombre) shadow.regler(i.ombre);
   }
   if (detail?.vert !== d.vert) garnir(verts[d.vert]);
   detail = { ...d };
 }
 // Not the first name used: levels found with a higher target are forgotten.
-const cleDetail = "tofaille.detail35";
+const cleDetail = "tofaille.detail46";
+const HAUT = mobile ? SOMMET_MOBILE : SOMMET;
 function cranConnu() {
   // Where this machine ended up last time; otherwise a hopeful guess.
   try {
     const c = Number(localStorage.getItem(cleDetail) ?? NaN);
-    if (Number.isInteger(c) && c >= 0 && c <= SOMMET) return c;
+    if (Number.isInteger(c) && c >= 0 && c <= HAUT) return c;
   } catch {}
-  return software ? 0 : SOMMET;
+  // A phone starts in the middle and climbs: the first fight must already be smooth.
+  return software ? 0 : mobile ? 5 : SOMMET;
 }
 const regulateur = new Regulateur(
   cranConnu(),
   (c) => {
-    detailler(cranDe(c));
+    detailler(cranDe(c, mobile));
     try {
       localStorage.setItem(cleDetail, String(c));
     } catch {}
   },
   (a, b) => {
-    const i = gamme[cranDe(a).image],
-      j = gamme[cranDe(b).image];
+    const i = gamme[cranDe(a, mobile).image],
+      j = gamme[cranDe(b, mobile).image];
     return !i.ombre !== !j.ombre || !i.relief !== !j.relief;
   },
+  HAUT,
+  mobile ? 0 : undefined,
 );
 const automatique = () => !($<HTMLSelectElement>("quality").value in fixes);
 function quality() {
-  detailler(automatique() ? cranDe(regulateur.cran) : fixes[$<HTMLSelectElement>("quality").value]);
+  detailler(automatique() ? cranDe(regulateur.cran, mobile) : fixes[$<HTMLSelectElement>("quality").value]);
   // The first seconds are spent preparing what has never been drawn yet.
   regulateur.pause(4);
 }
@@ -5389,7 +5533,7 @@ function controls() {
       // Close to the drawn stick, it does not move: habits are kept.
       pres = Math.hypot(e.clientX - b.left - demi, e.clientY - b.top - demi) < demi;
     jx = pres ? b.left + demi : Math.max(demi + 6, e.clientX);
-    jy = pres ? b.top + demi : Math.min(innerHeight - demi - 6, e.clientY);
+    jy = pres ? b.top + demi : Math.min(ecran.h - demi - 6, e.clientY);
     joystick.style.translate = jx - b.left - demi + "px " + (jy - b.top - demi) + "px";
     joystick.classList.add("tenu");
     j(e);
@@ -5489,22 +5633,41 @@ export async function init() {
   shadow = software
     ? new Ombres(sun, 512, 20)
     : mobile
-      ? new Ombres(sun, 1536, 22)
+      ? new Ombres(sun, 1024, 20, 2)
       : new Ombres(sun, 4096, 42);
-  scene.onBeforeRenderObservable.add(() =>
-    shadow.suivre(cam, engine.getDeltaTime() / 1000),
-  );
+  scene.onBeforeRenderObservable.add(() => {
+    shadow.suivre(cam, engine.getDeltaTime() / 1000);
+    peuplement.suivre(cam);
+    const vu = champ();
+    candidats.suivre(
+      supplies.map((s) => s.root),
+      (n) => vu(n.position, 1.6),
+    );
+  });
   pipeline = new DefaultRenderingPipeline("Film", true, scene, [cam]);
   pipeline.fxaaEnabled = true;
   pipeline.imageProcessingEnabled = true;
   pipeline.imageProcessing.toneMappingEnabled = true;
   pipeline.imageProcessing.toneMappingType =
     ImageProcessingConfiguration.TONEMAPPING_ACES;
-  pipeline.imageProcessing.contrast = 1.03;
-  pipeline.imageProcessing.exposure = 1.23;
+  pipeline.imageProcessing.contrast = 1.12;
+  pipeline.imageProcessing.exposure = 1.42;
+  const teintes = new ColorCurves();
+  teintes.globalSaturation = 14;
+  // Warm where the sun strikes, cool in the shade.
+  teintes.highlightsHue = 38;
+  teintes.highlightsDensity = 22;
+  teintes.shadowsHue = 215;
+  teintes.shadowsDensity = 24;
+  pipeline.imageProcessing.colorCurvesEnabled = true;
+  pipeline.imageProcessing.colorCurves = teintes;
   pipeline.bloomEnabled = false;
   pipeline.bloomThreshold = 0.85;
   pipeline.bloomWeight = 0.073;
+  peuplement = new Peuplement(scene);
+  candidats = new Candidats(scene);
+  shadow.semes = (x, z, touche) => peuplement.ombrer(x, z, touche);
+  await pret;
   shade = contact(scene);
   effets = new Effets(scene, walk, software || mobile);
   coiffes = new Coiffes(scene, walk, software || mobile, (m) => shadow.addShadowCaster(m));
@@ -5534,12 +5697,7 @@ export async function init() {
     console.warn("Havok indisponible : balistique de secours", e);
   }
   await Promise.all([
-    chargerVivants(scene, assets + "vivants/", [
-      ...new Set([...population.map(([k]) => k), ...patrons.map((b) => b.kind)].map((k) => fiches[k].espece)),
-      ...(population.some(([k]) => k === 5) ? ["dossard24"] : []),
-      "allie",
-      "porc",
-    ] as Espece[]),
+    chargerVivants(scene, assets + "vivants/", especes(), leger),
     details(),
     decor(),
     forest(),
@@ -5547,10 +5705,17 @@ export async function init() {
   ]);
   await souffler();
   environment();
+  peuplement.finir();
   riviere?.refleter(
     scene.meshes.filter(
-      (m) => m !== riviere!.eau && !/^(Occlusion|Contact|Prairie|Herbier|Fourré|Fougère|Semis|Projectile)/.test(m.name),
+      (m) => m !== riviere!.eau && !/^(Occlusion|Contact|Prairie|Herbier|Fourré|Fougère|Semis|Projectile|Silhouette|Support)/.test(m.name),
     ),
+    (oui) => {
+      peuplement.tout = oui;
+      peuplement.regler(verts[verts.length - 1]);
+      peuplement.suivre(cam);
+      if (!oui && detail) garnir(verts[detail.vert]);
+    },
   );
   await souffler();
   etancher();
@@ -5591,15 +5756,7 @@ export async function init() {
   quality();
   // Compile the shaders now, in the background, rather than on the first steps.
   // One at a time: all at once, they would freeze the menu.
-  const effets3D = () => Object.keys((engine as any)._compiledEffects ?? {}).length;
-  let connus = effets3D();
-  for (const m of [...scene.meshes]) {
-    if (!m.isEnabled() || !m.subMeshes) continue;
-    m.isReady(true);
-    const n = effets3D();
-    await souffler(n !== connus);
-    connus = n;
-  }
+  await repeter();
   await Promise.race([
     scene.whenReadyAsync(true),
     new Promise((r) => setTimeout(r, 12000)),
@@ -5609,9 +5766,13 @@ export async function init() {
   let fini = 0,
     cout = 0,
     precedent = 0,
+    dessine = 0,
     affiche = 0;
   engine.runRenderLoop(() => {
     const debut = performance.now();
+    // Screens of 120 Hz: a phone that draws twice too much heats up, then slows down.
+    if (mobile && debut - dessine < 15) return;
+    dessine = debut;
     // Behind the menu, a slow machine draws less often so that the menu stays lively.
     if (!active && debut - fini < Math.min(1000, (cout - 12) * 2)) {
       precedent = 0;
@@ -5632,7 +5793,6 @@ export async function init() {
       }
       precedent = debut;
     }
-    reculer();
     if (!active && debut - affiche > 1000) {
       affiche = debut;
       etatRendu();
@@ -5797,6 +5957,9 @@ export async function init() {
     effets,
     coiffes,
     solides: solids,
+    get peuplement() {
+      return peuplement;
+    },
     salir,
     poison,
     damagePlayer,

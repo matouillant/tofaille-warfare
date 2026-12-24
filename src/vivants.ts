@@ -1,3 +1,4 @@
+import { simplifier } from "./alleger";
 import { compter } from "./souffle";
 import {
   AbstractMesh,
@@ -181,13 +182,13 @@ let teintes: Map<string, PBRMaterial>;
 let bras: Mesh, poignet: TransformNode;
 const vivres = new Map<number, Mesh[]>();
 
-function regler(m: PBRMaterial) {
+function regler(m: PBRMaterial, leger = false) {
   m.environmentIntensity = 0.82;
   m.directIntensity = 1.12;
   m.specularIntensity = 0.72;
   m.useRadianceOverAlpha = m.useSpecularOverAlpha = false;
   for (const t of [m.albedoTexture, m.bumpTexture])
-    if (t) t.anisotropicFilteringLevel = 8;
+    if (t) t.anisotropicFilteringLevel = leger ? 2 : 8;
   if (/opacity/.test(m.name)) {
     // Hair cards, eyelashes and the steel mesh of the visor.
     m.transparencyMode = /bucheron/.test(m.name)
@@ -198,7 +199,7 @@ function regler(m: PBRMaterial) {
     m.twoSidedLighting = true;
   } else {
     m.transparencyMode = PBRMaterial.PBRMATERIAL_OPAQUE;
-    m.backFaceCulling = !/plumes|chrome|gilet/.test(m.name);
+    m.backFaceCulling = !/plumes|équipement|gilet/.test(m.name);
     m.twoSidedLighting = !m.backFaceCulling;
   }
 }
@@ -207,14 +208,16 @@ export async function chargerVivants(
   scene: Scene,
   dossier: string,
   liste: Espece[],
+  /** Phones get lighter ones. */
+  leger: boolean,
 ) {
   teintes = new Map();
   await Promise.all([
     ...liste.map(async (nom) => {
       const c = await compter(
-        SceneLoader.LoadAssetContainerAsync(dossier, nom + ".glb", scene),
+        SceneLoader.LoadAssetContainerAsync(dossier + (leger ? "leger/" : ""), nom + ".glb", scene),
       );
-      for (const m of c.materials) if (m instanceof PBRMaterial) regler(m);
+      for (const m of c.materials) if (m instanceof PBRMaterial) regler(m, leger);
       sources.set(nom, c);
     }),
     SceneLoader.ImportMeshAsync("", dossier, "bras.glb", scene).then((r) => {
@@ -239,8 +242,10 @@ export async function chargerVivants(
         if (!w || !(m instanceof Mesh) || !m.getTotalVertices()) continue;
         regler(m.material as PBRMaterial);
         m.setParent(null);
+        if (leger && m.getTotalIndices() > 1800) simplifier(m, 0.3, 0.02);
         m.isVisible = false;
         m.isPickable = false;
+        m.receiveShadows = true;
         vivres.set(w, [...(vivres.get(w) ?? []), m]);
       }
       r.meshes[0].dispose();
@@ -248,13 +253,15 @@ export async function chargerVivants(
   ]);
 }
 /** A provision or the rifle, in game units, ready to be held or set down. */
-export function vivre(w: number, parent: TransformNode) {
+export function vivre(w: number, parent: TransformNode, pose = false) {
   const lot = new TransformNode("Vivre", parent.getScene());
   lot.parent = parent;
   for (const source of vivres.get(w)!) {
-    const m = source.clone(source.name, lot)!;
+    // Those laid on the crates are drawn together.
+    const m = pose ? source.createInstance(source.name) : source.clone(source.name, lot)!;
+    m.parent = lot;
     m.isVisible = true;
-    m.receiveShadows = true;
+    if (!pose) m.receiveShadows = true;
   }
   return lot;
 }
@@ -295,6 +302,8 @@ type Lecture = { groupe: AnimationGroup; poids: number; boucle: boolean };
 /** One skinned creature: gaits chosen from its real speed, blended actions, hit reactions. */
 export class Vivant {
   readonly meshes: AbstractMesh[];
+  /** One plain volume, for the sun only. */
+  readonly ombres: AbstractMesh[];
   private groupes = new Map<string, AnimationGroup>();
   private pile: Lecture[] = [];
   private liberer: () => void;
@@ -331,7 +340,13 @@ export class Vivant {
     for (const n of copie.rootNodes) n.parent = corps;
     this.meshes = root
       .getChildMeshes()
-      .filter((m) => m.name !== "Contact" && m.getTotalVertices() > 0);
+      .filter((m) => !/^(Contact|Ombre)$/.test(m.name) && m.getTotalVertices() > 0);
+    this.ombres = root.getChildMeshes().filter((m) => m.name === "Ombre");
+    for (const m of this.ombres) {
+      m.material!.cullBackFaces = false;
+      m.layerMask = 0;
+      m.isPickable = false;
+    }
     this.ombre = root.getChildMeshes(true).find((m) => m.name === "Contact");
     const nuance = Math.floor(Math.random() * nuances.length);
     for (const m of this.meshes) {
@@ -540,6 +555,17 @@ export class Vivant {
     this.tete?.rotationQuaternion?.multiplyInPlace(
       Quaternion.RotationAxis(LATERAL, 0.36 * onde),
     );
+  }
+  private endormi = false;
+  /** Out of sight, nobody sees it breathe: its joints rest, only its place goes on changing. */
+  dormir(oui: boolean) {
+    oui &&= !this.mort;
+    if (oui === this.endormi && !oui) return;
+    this.endormi = oui;
+    for (const l of this.pile) {
+      if (oui && l.groupe.isPlaying) l.groupe.pause();
+      else if (!oui && l.groupe.isStarted && !l.groupe.isPlaying) l.groupe.restart();
+    }
   }
   dispose() {
     for (const l of this.pile) l.groupe.stop();

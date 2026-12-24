@@ -1,8 +1,9 @@
 import { actif } from "./cave";
+import { silhouette, simplifier, version } from "./alleger";
+import type { Peuplement } from "./peuplement";
 import { compter, essouffle, souffler } from "./souffle";
 import {
   Color3,
-  InstancedMesh,
   Material,
   Mesh,
   MeshoptCompression,
@@ -108,12 +109,16 @@ export function matiere(nom: string, scene: Scene, leger: boolean) {
   return m;
 }
 
+const opaque = (m: Mesh) => !/ (vitre|lumiere|braise|enseigne|paves|parquet)$/.test(m.name);
+/** On a phone, what small things may keep of their triangles. */
+const part = (type: string, n: number) =>
+  n < 150 ? 1 : ({ tuiles: 0.2, fruit: 0.1, plante: 0.35, gres: 0.3, fer: 0.35, roche: 0.4 } as Record<string, number>)[type] ?? 0.45;
 /** Loads one model; its meshes are named after their materials. */
 export async function batir(
   scene: Scene,
   nom: string,
   leger: boolean,
-  ombre: (m: Mesh) => void,
+  ombre?: (m: Mesh) => void,
 ) {
   const { meshes } = await compter(
     SceneLoader.ImportMeshAsync("", assets + "batiments/", nom + ".glb", scene),
@@ -140,10 +145,19 @@ export async function batir(
     m.name = nom + " · " + type;
     m.isPickable = false;
     m.receiveShadows = true;
-    if (!["vitre", "lumiere", "braise", "enseigne", "paves"].includes(type)) ombre(m);
+    if (leger) simplifier(m, part(type, m.getTotalIndices() / 3), 0.012, type === "tuiles");
     pieces.push(m);
   }
   meshes[0].dispose(true);
+  if (ombre) {
+    // One volume for the sun, instead of a dozen pieces.
+    await souffler();
+    const v = silhouette(nom, pieces.filter(opaque), leger ? 0.3 : 1, scene);
+    v.name = "Silhouette";
+    v.parent = racine;
+    v.layerMask = 0;
+    ombre(v);
+  }
   return { racine, pieces };
 }
 
@@ -154,11 +168,29 @@ export async function semer(
   nom: string,
   poses: Pose[],
   leger: boolean,
-  ombre: (m: AbstractMesh) => void = () => {},
+  ombre?: (m: AbstractMesh) => void,
+  /** Stones: scattered in numbers, they are drawn together. */
+  foule?: Peuplement,
 ) {
-  const { pieces } = await batir(scene, nom, leger, () => {}),
-    copies: InstancedMesh[] = [];
-  for (const source of pieces) {
+  const { racine, pieces } = await batir(scene, nom, leger);
+  if (foule && poses.length > 5) {
+    const planter = foule.espece({
+      nom: pieces[0].name,
+      nommee: true,
+      dur: true,
+      maille: 10,
+      etages: [
+        { jusque: leger ? 12 : 30, pieces },
+        { jusque: 400, pieces: pieces.map((m) => version(m, 0.3, 0.1)) },
+      ],
+      ombre: ombre && [silhouette(nom, pieces, 0.3, scene)],
+    });
+    for (const { x, y, z, ry = 0, k = 1 } of poses) planter(x, y, z, k, ry);
+    return;
+  }
+  const volume = ombre && silhouette(nom, pieces.filter(opaque), leger ? 0.3 : 1, scene);
+  if (volume) volume.name = "Silhouette";
+  for (const source of volume ? [...pieces, volume] : pieces) {
     source.isVisible = false;
     for (const { x, y, z, ry = 0, k = 1 } of poses) {
       if (essouffle()) await souffler();
@@ -169,9 +201,11 @@ export async function semer(
       m.rotation.y = ry;
       m.scaling.setAll(k);
       m.freezeWorldMatrix();
-      ombre(m);
-      copies.push(m);
+      if (source === volume) {
+        m.layerMask = 0;
+        ombre!(m);
+      }
     }
   }
-  return copies;
+  racine.setEnabled(true);
 }

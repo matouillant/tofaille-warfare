@@ -167,11 +167,21 @@ export function torrent(scene: Scene, remous: Remous[], leger: boolean) {
   new Torrent(m, masque);
   eau.material = m;
   /** Photographs the finished banks once, for the reflections. */
-  const refleter = (decor: (Mesh | import("@babylonjs/core").AbstractMesh)[]) => {
+  const refleter = (
+    decor: (Mesh | import("@babylonjs/core").AbstractMesh)[],
+    /** Shows the whole forest around while the picture is taken. */
+    montrer: (oui: boolean) => void,
+  ) => {
     const sonde = new ReflectionProbe("Reflets", leger ? 128 : 512, scene, true, true, true);
     sonde.position = new Vector3(3, 0.55, 3.6);
     sonde.renderList!.push(...decor);
     sonde.refreshRate = 0;
+    const image = sonde.cubeTexture;
+    let faces = 0;
+    image.onBeforeBindObservable.addOnce(() => montrer(true));
+    image.onAfterRenderObservable.add(() => {
+      if (++faces === 6) setTimeout(() => montrer(false));
+    });
     const t = sonde.cubeTexture;
     t.boundingBoxSize = new Vector3(70, 60, 30);
     m.reflectionTexture = t;

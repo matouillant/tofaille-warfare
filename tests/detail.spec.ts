@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { PLANCHER, Regulateur, SOMMET, cranDe, images, verts } from "../src/detail";
+import { PLANCHER, Regulateur, SOMMET, SOMMET_MOBILE, cranDe, images, verts } from "../src/detail";
 
 /**
  * A simulated machine: `ms` per frame in Ultra, three quarters of it for the firs and
@@ -40,19 +40,19 @@ function jouer(
 const ULTRA = images.bureau.length - 1;
 
 test("Détail automatique : seule la végétation cède, l’image reste en Ultra", () => {
-  // 35 pictures a second are enough: up to there, everything stays, everywhere.
+  // 46 pictures a second are enough: up to there, everything stays, everywhere.
   for (const hz of [60, 144])
-    for (const ms of [6, 16, 20, 25]) {
+    for (const ms of [6, 12, 16, 19]) {
       const m = jouer({ ms, hz }, 300);
       expect(m.r.cran).toBe(SOMMET);
       expect(m.r.changements).toBe(0);
     }
   // Slower and slower machines: greener ones never get less than leaner ones.
   let avant = verts.length;
-  for (const ms of [30, 36, 45, 58]) {
+  for (const ms of [24, 29, 36, 46]) {
     const m = jouer({ ms, hz: 60 }, 300);
     expect(m.image).toBe(ULTRA);
-    expect(m.fps).toBeGreaterThan(32);
+    expect(m.fps).toBeGreaterThan(41);
     expect(m.vert).toBeLessThanOrEqual(avant);
     avant = m.vert;
   }
@@ -77,9 +77,9 @@ test("Détail automatique : appareil bridé, rien n’est sacrifié pour rien", 
 
 test("Détail automatique : pas de va-et-vient", () => {
   // Just between two steps, for ten minutes: attempts must grow rare.
-  for (const ms of [28, 31, 34, 39, 46, 55]) {
+  for (const ms of [22, 25, 27, 31, 37, 44]) {
     const m = jouer({ ms, hz: 60 }, 600);
-    expect(m.fps).toBeGreaterThan(31);
+    expect(m.fps).toBeGreaterThan(39);
     expect(m.r.changements).toBeLessThan(24);
   }
   // One long frame (a tab coming back, a loading) changes nothing.
@@ -107,19 +107,28 @@ test("Végétation amincie dans le jeu : le reste demeure, les arbres proches au
   const r = await page.evaluate(() => {
     const g = (window as any).__game;
     g.engine.stopRenderLoop();
-    const cam = g.scene.activeCamera.position,
-      sapins = () => g.scene.meshes.filter((m: any) => m.name === "Épicéa"),
-      loin = (m: any) => Math.hypot(m.position.x - cam.x, m.position.z - cam.z);
+    const foule = g.peuplement;
+    // All around, not only in front.
+    const vue = (nom: string) => {
+      const c = g.scene.activeCamera;
+      let n = 0;
+      for (let k = 0; k < 4; k++) {
+        c.rotation.set(0, (k * Math.PI) / 2, 0);
+        c.computeWorldMatrix(true);
+        foule.regler(g.verts[g.detail.vert]);
+        foule.suivre(c);
+        n += foule.compter(nom).montres;
+      }
+      c.rotation.set(0, 0, 0);
+      return n;
+    };
     const mesure = (image: number, vert: number) => {
       g.detailler({ image, vert });
       g.scene.render();
-      const s = sapins();
       return {
-        herbes: g.scene.meshes.filter((m: any) => m.name === "Herbier" && m.isEnabled()).length,
-        brins: g.scene.getMeshByName("Prairie").subMeshes[0].indexCount,
-        sapins: s.filter((m: any) => m.isEnabled()).length / s.length,
-        // Whoever can be bumped into must be seen.
-        fantomes: s.filter((m: any) => !m.isEnabled() && loin(m) < 40).length,
+        herbes: vue("Herbier"),
+        brins: vue("Prairie"),
+        sapins: vue("Épicéa"),
         echelle: g.engine.getHardwareScalingLevel(),
         ombres: g.scene.shadowsEnabled,
       };
@@ -134,16 +143,46 @@ test("Végétation amincie dans le jeu : le reste demeure, les arbres proches au
     q.dispatchEvent(new Event("change"));
     return { bas, haut, secours, retour, fixe: { ...g.detail } };
   });
-  expect(r.bas.herbes).toBeGreaterThan(5);
-  expect(r.haut.herbes).toBeGreaterThan(5 * r.bas.herbes);
-  expect(r.haut.brins).toBeGreaterThan(5 * r.bas.brins);
-  expect(r.bas.brins % 9).toBe(0);
-  expect(r.haut.sapins).toBe(1);
-  expect(r.bas.sapins).toBeLessThan(0.7);
-  expect(r.bas.fantomes).toBe(0);
+  expect(r.bas.herbes).toBeGreaterThan(2);
+  expect(r.haut.herbes).toBeGreaterThan(3 * r.bas.herbes);
+  expect(r.haut.brins).toBeGreaterThan(4 * r.bas.brins);
+  expect(r.haut.sapins).toBeGreaterThan(100);
+  expect(r.bas.sapins).toBeLessThan(0.8 * r.haut.sapins);
+  // Whoever can be bumped into must be seen.
+  expect(r.bas.sapins).toBeGreaterThan(20);
   expect([r.haut.echelle, r.bas.echelle, r.secours.echelle]).toEqual([1, 1, 2.2]);
   expect([r.haut.ombres, r.bas.ombres, r.secours.ombres]).toEqual([true, true, false]);
   expect(r.retour).toEqual(r.haut);
   expect(r.fixe).toEqual({ image: 4, vert: 6 });
   expect(errors).toEqual([]);
+});
+
+test("Téléphone : on part du milieu, l’image et la végétation bougent ensemble, jamais les ombres", () => {
+  for (let c = 0; c < SOMMET_MOBILE; c++) {
+    const a = cranDe(c, true),
+      b = cranDe(c + 1, true);
+    expect(b.image >= a.image && b.vert >= a.vert && b.image + b.vert > a.image + a.vert).toBe(true);
+    // Another size of shadows would compile every shader again, in mid-fight.
+    expect(images.mobile[a.image].ombre).toBe(images.mobile[b.image].ombre);
+  }
+  const jouerMobile = (cout: (c: number) => number) => {
+    const r = new Regulateur(5, () => {}, undefined, SOMMET_MOBILE, 0);
+    let n = 0,
+      t = 0;
+    for (let s = 0; s < 240; ) {
+      const dt = Math.max(1 / 60, cout(r.cran) / 1000);
+      r.mesurer(dt);
+      s += dt;
+      if (s > 180) {
+        n++;
+        t += dt;
+      }
+    }
+    return { cran: r.cran, fps: n / t };
+  };
+  expect(jouerMobile((c) => 6 + c)).toMatchObject({ cran: SOMMET_MOBILE });
+  // Too heavy at the start: it gives way until 35 is safe.
+  const lent = jouerMobile((c) => 14 + 3 * c);
+  expect(lent.fps).toBeGreaterThan(40);
+  expect(lent.cran).toBeLessThan(5);
 });

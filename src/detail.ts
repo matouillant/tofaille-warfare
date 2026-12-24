@@ -63,25 +63,33 @@ export const images = {
     p(1, 2048, 1.04),
     p(1, 4096, 1.04, true),
   ],
-  mobile: [p(2.3, 0), p(2, 1024), p(1.75, 1024), p(1.5, 1536), p(1.3, 1536), p(1.15, 1536), p(1, 1536)],
+  // A phone packs two or three dots in each of these pixels: below 1, the picture sharpens.
+  // The shadows never change: every shader would have to be compiled again, in mid-fight.
+  mobile: [p(1.5, 1024), p(1.25, 1024), p(1.1, 1024), p(0.95, 1024), p(0.82, 1024), p(0.7, 1024), p(0.6, 1024)],
 };
 export type Detail = { image: number; vert: number };
 const HAUT = images.bureau.length - 1;
 /** One single ladder: first everything green, then, below this rung, the picture. */
 export const PLANCHER = HAUT;
 export const SOMMET = PLANCHER + verts.length - 1;
-export const cranDe = (cran: number): Detail => ({
-  image: Math.min(HAUT, cran),
-  vert: Math.max(0, cran - PLANCHER),
-});
+/** On a phone everything counts, and both give way together. */
+const pas: [image: number, vert: number][] = [
+  [0, 0], [1, 1], [2, 1], [2, 2], [3, 3], [3, 4], [4, 5], [5, 6], [5, 7], [6, 8],
+];
+export const SOMMET_MOBILE = pas.length - 1;
+export const cranDe = (cran: number, mobile = false): Detail =>
+  mobile
+    ? { image: pas[cran][0], vert: pas[cran][1] }
+    : { image: Math.min(HAUT, cran), vert: Math.max(0, cran - PLANCHER) };
 
 const FENETRE = 1.2; // seconds of a measure
 export class Regulateur {
   /**
    * Beauty first: nothing is given up as long as the game holds this many frames per
-   * second. Lowered when the device itself is capped.
+   * second. Well above 35, so that a heavy fight never goes under. Lowered when the
+   * device itself is capped.
    */
-  cible = 35;
+  cible = 46;
   fps = 0;
   changements = 0;
   private temps = 0;
@@ -102,10 +110,12 @@ export class Regulateur {
     private appliquer: (cran: number) => void,
     /** Would this step make the shaders compile again? Then it waits for a quiet moment. */
     private lourd: (a: number, b: number) => boolean = () => false,
+    private sommet = SOMMET,
+    private plancher = PLANCHER,
   ) {}
   /** The picture gives way much later than the vegetation. */
   private seuil(cran = this.cran) {
-    return cran > PLANCHER ? this.cible : this.cible * 0.73;
+    return cran > this.plancher ? this.cible : this.cible * 0.8;
   }
   /** The picture has just been interrupted: the next frames mean nothing. */
   pause(s = 1) {
@@ -144,7 +154,7 @@ export class Regulateur {
     if (this.stable > 300) this.peine = 20;
     const suivant = this.cran + 1;
     if (
-      suivant <= SOMMET &&
+      suivant <= this.sommet &&
       this.stable > 6 &&
       this.temps > this.interdit &&
       fps > this.cible * 1.05 &&
@@ -195,7 +205,7 @@ export class Regulateur {
     else this.interdit = Math.max(this.interdit, this.temps + 15);
     this.essai = { sens: -1, avant: fps };
     // Never straight from the vegetation to the picture.
-    this.poser(Math.max(this.cran > PLANCHER ? PLANCHER : 0, this.cran - pas));
+    this.poser(Math.max(this.cran > this.plancher ? this.plancher : 0, this.cran - pas));
   }
   private poser(cran: number) {
     this.cran = cran;

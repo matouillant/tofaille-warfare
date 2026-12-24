@@ -1,7 +1,6 @@
 import { compter, essouffle, souffler } from "./souffle";
 import {
   Color3,
-  InstancedMesh,
   MaterialPluginBase,
   Mesh,
   PBRMaterial,
@@ -13,6 +12,9 @@ import {
   VertexData,
 } from "@babylonjs/core";
 import { mill, mountain, terrain } from "./maps";
+import { eclaircir, silhouette, version } from "./alleger";
+import { heure, passage } from "./nuages";
+import type { Peuplement } from "./peuplement";
 const assets = import.meta.env.BASE_URL + "assets/";
 const TAILLE = 2048; // of the foliage sheet, in pixels
 /** Direction the sunlight travels; the same as the light of the scene. */
@@ -23,9 +25,8 @@ export class Rameaux extends MaterialPluginBase {
   temps = 0;
   constructor(material: PBRMaterial) {
     super(material, "Rameaux", 160, {}, true, true);
-    const debut = performance.now();
     material.getScene().onBeforeRenderObservable.add(() => {
-      this.temps = ((performance.now() - debut) / 1000) % 1000;
+      this.temps = heure();
     });
   }
   isCompatible() {
@@ -77,6 +78,9 @@ export class Rameaux extends MaterialPluginBase {
         // The scanned needles are nearly black up close: keep some green in the shade.
         surfaceAlbedo = max(surfaceAlbedo, ${v3}(0.024, 0.040, 0.013));
       `,
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: `${passage(gpu ? "fragmentInputs.vPositionW" : "vPositionW", gpu ? "uniforms.vent" : "vent", gpu)}
+        surfaceAlbedo = surfaceAlbedo*nuage;
+      `,
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
         ${l} contre = max(0.0, dot(viewDirectionW, ${v3}(${SOLEIL.map(f)})));
         finalEmissive = finalEmissive + surfaceAlbedo*${v3}(1.0,0.93,0.55)*(0.10 + 1.15*contre*contre);
@@ -114,7 +118,6 @@ export type Plantation = {
   tirage: (graine: number) => Tirage;
   libre: (x: number, z: number, marge: number) => boolean;
   tronc: (x: number, z: number, r: number, y: number, h: number) => void;
-  ombre: (m: InstancedMesh) => void;
   leger: boolean; // software rendering or phone
   logiciel: boolean;
 };
@@ -125,7 +128,7 @@ const essences = {
 };
 type Essence = keyof typeof essences;
 
-export async function planter(scene: Scene, p: Plantation) {
+export async function planter(scene: Scene, foule: Peuplement, p: Plantation) {
   const image = (n: string, couleur = true) => {
     const t = new Texture(assets + "foret/" + n, scene, false, false);
     t.gammaSpace = couleur;
@@ -178,34 +181,51 @@ export async function planter(scene: Scene, p: Plantation) {
     m.scaling.setAll(1);
     m.material?.dispose();
     m.material = m.name.endsWith("tronc") ? ecorce : feuilles;
-    m.isVisible = false;
+    m.setEnabled(false);
     m.isPickable = false;
     m.receiveShadows = true;
     modele.set(m.name, m);
   }
   meshes[0].dispose(true);
-  const proche = p.logiciel ? 9 : p.leger ? 16 : 34;
-  for (const e of Object.keys(essences))
-    for (const piece of ["tronc", "feuilles"])
-      modele.get(e + "0_" + piece)!.addLODLevel(
-        proche * (e === "jeune" ? 0.7 : 1),
-        modele.get(e + "1_" + piece)!,
-      );
+  // Three distances for every fir; the sun is content with the plainest.
+  const especes = Object.fromEntries(
+    (Object.keys(essences) as Essence[]).map((e) => {
+      const petit = e === "jeune" ? 0.7 : 1,
+        [tronc0, tronc1, bras0, bras1] = ["0_tronc", "1_tronc", "0_feuilles", "1_feuilles"].map((n) => modele.get(e + n)!),
+        etage = (d: number, m: Mesh) => ({ jusque: d * petit, pieces: [m] });
+      return [
+        e,
+        [
+          foule.espece({
+            nom: "Épicéa",
+            souple: "sapins",
+            dur: true,
+            etages: p.leger
+              ? [etage(22, version(tronc1, 0.6, 0.02)), etage(1e4, version(tronc1, 0.25, 0.1))]
+              : [etage(40, version(tronc0, 1)), etage(1e4, version(tronc1, 1))],
+            ombre: [silhouette("Tronc", [tronc1], 0.4, scene)],
+          }),
+          foule.espece({
+            nom: "Branches",
+            souple: "sapins",
+            etages: p.leger
+              ? [
+                  etage(9, version(bras0, 1)),
+                  etage(30, version(bras1, 1)),
+                  etage(1e4, eclaircir(bras1, 0.45, 0.8)),
+                ]
+              : [etage(46, version(bras0, 1)), etage(1e4, version(bras1, 1))],
+            ombre: [p.leger ? eclaircir(bras1, 0.4, 0.8) : version(bras1, 1)],
+          }),
+        ],
+      ];
+    }),
+  ) as Record<Essence, ReturnType<Peuplement["espece"]>[]>;
   const arbre = (e: Essence, x: number, z: number, h: number, rot: number) => {
     const { h: H, r } = essences[e],
       k = h / H,
-      y = terrain(x, z) - 0.1 * k,
-      loin = Math.hypot(x, z);
-    for (const piece of ["tronc", "feuilles"]) {
-      const m = modele.get(e + "0_" + piece)!.createInstance("Épicéa");
-      m.position.set(x, y, z);
-      m.scaling.setAll(k);
-      m.rotation.y = rot;
-      m.isVisible = true;
-      m.isPickable = false;
-      m.freezeWorldMatrix();
-      if (loin < 105) p.ombre(m);
-    }
+      y = terrain(x, z) - 0.1 * k;
+    for (const planter of especes[e]) planter(x, y, z, k, rot);
     p.tronc(x, z, r * k, y, h);
   };
   // The edge of the clearing, then the forest itself, denser with distance.
@@ -232,7 +252,17 @@ export async function planter(scene: Scene, p: Plantation) {
       e === "jeune" ? t(2.4, 8) : t(14, 27) * (mountain ? Math.max(0.5, 1 - r / 190) : 1);
     arbre(e, x, z, h, t(0, 6.283));
   }
-  const semis = p.tirage(411);
+  const semis = p.tirage(411),
+    petits = foule.espece({
+      nom: "Semis",
+      souple: "plantes",
+      etages: p.leger
+        ? [{ jusque: 45, pieces: [eclaircir(modele.get("jeune1_feuilles")!, 0.45, 0.8)] }]
+        : [
+            { jusque: 25, pieces: [version(modele.get("jeune1_feuilles")!, 1)] },
+            { jusque: 90, pieces: [eclaircir(modele.get("jeune1_feuilles")!, 0.5, 0.8)] },
+          ],
+    });
   for (let i = 0; i < (p.logiciel ? 24 : p.leger ? 60 : 190); i++) {
     if (essouffle()) await souffler();
     const a = semis(0, 6.283),
@@ -241,13 +271,7 @@ export async function planter(scene: Scene, p: Plantation) {
       z = Math.cos(a) * r,
       h = semis(0.45, 1.5);
     if (!p.libre(x, z, 0.8)) continue;
-    const m = modele.get("jeune1_feuilles")!.createInstance("Semis");
-    m.position.set(x, terrain(x, z) - 0.04, z);
-    m.scaling.setAll(h / essences.jeune.h);
-    m.rotation.y = a * 5;
-    m.isVisible = true;
-    m.isPickable = false;
-    m.freezeWorldMatrix();
+    petits(x, terrain(x, z) - 0.04, z, h / essences.jeune.h, a * 5);
   }
   await lointain(scene, p.tirage(757), p.leger, image("lointain.webp"));
 }

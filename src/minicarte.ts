@@ -72,6 +72,8 @@ export function placer(o: { x: number; z: number; cap: number }, x: number, z: n
     k = Math.max(Math.abs(u), Math.abs(v)) / 0.92;
   return k > 1 ? { u: u / k, v: v / k, bord: true } : { u, v, bord: false };
 }
+let tour = 0,
+  large = 0;
 export function dessiner(
   toile: HTMLCanvasElement,
   fond: HTMLCanvasElement | undefined,
@@ -79,7 +81,8 @@ export function dessiner(
   points: Point[],
 ) {
   // Sharp on every screen, without redrawing more than needed.
-  const cote = Math.round(toile.clientWidth * Math.min(2, devicePixelRatio || 1));
+  if (!(tour++ % 40)) large = toile.clientWidth;
+  const cote = Math.round(large * Math.min(2, devicePixelRatio || 1));
   if (!cote) return;
   if (toile.width !== cote) toile.width = toile.height = cote;
   const c = toile.getContext("2d")!,

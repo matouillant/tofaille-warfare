@@ -1,4 +1,5 @@
 import { type AbstractMesh, Matrix, Mesh, type Scene, Vector3, VertexData } from "@babylonjs/core";
+import type { Support } from "./peuplement";
 
 type Forme = { p: ArrayLike<number>; n: ArrayLike<number>; ix: ArrayLike<number> };
 
@@ -12,6 +13,8 @@ export class Parois {
   constructor(
     private scene: Scene,
     private meshes: AbstractMesh[],
+    /** Boulders and trunks, which are not meshes of the scene. */
+    private semes: (p: Vector3, r: number) => Support[],
   ) {
     this.support = new Mesh("Support", scene);
     this.support.isVisible = false;
@@ -33,20 +36,23 @@ export class Parois {
     }
     return f;
   }
-  private autour(q: Vector3, r: number) {
-    return this.meshes.filter((m) => {
+  private autour(q: Vector3, r: number): { m: AbstractMesh; w: Matrix }[] {
+    const l = this.meshes.filter((m) => {
       if (m.isDisposed() || !m.isEnabled()) return false;
       const { minimumWorld: u, maximumWorld: v } = m.getBoundingInfo().boundingBox;
       return q.x > u.x - r && q.x < v.x + r && q.y > u.y - r && q.y < v.y + r && q.z > u.z - r && q.z < v.z + r;
     });
+    return [
+      ...l.map((m) => ({ m, w: m.computeWorldMatrix(true) })),
+      ...this.semes(q, r).map(({ forme, w }) => ({ m: forme, w })),
+    ];
   }
   /** First surface met from `a` along the unit vector `dir`, no further than `l`. */
   toucher(a: Vector3, dir: Vector3, l: number) {
     let loin = l,
       n: Vector3 | undefined;
-    for (const m of this.autour(a.add(dir.scale(l / 2)), l / 2)) {
+    for (const { m, w } of this.autour(a.add(dir.scale(l / 2)), l / 2)) {
       const { p, ix } = this.forme(m),
-        w = m.computeWorldMatrix(true),
         inv = Matrix.Invert(w),
         o = Vector3.TransformCoordinates(a, inv),
         // Not normalized: distances along it stay in metres.
@@ -83,9 +89,8 @@ export class Parois {
       ns: number[] = [],
       v = new Vector3(),
       s = new Vector3();
-    for (const m of this.autour(q, r)) {
+    for (const { m, w } of this.autour(q, r)) {
       const { p, n: np, ix } = this.forme(m),
-        w = m.computeWorldMatrix(true),
         inv = Matrix.Invert(w),
         o = Vector3.TransformCoordinates(q, inv);
       w.decompose(s);
