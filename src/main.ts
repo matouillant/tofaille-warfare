@@ -39,6 +39,7 @@ import {
   ecouter,
   nappe,
   prechauffer,
+  preparerCri,
   reveiller,
   silence,
   son,
@@ -1503,6 +1504,7 @@ function couronner(corps: Vivant, cape = true) {
 }
 function acteur(kind: number, root: TransformNode, boss?: Patron, dossard = false, mini = false): Enemy {
   const f = fiches[kind];
+  preparerCri(roleAdverse(kind, boss));
   const corps = new Vivant(dossard ? "dossard24" : f.espece, root, scene, boss?.echelle ?? (mini ? MIGNON.echelle : 1));
   // The King's guard wears the crown too: he is the only boss of that species.
   if (boss?.couronne || (mini && kind === 1)) couronner(corps, !mini);
@@ -1544,8 +1546,9 @@ function acteur(kind: number, root: TransformNode, boss?: Patron, dossard = fals
   };
 }
 const taille = (e: Enemy) => e.boss?.echelle ?? (e.mini ? MIGNON.echelle : 1);
-const voixDe = (e: Enemy) =>
-  e.boss && (e.kind === 1 || e.kind === 2) ? "patron" : fiches[e.kind].espece;
+const roleAdverse = (kind: number, boss?: Patron) =>
+  boss && (kind === 1 || kind === 2) ? "patron" : fiches[kind].espece;
+const voixDe = (e: Enemy) => roleAdverse(e.kind, e.boss);
 const grave = (e: Enemy) => (e.mini ? 1.32 : e.boss ? (voixDe(e) === "patron" ? 1 : 0.8) : 1);
 // Emit a single reaction on entry, including on the other players' machines.
 function sentir(e: Enemy, odeur: Enemy["odeur"]) {
@@ -5535,7 +5538,7 @@ function begin() {
   void resterAllume(true);
   silence(false);
   prechauffer(
-    "tir verrou explosion1 explosion2 corps1 corps2 tete1 tete2 terre1 terre2 bois1 bois2 pierre1 ecrase1 ecrase2 lancer1 lancer2 pas1 pas2 pas3 pas4 vague boss voix21_communes".split(" "),
+    "tir verrou explosion1 explosion2 corps1 corps2 tete1 tete2 terre1 terre2 bois1 bois2 pierre1 ecrase1 ecrase2 lancer1 lancer2 pas1 pas2 pas3 pas4 vague boss".split(" "),
   );
   nappe("ambiance_foret", 0.32);
   if (mill) nappe("ambiance_eau", 0.2);

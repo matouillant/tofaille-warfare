@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.34.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.35.
 
 ## Jouer
 
@@ -130,19 +130,19 @@ La fumée empêche les nouveaux tirs à distance quand tu es dedans. Le cercle j
 
 ## Voix des personnages
 
-Dans **Réglages et aide**, choisis un personnage et clique plusieurs fois sur **Écouter** pour entendre ses réactions. Le curseur **Voix** règle uniquement les dialogues. Le navigateur conserve ce réglage sur cet appareil.
+Dans **Réglages et aide**, choisis un personnage puis clique sur **Écouter**. Le premier extrait est un cri d’attaque. Les clics suivants font entendre la provocation, l’impact, le lard, le munster et la défaite. Le curseur **Voix** règle le volume de ces effets sur cet appareil.
 
-Les six personnages disposent chacun de 19 répliques françaises. Les bûcherons en ont deux de plus, de vrais enregistrements : « Ferme ta gueule ! » quand ils te repèrent ou attaquent, « Putain de merde ! » quand ils prennent un coup ou tombent. Ces deux-là sortent deux fois plus souvent que les autres. À l’attaque, les six partagent en plus six extraits de la série Kaamelott (`scripts/vivants/communes.py`), tirés six fois sur dix (quatre pour les bûcherons). Le traileur cherche le ravitaillement, le bûcheron s’inquiète pour son casque et le patron donne des ordres. Les phrases changent selon la situation, y compris quand le lard attire un adversaire ou qu’il entre dans un nuage de munster.
+Les six adversaires humains ont 107 réactions sans paroles. Chacun a cinq ou six cris d’attaque, quatre réactions aux coups et plusieurs variantes pour chaque autre situation. Le jeu épuise les variantes d’une action avant de recommencer. Un coup interrompt la provocation ou la charge du personnage touché. Sa chute prend ensuite la priorité. Les autres adversaires attendent en général leur tour pour éviter une cacophonie.
 
 ## Rendu et sons
 
-Tous les sons sont mis au même niveau par `scripts/vivants/volumes.py`, famille par famille, à relancer après tout ajout. Les vrais enregistrements et les extraits passent un peu au-dessus, et les bruitages baissent quand quelqu’un parle.
+Tous les sons sont mis au même niveau par `scripts/vivants/volumes.py`, famille par famille, à relancer après tout ajout. Les cris de combat ressortent davantage que les provocations. Les bruitages baissent légèrement pendant un cri.
 
 Sur un PC équipé d’une carte graphique dédiée, sélectionner **Ultra PC** dans **Réglages et aide**. Une carte d’ombre de 4 096 pixels suit le joueur partout dans la vallée. Le soleil est au même endroit dans le ciel, dans les reflets et pour les ombres. S’y ajoute une occlusion ambiante sur les appareils compatibles. Les modes allégés réduisent la résolution du rendu et les effets.
 
 Les personnages et les animaux sont de vrais modèles 3D riggés, issus de la bibliothèque Microsoft Rocketbox : visages et vêtements en haute définition, relief et rugosité, trois nuances de tenue par rôle. La marche, la course et l’attente des humains viennent de captures de mouvement. L’allure suit la distance réellement parcourue, avec un fondu entre chaque animation. Les coups partent avant l’impact pour que la hache touche au moment des dégâts, le buste encaisse les tirs et les corps tombent en suivant la pente.
 
-Le marcaire porte un feutre élargi, une moustache courbe liée au squelette et un gilet tacheté dont le motif suit les mouvements. Sur ordinateur, les visages proches clignent des yeux, réagissent aux impacts et articulent selon l’amplitude des répliques. Le téléphone conserve le costume et une moustache simplifiée. Les gestes varient en amplitude et en rotation selon la provision et la vitesse de visée. Le départ du projectile reste au même instant.
+Le marcaire porte un feutre élargi, une moustache courbe liée au squelette et un gilet tacheté dont le motif suit les mouvements. Sur ordinateur, les visages proches clignent des yeux, réagissent aux impacts et articulent selon l’amplitude des cris. Le téléphone conserve le costume et une moustache simplifiée. Les gestes varient en amplitude et en rotation selon la provision et la vitesse de visée. Le départ du projectile reste au même instant.
 
 Le chamois marche, trotte, galope en charge et donne un coup de tête. Le cochon fouille le sol, se promène et détale quand il est touché. Les doigts du joueur se referment sur chaque objet : `scripts/vivants/bras.py` les plie articulation par articulation jusqu’au contact.
 
@@ -178,19 +178,18 @@ Les modèles et textures sont versionnés dans `public/assets`. La compilation a
 
 Babylon.js, TypeScript, Vite, WebGPU, WebGL 2 et Havok. Modèles et textures de [Poly Haven](https://polyhaven.com/license) sous CC0. Personnages, animaux et captures de mouvement adaptés de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) © 2020 Microsoft sous licence MIT. `scripts/vivants/construire.sh` les reconstruit avec Blender (module Python `bpy`), ainsi que les bruitages. Voir public/CREDITS.txt.
 
-### Régénérer les voix (facultatif)
+### Montage des cris
 
-Les six fichiers MP3 et leurs repères sont versionnés. Le navigateur décode chaque banque à la demande. Aucune synthèse en ligne ne tourne pendant le jeu.
+Les six banques mono `voix35_*.mp3` sont déjà mixées et versionnées. Le jeu charge une banque quand le personnage apparaît. Les durées et positions dans `src/reperes.json` sont en millisecondes. Le troisième nombre règle le gain de chaque extrait. Aucune synthèse vocale ne tourne en jeu.
 
-Les textes et les timbres sont définis dans `scripts/vivants/repliques.json`. Dans un environnement Python 3.12 avec FFmpeg disponible, lancer depuis la racine du dépôt les commandes suivantes.
+Le remontage facultatif nécessite FFmpeg, NumPy, SciPy et les prises WAV originales privées. Pour chaque rôle, les trois sessions se nomment par exemple `marcaire.wav`, `marcaire2.wav` et `marcaire3.wav`. Dans `scripts/vivants/cris.json`, chaque découpe indique le numéro de session, le début et la fin en centièmes de seconde. Pour remplacer une prise, adapter ces repères puis lancer les deux commandes depuis la racine.
 
 ```sh
-pip install 'pocket-tts==4.0.1' 'tokenizers==0.22.2' soundfile praat-parselmouth scipy
 python scripts/vivants/voix.py .vivants/prises
+python scripts/vivants/volumes.py
 ```
 
-Le modèle français et les voix prédéfinies sont téléchargés au premier lancement. Pour refaire le mixage à partir des enregistrements locaux, ajouter `--mix-only`. Publier ensemble les MP3 et `src/reperes.json` après écoute des prises.
-
+Publier ensemble les MP3, les découpes et les repères après écoute.
 
 ## Tests
 

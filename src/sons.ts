@@ -1,8 +1,7 @@
-import communes from "./communes.json";
 import reperes from "./reperes.json";
 import volumes from "./volumes.json";
 import { actif } from "./cave";
-import { choisir, partCommune } from "./tirage";
+import { choisir } from "./tirage";
 import type { Vector3 } from "@babylonjs/core";
 // Types only: the home page uses this file before the 3D engine is there.
 const ecart = (a: Vector3, b: { x: number; y: number; z: number }) =>
@@ -217,7 +216,7 @@ export const cris: Record<string, Cri> = {
 type Role = keyof typeof reperes;
 type Situation = keyof (typeof reperes)[Role];
 type Dialogue = {
-  origine:number;
+  origine: number;
   source: AudioBufferSourceNode;
   gain: GainNode;
   position?: Vector3;
@@ -231,7 +230,13 @@ let demande = 0,
   niveau = 0.85;
 let bus: GainNode | undefined;
 
-const repliquesCommunes = Object.values(communes);
+const priorite = { repos: 0, lard: 1, munster: 1, attaque: 2, mal: 3, fin: 4 };
+let reservation: { position: Vector3; situation: Situation; debut: number } | undefined;
+
+export function preparerCri(qui: string) {
+  if (niveau && ctx && distribution(qui)) void tampon("voix35_" + qui);
+}
+
 function placer(pan: PannerNode, p: Vector3) {
   pan.positionX.value = p.x;
   pan.positionY.value = p.y + 1.55;
@@ -241,8 +246,12 @@ function placer(pan: PannerNode, p: Vector3) {
 export function couperVoix() {
   demande++;
   libre = 0;
+  reservation = undefined;
   if (!ctx || !enCours) return;
   const t = ctx.currentTime;
+  fond.gain.cancelScheduledValues(t);
+  fond.gain.setTargetAtTime(1, t, 0.08);
+  enCours.gain.gain.cancelScheduledValues(t);
   enCours.gain.gain.setTargetAtTime(0, t, 0.008);
   enCours.source.stop(t + 0.04);
   enCours = undefined;
@@ -260,24 +269,28 @@ async function parler(
   if (position) {
     const distance = ecart(position, oreille.p);
     if (distance > (situation === "repos" ? 27 : 42)) return false;
-    // A fallen enemy cannot finish a taunt. Other speakers wait their turn.
-    if (situation === "fin" && enCours?.position === position) couperVoix();
-    if (debut < libre) return false;
-    libre = debut + 0.9;
+    // A hit can break a charge, even while its clip is still loading.
+    // Avoid chopping up overlapping shouts in a crowd.
+    const avant = reservation;
+    if (debut < libre && avant) {
+      const meme = avant.position === position;
+      const urgent = priorite[situation] > priorite[avant.situation];
+      const proche = distance < 14 && debut - avant.debut > 0.23;
+      if (!urgent || !(meme || (proche && priorite[avant.situation] < 2))) return false;
+      couperVoix();
+    }
+    reservation = { position, situation, debut };
+    libre = debut + 0.55;
   } else couperVoix();
   const id = ++demande;
-  const commune = situation === "attaque" && Math.random() < partCommune(role);
-  const b = await tampon(commune ? "voix21_communes" : "voix14_" + role);
-  if (!b || demande !== id || !niveau) return false;
-  if (
-    position &&
-    (audio.state !== "running" || audio.currentTime - debut > 0.9)
-  )
+  const b = await tampon("voix35_" + role);
+  if (demande !== id || !niveau) return false;
+  if (!b || (position && (audio.state !== "running" || audio.currentTime - debut > 0.55))) {
+    reservation = undefined;
+    libre = 0;
     return false;
-  // One bag for everybody: no two rivals in a row shout the same thing.
-  const [offset, duree, juste = 1] = commune
-    ? choisir("communes", repliquesCommunes)
-    : choisir(role + situation, reperes[role][situation]);
+  }
+  const [offset, duree, juste = 1] = choisir(role + situation, reperes[role][situation]);
   const source = audio.createBufferSource();
   const gain = audio.createGain();
   if (!bus) {
@@ -290,7 +303,7 @@ async function parler(
   const t = audio.currentTime;
   const fin = t + duree / 1000;
   fond.gain.cancelScheduledValues(t);
-  fond.gain.setTargetAtTime(0.62, t, 0.05);
+  fond.gain.setTargetAtTime(0.8, t, 0.035);
   fond.gain.setTargetAtTime(1, fin, 0.25);
   gain.gain.setValueAtTime(0, t);
   gain.gain.linearRampToValueAtTime(volume, t + 0.008);
@@ -308,7 +321,7 @@ async function parler(
     pan.connect(bus);
   } else gain.connect(bus);
   enCours = { source, gain, position, pan, origine:t-offset/1000 };
-  libre = fin + (situation === "repos" ? 1.6 : 0.55);
+  libre = fin + (situation === "repos" ? 1 : 0.26);
   source.onended = () => {
     source.disconnect();
     gain.disconnect();
@@ -366,8 +379,8 @@ export function reglerVoix() {
     } catch {}
   };
   const scenes: Situation[] = [
-    "repos",
     "attaque",
+    "repos",
     "mal",
     "lard",
     "munster",
@@ -384,7 +397,10 @@ export function reglerVoix() {
     reveiller();
     erreur.textContent = "";
     bouton.disabled = true;
-    const ok = await parler(choix.value, scenes[tour++ % scenes.length]);
+    const scene = scenes[tour++ % scenes.length];
+    const ok = await parler(choix.value, scene);
+    const noms = { attaque: "Attaque", repos: "Provocation", mal: "Impact", lard: "Lard", munster: "Munster", fin: "Défaite" };
+    if (ok) erreur.textContent = noms[scene];
     bouton.disabled = !niveau;
     if (!ok && niveau && tour && !document.getElementById("overlay")!.hidden)
       erreur.textContent = "Extrait indisponible. Réessaie dans un instant.";

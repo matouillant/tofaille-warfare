@@ -1,5 +1,4 @@
 import { test, expect, type Page } from "@playwright/test";
-import communes from "../src/communes.json" with { type: "json" };
 import reperes from "../src/reperes.json" with { type: "json" };
 
 const pret = (p: Page) => expect(p.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
@@ -52,10 +51,8 @@ test("PC : l’arme ramassée va dans le sac, sa touche la prend en main", async
   await expect(page.locator("#weaponName")).toContainText("tofailles");
 });
 
-test("Répliques : les vrais enregistrements ressortent autant que les autres", async ({ page }) => {
+test("Cris : niveau cohérent des attaques et des impacts des six personnages", async ({ page }) => {
   await page.goto("/");
-  const bucheron = reperes.bucheron,
-    vraies = [bucheron.repos.at(-1)!, bucheron.mal.at(-1)!];
   /** Loudest 0.4 s of each line once its gain is applied, in decibels. */
   const niveaux = (banque: string, prises: number[][]) =>
     page.evaluate(
@@ -75,11 +72,12 @@ test("Répliques : les vrais enregistrements ressortent autant que les autres", 
       },
       [banque, prises] as const,
     );
-  const autres = await niveaux("voix14_bucheron", Object.values(bucheron).flatMap((q) => q.filter((p) => !vraies.some((v) => v[0] === p[0])))),
-    reelles = [...(await niveaux("voix14_bucheron", vraies)), ...(await niveaux("voix21_communes", Object.values(communes)))],
-    moyenne = (q: number[]) => q.reduce((a, b) => a + b) / q.length;
-  expect(Math.max(...autres) - Math.min(...autres)).toBeLessThan(7);
-  for (const n of reelles) expect(n).toBeGreaterThan(moyenne(autres));
+  for (const [role, scenes] of Object.entries(reperes)) {
+    const db = await niveaux("voix35_" + role, [...scenes.attaque, ...scenes.mal]);
+    expect(Math.max(...db) - Math.min(...db)).toBeLessThan(6);
+    expect(Math.min(...db)).toBeGreaterThan(-18);
+    expect(Math.max(...db)).toBeLessThan(-8);
+  }
 });
 
 test("Salon : arrêter, changer de jeu, relancer, changer de carte, toujours ensemble", async ({ browser }) => {

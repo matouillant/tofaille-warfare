@@ -1,10 +1,4 @@
-"""Levels every sound of the game: run it after voix.py, communes.py or sons.py.
-
-Measures the loudest 400 ms of each sound as the ear hears them (EBU R128), and writes the
-gain that brings it to the level of its family:
-- src/volumes.json: one gain per file;
-- src/reperes.json, src/communes.json: a third number for each spoken line.
-"""
+"""Level game effects and each individual cry by their loudest 400 ms (EBU R128)."""
 import json
 import re
 import subprocess
@@ -12,9 +6,8 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[2]
 SONS = RACINE / "public/assets/sons"
-# Loudness aimed at, in LUFS. The real recordings are heard through a poor microphone:
-# at the same measure they still seem further away than the others.
-VOIX, REEL = -12.5, -9.0
+# LUFS. Aggressive attacks stand out. Idle calls and food cues stay in the background.
+CRIS = dict(attaque=-13, mal=-14, fin=-14, repos=-16, lard=-16, munster=-16)
 FAMILLES = [
     (r"ambiance_", None),  # already set by hand, in the background
     (r"explosion|^tir$|boss|vague|record", -12.0),
@@ -48,18 +41,11 @@ for f in sorted(SONS.glob("*.mp3")):
         volumes[f.stem] = gain(fort(f), cible)
 (RACINE / "src/volumes.json").write_text(json.dumps(volumes, indent=1) + "\n")
 
-chemin = RACINE / "src/communes.json"
-communes = json.loads(chemin.read_text())
-for nom, (d, l, *_) in communes.items():
-    communes[nom] = [d, l, gain(fort(SONS / "voix21_communes.mp3", d, l), REEL)]
-chemin.write_text(json.dumps(communes, indent=2) + "\n")
-
 chemin = RACINE / "src/reperes.json"
 reperes = json.loads(chemin.read_text())
 for role, scenes in reperes.items():
     for scene, prises in scenes.items():
         for i, (d, l, *_) in enumerate(prises):
-            # The last line of these scenes is a real recording (voix.py).
-            reel = role == "bucheron" and scene in ("repos", "attaque", "mal", "fin") and i == len(prises) - 1
-            prises[i] = [d, l, gain(fort(SONS / f"voix14_{role}.mp3", d, l), REEL if reel else VOIX)]
+            mesure = fort(SONS / f"voix35_{role}.mp3", d, l)
+            prises[i] = [d, l, gain(mesure, CRIS[scene])]
 chemin.write_text(json.dumps(reperes, indent=2) + "\n")

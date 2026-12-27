@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import reperes from "../src/reperes.json" with { type: "json" };
 import { choisir } from "../src/tirage";
-import textes from "../scripts/vivants/repliques.json" with { type: "json" };
+import coupes from "../scripts/vivants/cris.json" with { type: "json" };
 
 test("Accueil, écoute des six personnages et réaction au lard", async ({
   page,
@@ -39,10 +39,10 @@ test("Accueil, écoute des six personnages et réaction au lard", async ({
       .poll(async () => (await prises()).length, { timeout: 10000 })
       .toBe(i + 1);
     const [dur, offset] = (await prises())[i];
-    expect(reperes[role].repos.map(([t]) => t / 1000)).toContain(offset);
+    expect(reperes[role].attaque.map(([t]) => t / 1000)).toContain(offset);
     for (const [name, clips] of Object.entries(reperes[role])) {
       expect(clips.length).toBe(
-        textes[role][name as keyof typeof reperes.marcaire].length,
+        coupes[role][name as keyof typeof reperes.marcaire].length,
       );
       for (const [start, length] of clips) {
         expect(length).toBeGreaterThan(180);
@@ -77,63 +77,46 @@ test("Accueil, écoute des six personnages et réaction au lard", async ({
     .toBe(true);
 });
 
-for (const { texte, scenes, syllabes } of [
-  { texte: "Ferme ta gueule !", scenes: ["repos", "attaque"], syllabes: [[260, 560], [780, 900], [1030, 1430]] },
-  { texte: "Putain de merde !", scenes: ["mal", "fin"], syllabes: [[270, 370], [860, 990], [1320, 2540]] },
-] as const)
-  test("Bûcherons, vraie réplique enregistrée : " + texte, async ({ page }) => {
-    await page.goto("/?libre&carte=scierie");
-    const [debut, duree] = reperes.bucheron[scenes[0]].at(-1)!;
-    for (const s of scenes) {
-      expect(reperes.bucheron[s].at(-1)).toEqual([debut, duree, expect.any(Number)]);
-      expect(textes.bucheron[s].at(-1)).toBe(texte);
+test("Cris : toutes les variantes avant de recommencer, sans doublon entre deux séries", () => {
+  for (const [role, scenes] of Object.entries(reperes)) {
+    const offsets = Object.values(scenes).flat().map(([d]) => d);
+    expect(new Set(offsets).size).toBe(offsets.length);
+    for (const [scene, prises] of Object.entries(scenes)) {
+      expect(prises.length).toBeGreaterThanOrEqual(scene === "attaque" ? 5 : 2);
+      let avant = -1;
+      for (let i = 0; i < 10; i++) {
+        const serie = new Set<number>();
+        for (const _ of prises) {
+          const [debut] = choisir(role + scene, prises);
+          expect(debut).not.toBe(avant);
+          avant = debut;
+          serie.add(debut);
+        }
+        expect(serie.size).toBe(prises.length);
+      }
     }
-    // As decoded by the browser: the syllables where expected, silence all around.
-    const r = await page.evaluate(
-      async ({ debut, duree, syllabes }) => {
-        const c = new OfflineAudioContext(1, 1, 24000),
-          b = await c.decodeAudioData(
-            await (await fetch("./assets/sons/voix14_bucheron.mp3")).arrayBuffer(),
-          ),
-          x = b.getChannelData(0),
-          force = (de: number, a: number) => {
-            let s = 0;
-            const i = Math.round(de * 24),
-              j = Math.round(a * 24);
-            for (let k = i; k < j; k++) s += x[k] ** 2;
-            return Math.sqrt(s / (j - i));
-          };
-        return {
-          avant: force(debut - 150, debut - 20),
-          syllabes: syllabes.map(([a, z]) => force(debut + a, debut + z)),
-          apres: force(debut + duree + 20, debut + duree + 150),
-          // The lines that were there before have not moved.
-          premiere: force(100, 1887),
-        };
-      },
-      { debut, duree, syllabes },
-    );
-    expect(r.avant).toBeLessThan(0.003);
-    expect(r.apres).toBeLessThan(0.003);
-    for (const s of r.syllabes) expect(s).toBeGreaterThan(0.08);
-    expect(Math.max(...r.syllabes) / r.premiere).toBeLessThan(2.5);
-  });
+  }
+});
 
-test("Voix : les deux vrais enregistrements reviennent plus souvent, jamais deux fois de suite", () => {
-  for (const scene of ["repos", "attaque", "mal", "fin"] as const) {
-    const prises = reperes.bucheron[scene],
-      compte = new Map<number, number>();
-    let avant = -1;
-    for (let i = 0; i < 6000; i++) {
-      const [debut] = choisir("essai" + scene, prises);
-      expect(debut).not.toBe(avant);
-      avant = debut;
-      compte.set(debut, (compte.get(debut) ?? 0) + 1);
-    }
-    const vedette = compte.get(prises.at(-1)![0])!;
-    for (const [debut] of prises.slice(0, -1)) {
-      expect(vedette / compte.get(debut)!).toBeGreaterThan(1.8);
-      expect(vedette / compte.get(debut)!).toBeLessThan(2.2);
+test("Cris : chaque prise décodée est audible et isolée de ses voisines", async ({ page }) => {
+  await page.goto("/");
+  for (const [role, scenes] of Object.entries(reperes)) {
+    const niveaux = await page.evaluate(async ({ role, prises }) => {
+      const c = new OfflineAudioContext(1, 1, 24000);
+      const response = await fetch("./assets/sons/voix35_" + role + ".mp3");
+      const b = await c.decodeAudioData(await response.arrayBuffer());
+      const x = b.getChannelData(0);
+      const rms = (start: number, end: number) => {
+        let s = 0;
+        for (let k = start * 24; k < end * 24; k++) s += x[k] ** 2;
+        return Math.sqrt(s / ((end - start) * 24));
+      };
+      return prises.map(([d, l]) => [rms(d - 95, d - 15), rms(d, d + l), rms(d + l + 15, d + l + 95)]);
+    }, { role, prises: Object.values(scenes).flat() });
+    for (const [avant, cri, apres] of niveaux) {
+      expect(avant).toBeLessThan(0.003);
+      expect(cri).toBeGreaterThan(0.025);
+      expect(apres).toBeLessThan(0.003);
     }
   }
 });

@@ -18,20 +18,8 @@ RutgerMuller, Ryding, dwareing, urupin and toiletrolltube, picked from the ESC-5
 (https://github.com/karolpiczak/ESC-50), then trimmed, filtered and pitch-shifted.
 Shots, explosions and impacts are synthesised for this game.
 Logo illustration generated for Tofaille Warfare with OpenAI and converted to WebP.
-French dialogue (scripts/vivants/voix.py) written for the game, generated offline
-with Kyutai Pocket TTS 4.0.1, French model, then edited for intonation, timing
-and levels with Praat, SciPy and FFmpeg. Built-in voices by role:
-marcaire / charles, lanceur / george, bucheron / peter_yearsley,
-traileur / stuart_bell, vtt / estelle, patron / javert.
-Two lines of the bucheron ("Ferme ta gueule !", "Putain de merde !") are real recordings
-supplied by the author of the game; they are not covered by the licence below.
-Six lines shared by the human rivals (voix21_communes.mp3) are excerpts from the television series
-Kaamelott, supplied by the author of the game. All rights remain with their owners; they are not
-covered by any licence given here.
-Kyutai, https://huggingface.co/kyutai/pocket-tts-without-voice-cloning
-https://huggingface.co/kyutai/tts-voices
-Model and voice bank MP3s (voix14_*) under CC BY 4.0
-https://creativecommons.org/licenses/by/4.0/
+Nonverbal combat cries and reactions (voix35_*) generated for Tofaille Warfare
+with OpenAI Sound, selected, edited and levelled offline with SciPy and FFmpeg.
 
 Environment and food scans, CC0, https://polyhaven.com/license
 kloofendal_48d_partly_cloudy_puresky, fern_02, fir_tree_01 (twigs and bark), rock_moss_set_01,

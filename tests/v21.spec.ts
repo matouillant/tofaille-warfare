@@ -1,5 +1,5 @@
+import reperes from "../src/reperes.json" with { type: "json" };
 import { test, expect } from "@playwright/test";
-import communes from "../src/communes.json" with { type: "json" };
 
 for (const carte of ["cour", "bief", "col", "ferme", "scierie", "cretes"])
   test("Toutes les armes, jamais au même endroit : " + carte, async ({ page }) => {
@@ -53,7 +53,7 @@ for (const carte of ["cour", "bief", "col", "ferme", "scierie", "cretes"])
     expect(r.retour).toBeGreaterThan(5);
   });
 
-test("Répliques communes : tous les ennemis humains, à l’attaque seulement", async ({ page }) => {
+test("VTT : cri propre à la vététiste à chaque nouvelle charge", async ({ page }) => {
   await page.addInitScript(() => {
     const depart = AudioBufferSourceNode.prototype.start;
     const prises: number[][] = ((window as any).prises = []);
@@ -64,42 +64,36 @@ test("Répliques communes : tous les ennemis humains, à l’attaque seulement",
   });
   await page.goto("/?libre&carte=ferme");
   await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
-  // Each line where expected in the bank, silence in between.
-  const niveaux = await page.evaluate(async (reperes) => {
-    const c = new OfflineAudioContext(1, 1, 24000),
-      b = await c.decodeAudioData(await (await fetch("./assets/sons/voix21_communes.mp3")).arrayBuffer()),
-      x = b.getChannelData(0),
-      force = (de: number, a: number) => {
-        let s = 0;
-        for (let k = Math.round(de * 24); k < a * 24; k++) s += x[k] ** 2;
-        return Math.sqrt(s / ((a - de) * 24));
-      };
-    return reperes.map(([d, l]) => [force(d - 90, d - 15), force(d, d + l), force(d + l + 15, d + l + 90)]);
-  }, Object.values(communes));
-  expect(niveaux).toHaveLength(6);
-  for (const [avant, dit, apres] of niveaux) {
-    expect(avant).toBeLessThan(0.004);
-    expect(dit).toBeGreaterThan(0.1);
-    expect(apres).toBeLessThan(0.004);
-  }
+  // Yield to Web Audio between the charge and collision instead of simulating
+  // both during the same JS task (the crash supersedes a pending shout).
+  await page.evaluate(() => (window as any).__game.engine.stopRenderLoop());
   await page.locator("#start").click();
-  // Riders shout as they let go of the brakes: with enough of them, common lines come up.
-  const connus = Object.values(communes).map(([d]) => d);
-  await expect
-    .poll(
-      async () => {
-        await page.evaluate(() => {
-          const g = (window as any).__game;
-          g.hp = 100;
-          g.vague([]);
-          g.convoquer(6, 0, -17).cri = 99;
-          // However slow the machine, he has time to come and shout.
-          for (let i = 0; i < 80; i++) g.pas(1 / 60);
-        });
-        await page.waitForTimeout(1500);
-        return page.evaluate((l) => (window as any).prises.filter(([, d]: number[]) => l.includes(d)).length, connus);
-      },
-      { timeout: 60000 },
-    )
-    .toBeGreaterThan(1);
+  const prises = () => page.evaluate(() => (window as any).prises as number[][]);
+  const attaques = reperes.vtt.attaque.map(([d]) => d);
+  const fins = reperes.vtt.fin.map(([d]) => d);
+  const charger = () => page.evaluate(() => {
+    const g = (window as any).__game;
+    g.vague([]);
+    const e = g.convoquer(6, 0, -17);
+    e.cri = 99;
+    for (let i = 0; i < 100 && !e.elance; i++) g.pas(1 / 60);
+    return e.elance;
+  });
+  const cris = async (scene: number[]) =>
+    (await prises()).filter(([, d]) => scene.includes(d)).map(([, d]) => d);
+  await expect.poll(async () => {
+    expect(await charger()).toBeGreaterThan(0);
+    await page.waitForTimeout(300);
+    return (await cris(attaques)).length;
+  }, { timeout: 15000 }).toBeGreaterThan(0);
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    for (let i = 0; i < 160 && g.enemies; i++) g.pas(1 / 60);
+  });
+  await expect.poll(async () => (await cris(fins)).length).toBe(1);
+  await expect.poll(async () => {
+    await charger();
+    await page.waitForTimeout(300);
+    return new Set(await cris(attaques)).size;
+  }, { timeout: 15000 }).toBeGreaterThan(1);
 });
