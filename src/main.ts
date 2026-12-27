@@ -1184,26 +1184,39 @@ function trajectoire(w: number) {
     b = pitch + hauteur;
   return V(Math.sin(a) * Math.cos(b), -Math.sin(b), Math.cos(a) * Math.cos(b));
 }
+// Mass, lateral sweep and wrist roll. Release stays on the projectile frame.
+const prises = [
+  [1,.95,.8],[1.22,.72,.44],[.79,1.52,1.27],[1.08,.87,.94],
+  [.21,.27,.25],[.85,1.13,1.22],[.93,.89,.55],[1,1,1],
+];
+let inertieX=0,inertieY=0,capMain=0,hausseMain=0;
 function gesture(dt: number, bob: number) {
   const progress = duration ? 1 - throwing / duration : 1;
   const wind = Math.sin(Math.PI * Math.min(1, progress / 0.32)),
     swing = Math.sin(Math.PI * clamp((progress - 0.25) / 0.55, 0, 1)),
     recover = Math.sin(Math.PI * clamp((progress - 0.48) / 0.52, 0, 1));
-  const side = weapon === 2 ? 1.7 : weapon === 4 ? 0.22 : 1;
+  const [masse,side,roulis]=prises[weapon];
+  const dx=yaw-capMain, lissage=1-Math.exp(-dt*13);
+  inertieX+=(clamp(-Math.atan2(Math.sin(dx),Math.cos(dx))*.016/Math.max(.001,dt),-.034,.034)-inertieX)*lissage;
+  inertieY+=(clamp((pitch-hausseMain)*.014/Math.max(.001,dt),-.027,.027)-inertieY)*lissage;
+  capMain=yaw; hausseMain=pitch;
+  const poids=masse*(wind*.039-swing*.041+recover*.029);
+  const retour=clamp((progress-.7)/.3,0,1);
+  const rebond=Math.sin(retour*Math.PI*2)*Math.sin(retour*Math.PI)*.013*masse;
   held.position.set(
     (mobile && ecran.l < ecran.h ? 0.09 : 0.225) +
-      side * (wind * 0.084 - swing * 0.14),
-    -0.186 + bob + wind * 0.047 + swing * 0.1 - recover * 0.17,
-    0.47 - wind * 0.1 + swing * 0.2,
+      side * (wind * 0.084 - swing * 0.14)+inertieX+.42*bob,
+    -0.166 + bob + wind * 0.05 + swing * 0.078 - recover * 0.14 - poids + inertieY + rebond,
+    0.445 - wind * .088 * masse + swing * .215,
   );
   held.rotation.set(
-    0.09 - wind * 0.57 + swing * 0.74,
+    0.09 - wind * 0.54 * masse + swing * 0.72 * masse + rebond*5,
     -0.31 + side * (wind * 0.43 - swing * 0.4),
-    -0.14 + side * (wind * 0.58 - swing * 0.55),
+    -.10 + roulis * (wind * 0.55 - swing * 0.62) + inertieX*1.6,
   );
   const open =
-    clamp((progress - 0.26) * 7, 0, 1) * clamp((0.94 - progress) * 6, 0, 1);
-  doigts(open, weapon);
+    clamp((progress - 0.25) * 8, 0, 1) * clamp((0.98 - progress) * 5, 0, 1);
+  if(weapon!==7) doigts(open*open*(3-2*open), weapon);
   if (pending >= 0 && progress >= 0.33) {
     const w = pending;
     pending = -1;
@@ -1229,7 +1242,7 @@ function gesture(dt: number, bob: number) {
     selectWeapon(voulue);
     return;
   }
-  food.setEnabled(progress < 0.33 || progress > 0.84);
+  food.setEnabled(weapon===7 || progress < 0.33 || progress > 0.84);
   const taille = portions[weapon];
   food.scaling.setAll(
     taille * (progress > 0.84 ? clamp((progress - 0.84) / 0.16, 0.01, 1) : 1),
@@ -1237,10 +1250,10 @@ function gesture(dt: number, bob: number) {
   if (weapon === 7) {
     held.position.set(
       mobile && ecran.l < ecran.h ? 0.115 : 0.225,
-      -0.35 + bob,
+      -0.35 + bob + inertieY*.58 - recover*.019,
       0.708 - 0.066 * swing,
     );
-    held.rotation.set(0.078 - 0.06 * swing, -0.126, 0);
+    held.rotation.set(0.078 - 0.098 * swing, -0.126 + inertieX, -.075 * recover);
     doigts(0, 7);
     food.setEnabled(true);
     food.scaling.setAll(taille);

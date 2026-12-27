@@ -217,6 +217,7 @@ export const cris: Record<string, Cri> = {
 type Role = keyof typeof reperes;
 type Situation = keyof (typeof reperes)[Role];
 type Dialogue = {
+  origine:number;
   source: AudioBufferSourceNode;
   gain: GainNode;
   position?: Vector3;
@@ -306,7 +307,7 @@ async function parler(
     gain.connect(pan);
     pan.connect(bus);
   } else gain.connect(bus);
-  enCours = { source, gain, position, pan };
+  enCours = { source, gain, position, pan, origine:t-offset/1000 };
   libre = fin + (situation === "repos" ? 1.6 : 0.55);
   source.onended = () => {
     source.disconnect();
@@ -388,4 +389,17 @@ export function reglerVoix() {
     if (!ok && niveau && tour && !document.getElementById("overlay")!.hidden)
       erreur.textContent = "Extrait indisponible. Réessaie dans un instant.";
   };
+}
+
+/** Envelope of the actual sample being played by this character. No audio readback. */
+export function articulation(position: Vector3) {
+  if(!ctx || !enCours || enCours.position!==position || !enCours.source.buffer)return 0;
+  const b=enCours.source.buffer, signal=b.getChannelData(0);
+  const i=Math.round((ctx.currentTime-enCours.origine)*b.sampleRate);
+  let niveau=0;
+  for(let k=-24;k<24;k++){
+    const a=signal[i+k*32]??0;
+    niveau+=a*a;
+  }
+  return Math.min(1,Math.sqrt(niveau/48)*6);
 }

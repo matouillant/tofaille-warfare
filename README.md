@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.31.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.32.
 
 ## Jouer
 
@@ -142,6 +142,8 @@ Tous les sons sont mis au même niveau par `scripts/vivants/volumes.py`, famille
 Sur un PC équipé d’une carte graphique dédiée, sélectionner **Ultra PC** dans **Réglages et aide**. Une carte d’ombre de 4 096 pixels suit le joueur partout dans la vallée. Le soleil est au même endroit dans le ciel, dans les reflets et pour les ombres. S’y ajoute une occlusion ambiante sur les appareils compatibles. Les modes allégés réduisent la résolution du rendu et les effets.
 
 Les personnages et les animaux sont de vrais modèles 3D riggés, issus de la bibliothèque Microsoft Rocketbox : visages et vêtements en haute définition, relief et rugosité, trois nuances de tenue par rôle. La marche, la course et l’attente des humains viennent de captures de mouvement. L’allure suit la distance réellement parcourue, avec un fondu entre chaque animation. Les coups partent avant l’impact pour que la hache touche au moment des dégâts, le buste encaisse les tirs et les corps tombent en suivant la pente.
+
+Le marcaire porte un feutre élargi, une moustache courbe liée au squelette et un gilet tacheté dont le motif suit les mouvements. Sur ordinateur, les visages proches clignent des yeux, réagissent aux impacts et articulent selon l’amplitude des répliques. Le téléphone conserve le costume et une moustache simplifiée. Les gestes varient en amplitude et en rotation selon la provision et la vitesse de visée. Le départ du projectile reste au même instant.
 
 Le chamois marche, trotte, galope en charge et donne un coup de tête. Le cochon fouille le sol, se promène et détale quand il est touché. Les doigts du joueur se referment sur chaque objet : `scripts/vivants/bras.py` les plie articulation par articulation jusqu’au contact.
 

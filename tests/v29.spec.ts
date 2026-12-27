@@ -19,7 +19,12 @@ const compter = (p: Page, detail: { image: number; vert: number }) =>
     // Let cloned materials and skins enter the active mesh list before counting.
     g.pas(1 / 60);
     g.scene.render();
-    await g.scene.whenReadyAsync(true);
+    const prets = () => g.enemyList.every((e: any) => e.parts.every((m: any) => m.isReady(true)));
+    for (let i=0; i<80 && !prets(); ++i) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      g.scene.render();
+    }
+    if (!prets()) throw new Error("Un modèle de la vague n’est pas chargé");
     g.scene.render();
     gl.compte = true;
     let pire = 0,

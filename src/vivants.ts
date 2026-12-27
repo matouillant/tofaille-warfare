@@ -1,3 +1,5 @@
+import { habiller } from "./matieres";
+import { portrait, sculpter } from "./portraits";
 import { simplifier } from "./alleger";
 import { compter } from "./souffle";
 import {
@@ -179,10 +181,12 @@ const couleurs = [
 ];
 const sources = new Map<Espece, AssetContainer>();
 let teintes: Map<string, PBRMaterial>;
+let simple=false;
 let bras: Mesh, poignet: TransformNode;
 const vivres = new Map<number, Mesh[]>();
 
 function regler(m: PBRMaterial, leger = false) {
+  if(!leger || m.name==="marcaire body") habiller(m);
   m.environmentIntensity = 0.82;
   m.directIntensity = 1.12;
   m.specularIntensity = 0.72;
@@ -212,19 +216,24 @@ export async function chargerVivants(
   leger: boolean,
 ) {
   teintes = new Map();
+  simple=leger;
   await Promise.all([
     ...liste.map(async (nom) => {
       const c = await compter(
         SceneLoader.LoadAssetContainerAsync(dossier + (leger ? "leger/" : ""), nom + ".glb", scene),
       );
       for (const m of c.materials) if (m instanceof PBRMaterial) regler(m, leger);
+      for(const m of c.meshes) if(m instanceof Mesh && m.getTotalVertices()) sculpter(m,nom);
       sources.set(nom, c);
     }),
     SceneLoader.ImportMeshAsync("", dossier, "bras.glb", scene).then((r) => {
       bras = r.meshes.find((m): m is Mesh => m.getTotalVertices() > 0) as Mesh;
       const m = bras.material as PBRMaterial;
-      regler(m);
-      m.environmentIntensity = 0.95;
+      regler(m, leger);
+      m.environmentIntensity = 0.85;
+      m.directIntensity = 1.02;
+      m.specularIntensity = .54;
+      if (m.bumpTexture) m.bumpTexture.level = leger ? .95 : 1.32;
       // Convert the glTF hand to the game's left-handed axes once and for all.
       poignet = new TransformNode("Poignet du joueur", scene);
       bras.setParent(null);
@@ -307,6 +316,8 @@ export class Vivant {
   private groupes = new Map<string, AnimationGroup>();
   private pile: Lecture[] = [];
   private liberer: () => void;
+  private visage?: ReturnType<typeof portrait>;
+  private inclinaison=0;
   private buste?: TransformNode;
   private ombre?: AbstractMesh;
   private tete?: TransformNode;
@@ -353,7 +364,7 @@ export class Vivant {
       m.receiveShadows = true;
       m.isPickable = false;
       const mat = m.material as PBRMaterial;
-      if (nuance && espece !== "allie" && espece !== "dossard24" && /body|pelage|peau|soies|casque|gilet|cadre/.test(mat.name)) {
+      if (nuance && espece !== "marcaire" && espece !== "allie" && espece !== "dossard24" && /body|pelage|peau|soies|casque|gilet|cadre/.test(mat.name)) {
         const cle = mat.name + nuance;
         let t = teintes.get(cle);
         if (!t) {
@@ -374,12 +385,14 @@ export class Vivant {
     const noeuds = root.getDescendants() as TransformNode[];
     this.buste = noeuds.find((n) => n.name === fiche.buste);
     this.tete = noeuds.find((n) => / Head$/.test(n.name));
+    this.visage=portrait(this.meshes,espece,simple);
     this.jouer(fiche.repos, true, 0.9 + Math.random() * 0.2, 0, Math.random());
     const observateur = scene.onAfterAnimationsObservable.add(() =>
       this.encaisser(),
     );
     this.liberer = () => {
       scene.onAfterAnimationsObservable.remove(observateur);
+      this.visage?.dispose?.();
       copie.dispose();
       corps.dispose();
     };
@@ -479,6 +492,11 @@ export class Vivant {
     const { taille, assise } = fiches[this.espece],
       { position: p, rotation: r } = this.root;
     const pente = assiette(sol, p.x, p.z, r.y, (assise ?? 0.4) * taille * this.echelle);
+    if(!assise && this.visage && !this.mort) {
+      // Lean from the upper body, keeping the hit volumes anchored at the feet.
+      const cible=-pente[0]*Math.min(.36,this.allure*.085);
+      this.inclinaison+=(cible-this.inclinaison)*(1-Math.exp(-dt*9));
+    }
     if (assise && !this.mort) {
       // Wings level out in flight.
       const [x, z] = this.enVol ? [0, 0] : pente;
@@ -492,6 +510,7 @@ export class Vivant {
   /** Pick the gait from the ground actually covered, on the host as on the guest. */
   animer(dt: number, sol?: Sol) {
     if (dt <= 0) return;
+    if(!this.endormi) this.visage?.animer?.(dt,this.root.position,this.choc,!!this.action,this.mort);
     if (sol) this.epouser(sol, dt, !this.vu);
     if (this.pile.length > 1) {
       const l = this.pile.at(-1)!;
@@ -546,6 +565,8 @@ export class Vivant {
   }
   /** Additive recoil of the trunk, so that a hit reads in mid-stride. */
   private encaisser() {
+    if (!this.endormi && !this.mort && Math.abs(this.inclinaison)>.001 && this.buste?.rotationQuaternion)
+      this.buste.rotationQuaternion.multiplyInPlace(Quaternion.RotationAxis(LATERAL,this.inclinaison));
     if (this.choc <= 0 || this.mort || !this.buste?.rotationQuaternion) return;
     const u = Math.min(1, this.choc),
       onde = Math.sin(u * Math.PI * 0.9) * u;
