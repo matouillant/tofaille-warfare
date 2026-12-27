@@ -53,6 +53,9 @@ test("Banc d’essai autonome, résultats et export", async ({ page }) => {
   await page.goto("/?libre&banc&carte=cour&profil=low");
   await expect(page.locator("#resultat")).toBeVisible({ timeout: 155000 });
   await expect(page.locator("tbody tr").last()).toContainText("La cour");
+  expect(await page.evaluate(() => (window as any).__game.enemies)).toBe(15);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.locator("#exporter")).toBeInViewport({ ratio: 1 });
   const fichier = page.waitForEvent("download");
   await page.locator("#exporter").click();
   expect((await fichier).suggestedFilename()).toContain("benchmark");

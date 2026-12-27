@@ -3280,3 +3280,17 @@ header {
 #banc p {font-size:.87em; max-width:60ch; margin:1em auto; color:#d5dccd}
 #banc .tenu {color:#b4ed8f} #banc .lent {color:#ffb177}
 #banc button {margin-bottom:.55em}
+@media (max-height: 500px) and (orientation: landscape) {
+  #banc.termine {
+    top: 2dvh;
+    max-height: 96dvh;
+    font-size: clamp(11px, 3.12dvh, 14px);
+    padding: .6em;
+  }
+  #banc.termine #phase {font-size: 1.15em; margin-bottom: .12em}
+  #banc table {margin: .3em 0}
+  #banc td, #banc th {padding: .19em .25em}
+  #banc p {margin: .45em auto; max-width: 90ch}
+  #banc #resultat {display: contents}
+  #banc button {margin: 0 .45em 0 0}
+}

@@ -2163,7 +2163,7 @@ function eliminer(e: Enemy) {
   }
 }
 function damageEnemy(e: Enemy, base: number, partie: Partie = "corps", reaction = true) {
-  if (e.hp <= 0) return;
+  if (banc || e.hp <= 0) return;
   const amount = Math.round(
     base * (partie === "tete" && e.boss ? 1.7 : effet[partie]),
   );
@@ -4679,6 +4679,12 @@ const RUEE = 11.5;
 function culbuter(e: Enemy, vers: Joueur, touche: boolean) {
   const p = e.root.position;
   effets.foulee(p, 1.8);
+  if (banc) {
+    // A kamikaze cyclist must not steadily reduce the measured load.
+    e.elance = e.passe = 0;
+    placerRival(e, enemies.indexOf(e));
+    return;
+  }
   son("terre1", { p, volume: 1.2 });
   if (!touche) gagner(fiches[6].points / 2, "Vététiste au tapis");
   if (vers === soi) raconterVelo(touche);
@@ -5315,30 +5321,35 @@ function reset() {
   if (banc) {
     wave = 1;
     total = 15;
-    for (let i=0;i<total;i++) installer({kind:population[i%population.length][0],x:0,z:0});
+    for (let i = 0; i < total; i++) installer({ kind: population[i % population.length][0], x: 0, z: 0 });
     placementBanc();
   } else if (!versus && !guest) newWave();
   else total = 1;
 }
 // Same cast, camera arc and effect schedule on each run. Keep the real AI and animation loop.
 const parcours = banc ? new Parcours() : undefined;
-function placementBanc() {
-  enemies.forEach((e,i)=>{
-    const a=(i%5-2)*.3, d=4+Math.floor(i/5)*2.5;
-    const x=Math.sin(a)*d,z=-7+Math.cos(a)*d;
-    e.root.position.set(x,walk(x,z),z);
-    e.attack=1+i*.12;
-  });
+function placerRival(e: Enemy, i: number) {
+  const a = (i % 5 - 2) * .3, d = 4 + Math.floor(i / 5) * 2.5;
+  const x = Math.sin(a) * d, z = -7 + Math.cos(a) * d;
+  e.root.position.set(x, walk(x, z), z);
+  e.root.rotation.y = Math.PI + a;
+  e.attack = 1 + i * .12;
 }
-let cycle=-1;
-function sceneBanc(t:number, explosion:boolean) {
-  yaw=.68*Math.sin(t*1.25);
-  pitch=(mountain ? -.36 : 0)+.07*Math.sin(t*.8);
-  const c=Math.floor(t/5);
-  if(c!==cycle){cycle=c; placementBanc()}
-  const x=2*Math.sin(t*.7),z=-2,p=V(x,walk(x,z)+.4,z);
-  if(explosion) effets.explosion(p,5.5,5);
-  effets.nuee(p,6,3,Math.min(.1,engine.getDeltaTime()/1000));
+function placementBanc() {
+  enemies.forEach(placerRival);
+}
+let cycle = -1;
+function sceneBanc(t: number, explosion: boolean) {
+  yaw = .68 * Math.sin(t * 1.25);
+  pitch = (mountain ? -.36 : 0) + .07 * Math.sin(t * .8);
+  const c = Math.floor(t / 5);
+  if (c !== cycle) {
+    cycle = c;
+    placementBanc();
+  }
+  const x = 2 * Math.sin(t * .7), z = -2, p = V(x, walk(x, z) + .4, z);
+  if (explosion) effets.explosion(p, 5.5, 5);
+  effets.nuee(p, 6, 3, Math.min(.1, engine.getDeltaTime() / 1000));
 }
 function jump() {
   if (hp && active && grounded) {
