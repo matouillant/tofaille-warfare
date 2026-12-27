@@ -12,14 +12,20 @@ test("Visage du marcaire, réaction à l’impact et libération des mèches", a
     g.vague([]);
     const e = g.convoquer(0, 0, -4),
       m = e.parts.find((m: any) => m.material.name.endsWith(" head"));
+    const graviers = g.peuplement.compter("Gravier du chemin").n;
+    const racines = g.peuplement.compter("Racines").n;
+    const brume = !!g.scene.getMeshByName("Combes");
     const poils = g.scene.getMeshByName("Moustache du marcaire");
     e.corps.toucher(42);
     e.corps.animer(0.016);
     const levres = m.morphTargetManager.getTarget(0).influence;
     const rig = poils.skeleton === m.skeleton;
     g.vague([]);
-    return { rig, levres, libre: poils.isDisposed() };
+    return { rig, levres, graviers, racines, brume, libre: poils.isDisposed() };
   });
+  expect(v.graviers).toBeGreaterThan(100);
+  expect(v.racines).toBeGreaterThan(0);
+  expect(v.brume).toBe(true);
   expect(v.rig && v.libre).toBe(true);
   expect(v.levres).toBeGreaterThan(0);
   expect(erreurs).toEqual([]);

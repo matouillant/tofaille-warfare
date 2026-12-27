@@ -9,7 +9,12 @@ const cle = "tofaille.mesures31";
 const tel = matchMedia("(pointer:coarse)").matches;
 const cible = tel ? 40 : 60;
 const lien = (id: string, q: string, suite: boolean) =>
-  "?libre&banc&carte=" + id + "&profil=" + encodeURIComponent(q) + (suite ? "&suite" : "");
+  "?libre&banc&carte=" +
+  id +
+  "&profil=" +
+  encodeURIComponent(q) +
+  (suite ? "&suite" : "") +
+  (params.has("webgl") ? "&webgl" : "");
 type Ligne = ReturnType<typeof bilanImages> & {
   carte: string;
   resolution: string;

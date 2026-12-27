@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.32.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.33.
 
 ## Jouer
 
@@ -152,6 +152,8 @@ Le cerf, le lynx, le sanglier, le tétras, le traileur et la vététiste suivent
 Les explosions combinent boule de feu, fumée, débris, onde de choc et trace au sol. Chaque impact dépend de la surface : bois, pierre, terre, eau, feuillage. Les cris d’animaux viennent d’enregistrements réels sous CC0, les voix sont synthétiques et les tirs sont synthétisés. Tous les sons sont placés dans l’espace.
 
 ### Décors
+
+Les chemins reçoivent des gravillons en petits groupes, éclairés comme les rochers. Sur ordinateur, les racines sortent au pied des épicéas sur terrain peu pentu et la brume se concentre dans les combes. Les sols mélangent des textures à plusieurs échelles et projettent la roche sur les pentes abruptes. La lumière se réchauffe dans les prés et refroidit autour du torrent. L’option `?webgl` permet de démarrer directement sur WebGL 2 pour comparer les moteurs sur ordinateur.
 
 - **Sapins** : les branches sont assemblées à partir de rameaux et d’écorce scannés. Trois arbres (vieux, forestier au tronc nu, jeune) existent en deux niveaux de détail et bougent avec le vent. Les pentes lointaines montrent les mêmes sapins, rendus une fois pour toutes sous le même soleil.
 - **Torrent** : l’eau est claire sur les bords et plus sombre au milieu, au-dessus d’un lit de galets scanné. Le courant suit la profondeur, l’écume se forme derrière les rochers et la roue, et la surface reflète les berges.

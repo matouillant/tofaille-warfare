@@ -103,3 +103,34 @@ export function pollen(scene: Scene, cam: Camera) {
   s.start();
   return s;
 }
+
+/** Patches of morning mist. One draw, beyond the fighting distance. */
+export function nappes(scene:Scene,cam:Camera,sol:(x:number,z:number)=>number,humidite:number){
+  const t=new DynamicTexture("Brume des combes",{width:128,height:64},scene,true);
+  const c=t.getContext() as CanvasRenderingContext2D;
+  const pixels=c.createImageData(128,64);
+  for(let y=0;y<64;y++)for(let x=0;x<128;x++){
+    const u=x/63.5-1,v=y/31.5-1;
+    const onde=Math.sin(u*19+v*7)*.09+Math.sin(v*4-u*13)*.11;
+    const a=Math.max(0,1-u*u-(v+onde*.42)**2)**2;
+    pixels.data.set([226,235,241,Math.round(a*(.81+onde)*255)],(128*y+x)*4);
+  }
+  c.putImageData(pixels,0,0);t.update();t.hasAlpha=true;
+  const m=new StandardMaterial("Voiles de brume",scene);
+  m.emissiveTexture=t;m.opacityTexture=t;m.disableLighting=true;m.disableDepthWrite=true;
+  m.specularColor=Color3.Black();m.backFaceCulling=false;m.fogEnabled=false;
+  m.alpha=humidite;
+  const p=MeshBuilder.CreatePlane("Combes",{size:1},scene);
+  p.isPickable=false;p.material=m;
+  const points:Matrix[]=[];
+  for(let i=0;i<18;i++){
+    const a=i*2.39996,r=49+(i*17)%47,x=Math.sin(a)*r,z=Math.cos(a)*r;
+    points.push(Matrix.Compose(new Vector3(34+i%3*8,6+i%4,1),Quaternion.RotationYawPitchRoll(a,0,0),new Vector3(x,sol(x,z)+2,z)));
+  }
+  p.thinInstanceAdd(points);
+  scene.onBeforeRenderObservable.add(()=>{
+    p.position.x=Math.sin(performance.now()*.00012)*2.5;
+    // Leave the vicinity clear even at the edge of a large map.
+    m.alpha=humidite*Math.max(0,Math.min(1,(40-Math.hypot(cam.position.x,cam.position.z))/16));
+  });
+}

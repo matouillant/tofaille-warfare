@@ -22,7 +22,7 @@ const assets = import.meta.env.BASE_URL + "assets/";
 export class GroundCover extends MaterialPluginBase {
   grass: Texture;
   stone: Texture;
-  constructor(material: PBRMaterial, leger = false) {
+  constructor(material: PBRMaterial, private leger = false) {
     super(material, "Chaumes", 150, {}, true, true);
     this.grass = new Texture(
       assets + "grass_ground_diff.jpg",
@@ -60,6 +60,24 @@ export class GroundCover extends MaterialPluginBase {
       : meadow
         ? "0.9*sin(loc.y*0.32)"
         : "0.0";
+    // High quality uses the existing scanned stone and turf samplers at two scales.
+    // The gradients stay outside conditional branches on both graphics APIs.
+    const relief = this.leger ? "" : `
+      vec3 axe = abs(normalW);
+      vec3 rocheX = ${sample("granite","vPositionW.zy*.355")};
+      vec3 rocheZ = ${sample("granite","vPositionW.xy*.355")};
+      vec3 roche = mix(rocheZ,rocheX,axe.x/max(.001,axe.x+axe.z));
+      float escarpe = smoothstep(.16,.47,1.0-axe.y)*(.63+.37*verge);
+      surfaceAlbedo = mix(surfaceAlbedo,roche*roche*vec3(.86,.87,.82),escarpe);
+      vec3 fin = ${sample("sod","(loc.yx+loc*.38)*.81")};
+      float presSol = 1.0-smoothstep(5.0,28.0,length(vEyePosition.xyz-vPositionW));
+      surfaceAlbedo=surfaceAlbedo*(1.0+presSol*verge*(fin.g-.39)*.47);
+      float creux = abs(abs(loc.x-(${line}))-.68+.075*sin(loc.y*1.1));
+      float terre = (1.0-smoothstep(.04,.19,creux+edge*.11))*(.5+.5*fin.g);
+      float mouille = ${mill ? "1.0-smoothstep(3.2,6.6,abs(loc.y-4.0)+edge)" : ".0"};
+      surfaceAlbedo=surfaceAlbedo*(1.0-.29*terre-.18*mouille);
+      normalW=normalize(normalW+vec3((fin.r-fin.g)*.19,0.0,(fin.b-fin.g)*.14)*presSol*verge);
+    `;
     const body = `
     vec2 loc = vPositionW.xz;
     vec3 sodRGB = ${sample("sod", "loc*0.23")};
@@ -70,7 +88,9 @@ export class GroundCover extends MaterialPluginBase {
     float crag = ${mountain ? "smoothstep(48.0,84.0,length(loc)+broad*7.0)" : mill ? "1.0-smoothstep(3.0,6.1,abs(loc.y-4.0)+edge)" : "0.0"};
     vec3 field = sodRGB*sodRGB*vec3(0.78,1.03,0.63)*(0.94+broad*0.24);
     surfaceAlbedo = mix(mix(surfaceAlbedo,field,verge*0.91),rockRGB*rockRGB*${mill ? "vec3(0.95,0.90,0.78)" : "vec3(0.62,0.68,0.71)"},crag);${mill ? "\n    float trempe = 1.0-smoothstep(4.25,4.75,abs(loc.y-4.0)+edge*0.35);\n    surfaceAlbedo = surfaceAlbedo*(1.0-0.52*trempe);" : ""}
-    surfaceAlbedo = surfaceAlbedo*(0.91+0.28*broad+0.18*edge);
+    float humus = smoothstep(13.0,36.0,length(loc)+broad*6.0)*verge;
+    surfaceAlbedo = surfaceAlbedo*(0.90+0.22*broad+0.16*edge)*mix(vec3(1.0),vec3(.75,.63,.54),humus);
+    ${relief}
     `;
     const ciel = passage(gpu ? "fragmentInputs.vPositionW" : "vPositionW", gpu ? "uniforms.heure" : "heure", gpu) + "\n    surfaceAlbedo = surfaceAlbedo*nuage;\n";
     return {
@@ -81,7 +101,7 @@ export class GroundCover extends MaterialPluginBase {
         ? body
             .replace(/(vec[23]|float) (\w+) =/g, "let $2 =")
             .replaceAll("vec3(", "vec3f(")
-            .replace("vPositionW", "fragmentInputs.vPositionW") + ciel
+            .replaceAll("vPositionW", "fragmentInputs.vPositionW").replaceAll("vEyePosition","scene.vEyePosition") + ciel
         : body + ciel,
     };
   }

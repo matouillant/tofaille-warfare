@@ -1,3 +1,4 @@
+import { sousBois } from "./sousbois";
 import { banc, Parcours } from "./benchmark";
 import {
   Vivant,
@@ -31,7 +32,7 @@ import { Peuplement } from "./peuplement";
 import { Candidats } from "./candidats";
 import { eclaircir, pret, silhouette, version } from "./alleger";
 import { etendre } from "./sol";
-import { pollen, rais } from "./ambiance";
+import { pollen, rais, nappes } from "./ambiance";
 import {
   crier,
   couperVoix,
@@ -779,6 +780,11 @@ async function groundMesh() {
     "ground",
     meadow ? "grass_path_2" : mill ? "brown_mud_rocks_01" : "rocky_trail",
   );
+  if(!leger && m instanceof PBRMaterial) {
+    m.bumpTexture!.level=mountain ? 1.08 : .88;
+    m.roughness=mill?.72:.94;
+    m.albedoTexture!.anisotropicFilteringLevel=8;
+  }
   new GroundCover(m as PBRMaterial, leger);
   m.backFaceCulling = false;
   await etendre(
@@ -934,7 +940,7 @@ async function details() {
       mat.specularPower = 72;
     }
   }
-  scene.environmentIntensity = 0.66;
+  scene.environmentIntensity = mill?.59:.56;
   // Keep the 4K panorama separate from the lower-resolution HDR light probe.
   const dome = new PhotoDome(
     "Ciel des crêtes",
@@ -1017,7 +1023,9 @@ async function forest() {
     logiciel: software,
   });
   await meadowGrass(scene, peuplement, seeded(757), leger, software);
+  if(!software) sousBois(scene,peuplement,seeded(826),troncs,leger);
   if (!leger) {
+    nappes(scene,cam,terrain,mill?.23:mountain?.14:.18);
     rais(scene, seeded(91), sun.direction, troncs.filter(([x, z]) => Math.hypot(x, z) > 20 && Math.hypot(x, z) < 62), terrain);
     pollen(scene, cam);
   }
@@ -5704,7 +5712,7 @@ export async function init() {
   suivreProgression((p) => avancement(0.25 + 0.6 * p));
   guide();
   try {
-    if (!mobile && (await WebGPUEngine.IsSupportedAsync)) {
+    if (!mobile && !new URLSearchParams(location.search).has("webgl") && (await WebGPUEngine.IsSupportedAsync)) {
       const gpu = new WebGPUEngine(canvas, { antialias: true });
       await gpu.initAsync();
       engine = gpu;
@@ -5731,8 +5739,8 @@ export async function init() {
   scene = new Scene(engine);
   scene.clearColor = new Color4(0.64, 0.73, 0.75, 1);
   scene.fogMode = Scene.FOGMODE_EXP2;
-  scene.fogColor = new Color3(0.55, 0.635, 0.68);
-  scene.fogDensity = mountain ? 0.0042 : mill ? 0.0066 : 0.0058;
+  scene.fogColor = mountain ? new Color3(.64,.705,.79) : mill ? new Color3(.52,.61,.62) : new Color3(.68,.704,.67);
+  scene.fogDensity = mountain ? .0051 : mill ? .009 : .0072;
   scene.ambientColor = new Color3(0.35, 0.38, 0.32);
   cam = new UniversalCamera("FPS", V(0, walk(0, -7) + 1.68, -7), scene);
   cam.minZ = 0.08;
@@ -5746,13 +5754,13 @@ export async function init() {
   const hemi = new HemisphericLight("Ciel", V(0, 1, 0), scene);
   // The sky only fills in: what lights and shines is the sun, which casts shadows.
   hemi.specular = Color3.Black();
-  hemi.intensity = 0.52;
+  hemi.intensity = mill ? .57 : .43;
   hemi.diffuse.set(0.86, 0.91, 1);
   hemi.groundColor = new Color3(0.48, 0.48, 0.42);
   sun = new DirectionalLight("Soleil", V(-0.96, -0.8, 0.36), scene);
   sun.position = V(54, 45, -20);
-  sun.intensity = mountain ? 4.4 : mill ? 4 : 4.2;
-  sun.diffuse = new Color3(1, 0.875, 0.72);
+  sun.intensity = mountain ? 4.55 : mill ? 3.26 : 4.36;
+  sun.diffuse = mill ? new Color3(.94,.97,1) : mountain ? new Color3(1,.866,.724) : new Color3(1,.85,.66);
   shadow = software
     ? new Ombres(sun, 512, 20)
     : mobile
@@ -5773,10 +5781,10 @@ export async function init() {
   pipeline.imageProcessing.toneMappingEnabled = true;
   pipeline.imageProcessing.toneMappingType =
     ImageProcessingConfiguration.TONEMAPPING_ACES;
-  pipeline.imageProcessing.contrast = 1.12;
-  pipeline.imageProcessing.exposure = 1.42;
+  pipeline.imageProcessing.contrast = mill ? 1.08 : 1.13;
+  pipeline.imageProcessing.exposure = mill ? 1.43 : 1.35;
   const teintes = new ColorCurves();
-  teintes.globalSaturation = 14;
+  teintes.globalSaturation = mill ? -8 : mountain ? -3 : 1;
   // Warm where the sun strikes, cool in the shade.
   teintes.highlightsHue = 38;
   teintes.highlightsDensity = 22;

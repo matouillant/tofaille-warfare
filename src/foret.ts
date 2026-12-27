@@ -79,7 +79,8 @@ export class Rameaux extends MaterialPluginBase {
         surfaceAlbedo = max(surfaceAlbedo, ${v3}(0.024, 0.040, 0.013));
       `,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `${passage(gpu ? "fragmentInputs.vPositionW" : "vPositionW", gpu ? "uniforms.vent" : "vent", gpu)}
-        surfaceAlbedo = surfaceAlbedo*nuage;
+        ${l} aiguilles = sin(${gpu?"fragmentInputs.vPositionW":"vPositionW"}.x*.295+${gpu?"fragmentInputs.vPositionW":"vPositionW"}.z*.18);
+        surfaceAlbedo = surfaceAlbedo*nuage*${v3}(.93+aiguilles*.092,.96+aiguilles*.044,.89-aiguilles*.084);
       `,
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
         ${l} contre = max(0.0, dot(viewDirectionW, ${v3}(${SOLEIL.map(f)})));
@@ -173,7 +174,7 @@ export async function planter(scene: Scene, foule: Peuplement, p: Plantation) {
     // The shade baked inside the branches comes on top of the real shadows.
     const teintes = m.name.endsWith("feuilles") && m.getVerticesData("color");
     if (teintes)
-      m.setVerticesData("color", Array.from(teintes, (c, i) => (i % 4 < 3 ? 0.4 + 0.6 * c : c)));
+      m.setVerticesData("color", Array.from(teintes, (c, i) => (i % 4 < 3 ? 0.29 + 0.71 * c : c)));
     m.parent = null;
     m.position.setAll(0);
     m.rotationQuaternion = null;
@@ -215,7 +216,7 @@ export async function planter(scene: Scene, foule: Peuplement, p: Plantation) {
                   etage(1e4, eclaircir(bras1, 0.45, 0.8)),
                 ]
               : [etage(46, version(bras0, 1)), etage(1e4, version(bras1, 1))],
-            ombre: [p.leger ? eclaircir(bras1, 0.4, 0.8) : version(bras1, 1)],
+            ombre: [eclaircir(bras1, p.leger ? .34 : .67, .81)],
           }),
         ],
       ];
