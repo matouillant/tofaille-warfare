@@ -7,7 +7,6 @@ test("Allures, coups, chutes et corps retirés", async ({ page }) => {
   const seen = await page.evaluate(() => {
     const g = (window as any).__game;
     g.engine.stopRenderLoop();
-    (document.querySelector("#quality") as HTMLSelectElement).value = "low";
     (document.querySelector("#start") as HTMLElement).click();
     g.scene.animationsEnabled = true;
     // Nobody else may walk in while the nodes are counted.
@@ -59,7 +58,6 @@ test("Appuis sur la pente et dossard 24", async ({ page }) => {
   const r = await page.evaluate(() => {
     const g = (window as any).__game;
     g.engine.stopRenderLoop();
-    (document.querySelector("#quality") as HTMLSelectElement).value = "low";
     (document.querySelector("#start") as HTMLElement).click();
     g.vague([]);
     const v = (x: number, y: number, z: number) => g.position.set(x, y, z);
@@ -111,7 +109,6 @@ test("Horizon droit après une secousse", async ({ page }) => {
   const r = await page.evaluate(() => {
     const g = (window as any).__game;
     g.engine.stopRenderLoop();
-    (document.querySelector("#quality") as HTMLSelectElement).value = "low";
     (document.querySelector("#start") as HTMLElement).click();
     g.vague([]);
     const cam = g.scene.activeCamera;
@@ -158,7 +155,6 @@ for (const [carte, lieux] of [
     const perdus = await page.evaluate((lieux) => {
       const g = (window as any).__game;
       g.engine.stopRenderLoop();
-      (document.querySelector("#quality") as HTMLSelectElement).value = "low";
       (document.querySelector("#start") as HTMLElement).click();
       const cam = g.scene.activeCamera,
         out: string[] = [];

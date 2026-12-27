@@ -16,7 +16,6 @@ test("Accueil utilisable pendant le chargement, départ automatique", async ({ p
   await page.locator('[data-id="difficile"]').click();
   await expect(page.locator('[data-id="difficile"]')).toHaveAttribute("aria-checked", "true");
   await page.locator("#aide > summary").click();
-  await page.locator("#quality").selectOption("medium");
   await page.locator("#ongletMulti").click();
   await expect(page.locator("#creer")).toBeVisible();
   await page.locator("#ongletSolo").click();
@@ -24,7 +23,6 @@ test("Accueil utilisable pendant le chargement, départ automatique", async ({ p
   await page.locator('#maps [data-id="cretes"]').click();
   await expect(page).toHaveURL(/carte=cretes/);
   await expect(page.locator('[data-id="difficile"]')).toHaveAttribute("aria-checked", "true");
-  await expect(page.locator("#quality")).toHaveValue("medium");
   // Play is asked for too early, given up, then asked for again.
   const start = page.locator("#start");
   await expect(start).toHaveText("JOUER");
@@ -42,7 +40,6 @@ test("Accueil utilisable pendant le chargement, départ automatique", async ({ p
     return [g.active, g.wave, g.niveau.id];
   });
   expect(r).toEqual([true, 1, "difficile"]);
-  await expect(page.locator("#quality")).toHaveValue("medium");
   expect(errors).toEqual([]);
 });
 
@@ -83,7 +80,6 @@ for (const carte of ["ferme", "scierie", "cretes", "cour", "bief", "col"])
     const r = await page.evaluate(() => {
       const g = (window as any).__game;
       g.engine.stopRenderLoop();
-      (document.querySelector("#quality") as HTMLSelectElement).value = "low";
       (document.querySelector("#start") as HTMLElement).click();
       const c = g.position,
         nes = new Map<any, number>(),

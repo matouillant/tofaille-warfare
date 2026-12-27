@@ -50,7 +50,7 @@ test("Banc d’essai autonome, résultats et export", async ({ page }) => {
   test.setTimeout(180000);
   const erreurs: string[] = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
-  await page.goto("/?libre&banc&carte=cour&profil=low");
+  await page.goto("/?libre&banc&carte=cour");
   await expect(page.locator("#resultat")).toBeVisible({ timeout: 155000 });
   await expect(page.locator("tbody tr").last()).toContainText("La cour");
   expect(await page.evaluate(() => (window as any).__game.enemies)).toBe(15);

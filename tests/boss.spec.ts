@@ -9,7 +9,6 @@ for (const carte of ["ferme", "scierie", "cretes"])
     const r = await page.evaluate(() => {
       const g = (window as any).__game;
       g.engine.stopRenderLoop();
-      (document.querySelector("#quality") as HTMLSelectElement).value = "low";
       (document.querySelector("#start") as HTMLElement).click();
       const cadence = g.niveau.boss,
         out: any[] = [];

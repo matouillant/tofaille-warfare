@@ -7,7 +7,6 @@ async function salon(browser: any, mode: string, nombre: number, errors: string[
     const p: Page = await browser.newPage({ viewport: { width: 640, height: 400 } });
     p.on("pageerror", (e) => errors.push(e.message));
     await p.goto("/?local=1&libre&carte=ferme");
-    await p.locator("#quality").selectOption("low", { force: true });
     await p.locator("#ongletMulti").click({ timeout: 90000 });
     await expect(p.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
     await p.evaluate(() => {

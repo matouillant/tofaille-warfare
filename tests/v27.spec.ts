@@ -138,7 +138,6 @@ test("À deux : l’invité voit la tache et le chapeau", async ({ browser }) =>
     [0, 1].map(async () => {
       const p = await browser.newPage({ viewport: { width: 480, height: 300 } });
       await p.goto("/?local=1&libre&carte=ferme");
-      await p.locator("#quality").selectOption("low", { force: true });
       await p.locator("#ongletMulti").click({ timeout: 60000 });
       return p;
     }),

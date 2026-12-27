@@ -226,7 +226,7 @@ export function compterImage(t: number) {
   const n = Math.round((images * 1000) / d),
     o = $("fps");
   o.textContent = n + " FPS";
-  o.className = n < 20 ? "bas" : n < 35 ? "moyen" : "";
+  o.className = n < 30 ? "bas" : n < 40 ? "moyen" : "";
   depuis = t;
   images = 0;
 }

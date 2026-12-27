@@ -1,100 +1,189 @@
 import { test, expect } from "@playwright/test";
-import { PLANCHER, Regulateur, SOMMET, SOMMET_MOBILE, cranDe, images, verts } from "../src/detail";
+import {
+  PROMESSE,
+  Regulateur,
+  SOMMET,
+  SOMMET_MOBILE,
+  ULTRA,
+  cranDe,
+  echelle,
+  etalonner,
+  images,
+  verts,
+} from "../src/detail";
+import { modeste } from "../src/appareil";
 
+/** Share of the time of the full picture that a rung takes, as measured on the farm. */
+function cout(cran: number, mobile = false) {
+  const d = cranDe(cran, mobile),
+    i = images[mobile ? "mobile" : "bureau"][d.image],
+    g = verts[d.vert],
+    // Shadows and near firs dominate, then the plants on the ground.
+    touffu = 0.5 * Math.min(1, g.ombre / 55) + 0.25 * g.plantes + 0.1 * g.herbe + 0.15 * g.finesse,
+    nets = mobile ? (0.6 / i.echelle) ** 2 : 1 / i.echelle ** 2,
+    image = (0.6 + 0.15 * i.relief + 0.1 * Number(i.fin) + (0.15 * i.ombre) / 4096) * nets;
+  return 0.6 * touffu * (0.4 + 0.6 * nets) + 0.4 * image;
+}
 /**
- * A simulated machine: `ms` per frame in Ultra, three quarters of it for the firs and
- * the vegetation as measured on the farm, behind a screen of `hz`.
+ * A machine that needs `ms` for the full picture, behind a screen of `hz`: chosen during
+ * the loading, then played for a while. One fight out of two costs a third more.
  */
-function jouer(
-  { ms, hz, vert = 0.75, fixe = 0 }: { ms: number; hz: number; vert?: number; fixe?: number },
-  secondes: number,
-  depart = SOMMET,
-) {
-  const r = new Regulateur(depart, () => {}),
-    suite: number[] = [];
+async function jouer({ ms, hz = 60, fixe = 0, mobile = false }: { ms: number; hz?: number; fixe?: number; mobile?: boolean }, secondes = 300, depart?: number) {
+  const sommet = mobile ? SOMMET_MOBILE : SOMMET,
+    choisi = depart ?? (await etalonner(mobile ? 5 : ULTRA, sommet, async (c) => Math.max(fixe, ms * cout(c, mobile)))),
+    r = new Regulateur(choisi, () => {}, undefined, sommet);
   let t = 0,
     dernier = 0,
-    dessin = 0;
+    dessin = 0,
+    seconde = 0,
+    vues = 0,
+    pire = 1e9,
+    n = 0;
   while (t < secondes) {
-    const d = cranDe(r.cran),
-      i = images.bureau[d.image],
-      g = verts[d.vert],
-      // Shadows and near firs dominate, then the plants on the ground.
-      touffu = 0.5 * Math.min(1, g.ombre / 55) + 0.25 * g.plantes + 0.1 * g.herbe + 0.15 * g.finesse,
-      image = (0.6 + 0.15 * i.relief + 0.1 * Number(i.fin) + (0.15 * i.ombre) / 4096) / i.echelle ** 2,
-      // Fighting makes some seconds heavier than others.
-      bruit = 1 + 0.06 * Math.sin(t * 0.9) + 0.03 * Math.sin(t * 7),
-      brut = Math.max(fixe, ms * (vert * touffu * (0.4 + 0.6 / i.echelle ** 2) + (1 - vert) * image)) * bruit,
+    const combat = Math.floor(t / 20) % 2 === 1,
+      brut = Math.max(fixe, ms * cout(r.cran, mobile) * (combat ? 1.35 : 1)) * (1 + 0.05 * Math.sin(t * 0.9)),
       // Frames are shown at the next refresh, but the following one is already under way.
       fini = Math.max(dessin + brut / 1000, t + 1e-4),
       dt = Math.ceil(fini * hz - 1e-6) / hz - t,
       avant = r.changements;
     dessin = Math.max(fini, t);
-    if (dt > 0) r.mesurer(dt);
+    if (dt > 0) {
+      r.mesurer(dt, !combat);
+      n++;
+      vues++;
+    }
     t += dt;
     if (r.changements !== avant) dernier = t;
-    if (t > secondes - 60) suite.push(dt);
-  }
-  return { r, ...cranDe(r.cran), dernier, fps: suite.length / suite.reduce((a, b) => a + b, 0) };
-}
-const ULTRA = images.bureau.length - 1;
-
-test("Détail automatique : seule la végétation cède, l’image reste en Ultra", () => {
-  // 46 pictures a second are enough: up to there, everything stays, everywhere.
-  for (const hz of [60, 144])
-    for (const ms of [6, 12, 16, 19]) {
-      const m = jouer({ ms, hz }, 300);
-      expect(m.r.cran).toBe(SOMMET);
-      expect(m.r.changements).toBe(0);
+    if (t - seconde >= 2) {
+      pire = Math.min(pire, vues / (t - seconde));
+      seconde = t;
+      vues = 0;
     }
-  // Slower and slower machines: greener ones never get less than leaner ones.
-  let avant = verts.length;
-  for (const ms of [24, 29, 36, 46]) {
-    const m = jouer({ ms, hz: 60 }, 300);
-    expect(m.image).toBe(ULTRA);
-    expect(m.fps).toBeGreaterThan(41);
-    expect(m.vert).toBeLessThanOrEqual(avant);
-    avant = m.vert;
   }
-  expect(avant).toBeLessThan(verts.length - 3);
-  // Last resort only: nothing green left to spare, and still not playable.
-  const lente = jouer({ ms: 260, hz: 60 }, 200);
-  expect(lente.vert).toBe(0);
-  expect(lente.image).toBeLessThan(ULTRA);
-  expect(lente.fps).toBeGreaterThan(23);
-  const perdue = jouer({ ms: 2500, hz: 60 }, 200);
-  expect(perdue.r.cran).toBe(0);
-  expect(perdue.dernier).toBeLessThan(90);
+  return { r, choisi, cran: r.cran, ...cranDe(r.cran, mobile), dernier, fps: n / t, pire };
+}
+
+test("Chaque machine a sa plus belle image, et jamais moins de 40", async () => {
+  // From the best cards to modest ones: the milliseconds of the full picture.
+  let avant = SOMMET;
+  for (const ms of [4, 7, 11, 16, 24, 34, 50, 75]) {
+    const m = await jouer({ ms }, 600);
+    expect(m.pire, ms + " ms").toBeGreaterThanOrEqual(PROMESSE);
+    // The faster, the more beautiful.
+    expect(m.cran, ms + " ms").toBeLessThanOrEqual(avant);
+    avant = m.cran;
+    // No to and fro.
+    expect(m.r.changements, ms + " ms").toBeLessThan(9);
+    if (ms <= 11) expect(m.image, ms + " ms").toBeGreaterThanOrEqual(6);
+    if (ms <= 7) expect(m.cran).toBe(SOMMET);
+  }
+  expect(avant).toBeGreaterThan(0);
+  // Beyond any help: straight to the bottom, and it is known.
+  const perdue = await jouer({ ms: 2500 }, 120);
+  expect(perdue.cran).toBe(0);
+  expect(perdue.r.epuise).toBe(true);
 });
 
-test("Détail automatique : appareil bridé, rien n’est sacrifié pour rien", () => {
+test("Téléphones : 40 au moins, l’image et la végétation ensemble", async () => {
+  for (let c = 0; c < SOMMET_MOBILE; c++) {
+    const a = cranDe(c, true),
+      b = cranDe(c + 1, true);
+    expect(b.image >= a.image && b.vert >= a.vert && b.image + b.vert > a.image + a.vert).toBe(true);
+  }
+  let avant = SOMMET_MOBILE;
+  for (const ms of [8, 14, 22, 32, 45, 70]) {
+    const m = await jouer({ ms, mobile: true }, 600);
+    expect(m.pire, ms + " ms").toBeGreaterThanOrEqual(PROMESSE);
+    expect(m.cran, ms + " ms").toBeLessThanOrEqual(avant);
+    avant = m.cran;
+  }
+  expect(avant).toBeGreaterThan(0);
+});
+
+test("Mauvais départ : corrigé en quelques secondes", async () => {
+  // The level remembered comes from better days: the machine heats up.
+  for (const ms of [40, 60, 90]) {
+    const m = await jouer({ ms }, 15, SOMMET);
+    const suite = await jouer({ ms }, 300, m.cran);
+    expect(suite.pire, ms + " ms").toBeGreaterThanOrEqual(PROMESSE);
+  }
+  // Remembered from worse days: it climbs back.
+  expect((await jouer({ ms: 9 }, 600, 2)).cran).toBeGreaterThanOrEqual(ULTRA);
+});
+
+test("Appareil bridé : rien n’est sacrifié pour rien", async () => {
   // Held at 30 pictures a second by a battery saver, or by something else than drawing.
-  for (const m of [jouer({ ms: 8, hz: 30 }, 300), jouer({ ms: 8, hz: 60, fixe: 34 }, 300)]) {
-    expect(m.image).toBe(ULTRA);
+  for (const m of [await jouer({ ms: 8, hz: 30 }), await jouer({ ms: 8, fixe: 34 }, 300, ULTRA)]) {
+    expect(m.image).toBeGreaterThanOrEqual(6);
     expect(m.vert).toBeGreaterThan(verts.length - 3);
   }
-});
-
-test("Détail automatique : pas de va-et-vient", () => {
-  // Just between two steps, for ten minutes: attempts must grow rare.
-  for (const ms of [22, 25, 27, 31, 37, 44]) {
-    const m = jouer({ ms, hz: 60 }, 600);
-    expect(m.fps).toBeGreaterThan(39);
-    expect(m.r.changements).toBeLessThan(24);
-  }
   // One long frame (a tab coming back, a loading) changes nothing.
-  const r = new Regulateur(SOMMET, () => {});
+  const r = new Regulateur(ULTRA, () => {});
   for (let i = 0; i < 300; i++) r.mesurer(i % 90 === 50 ? 0.6 : 1 / 60);
-  expect(r.cran).toBe(SOMMET);
+  expect(r.cran).toBe(ULTRA);
 });
 
-test("Détail automatique : ce qui recompile attend une accalmie", () => {
+test("Ce qui recompile attend une accalmie", () => {
   const relief = (c: number) => !images.bureau[cranDe(c).image].relief,
-    r = new Regulateur(2, () => {}, (a, b) => relief(a) !== relief(b));
-  for (let t = 0; t < 60; t += 1 / 60) r.mesurer(1 / 60, false);
-  expect(r.cran).toBe(3);
+    r = new Regulateur(3, () => {}, (a, b) => relief(a) !== relief(b));
+  for (let t = 0; t < 120; t += 1 / 60) r.mesurer(1 / 60, false);
+  expect(relief(r.cran) && !relief(r.cran + 1)).toBe(true);
   for (let t = 0; t < 120; t += 1 / 60) r.mesurer(1 / 60, true);
-  expect(r.cran).toBeGreaterThan(PLANCHER);
+  expect(relief(r.cran)).toBe(false);
+});
+
+test("Grands écrans : le nombre de pixels est plafonné", () => {
+  const pixels = (image: number, l: number, h: number, dpr = 1, mobile = false) =>
+    (l * h) / echelle(images[mobile ? "mobile" : "bureau"][image], l * h, dpr, mobile) ** 2;
+  expect(pixels(6, 1920, 1080)).toBeCloseTo(1920 * 1080, -2);
+  expect(pixels(7, 1920, 1080)).toBeGreaterThan(1.5 * 1920 * 1080);
+  expect(pixels(6, 3840, 2160)).toBeLessThan(4.3e6);
+  expect(pixels(7, 3840, 2160)).toBeCloseTo(3840 * 2160, -5);
+  // A Galaxy A55, then a tablet.
+  expect(pixels(7, 915, 412, 2.6, true)).toBeGreaterThan(1e6);
+  expect(pixels(7, 1280, 800, 2, true)).toBeLessThan(1.8e6);
+});
+
+test("Cartes graphiques reconnues", () => {
+  const angle = (n: string) => "ANGLE (" + n + " Direct3D11 vs_5_0 ps_5_0, D3D11)";
+  for (const n of [
+    "NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504)",
+    "NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU",
+    "NVIDIA, NVIDIA GeForce GTX 1060 6GB",
+    "AMD, AMD Radeon RX 6600 XT",
+    "Intel, Intel(R) Arc(TM) A750 Graphics",
+    "Apple, ANGLE Metal Renderer: Apple M2",
+  ])
+    expect(modeste(angle(n)), n).toBe(false);
+  for (const n of [
+    "Intel, Intel(R) UHD Graphics 620",
+    "Intel, Intel(R) Iris(R) Xe Graphics",
+    "AMD, AMD Radeon(TM) Graphics",
+    "NVIDIA, NVIDIA GeForce MX150",
+  ])
+    expect(modeste(angle(n)), n).toBe(true);
+});
+
+test("Aucun réglage à choisir : le jeu mesure la machine puis se règle seul", async ({ page }) => {
+  test.setTimeout(240000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  // The measure is skipped without a graphics card, unless the full picture is asked for.
+  await page.goto("/?libre&rendu=complet&carte=cour");
+  await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 200000 });
+  await expect(page.locator("#quality")).toHaveCount(0);
+  await expect(page.locator("#aide")).not.toContainText(/qualité/i);
+  const r = await page.evaluate(() => ({
+    cran: (window as any).__game.regulateur.cran,
+    detail: (window as any).__game.detail,
+    retenu: Object.entries(localStorage).filter(([k]) => k.includes("detail40")),
+  }));
+  // Drawn by the processor: the first measure is enough to go down.
+  expect(r.cran).toBeLessThan(ULTRA);
+  expect(r.retenu).toEqual([["tofaille.detail40.cour", String(r.cran)]]);
+  // Already on screen, not only written down.
+  expect(r.detail).toEqual(cranDe(r.cran));
+  expect(errors).toEqual([]);
 });
 
 test("Végétation amincie dans le jeu : le reste demeure, les arbres proches aussi", async ({ page }) => {
@@ -102,7 +191,6 @@ test("Végétation amincie dans le jeu : le reste demeure, les arbres proches au
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?libre&carte=ferme");
   await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 60000 });
-  await expect(page.locator("#quality")).toHaveValue("auto");
   await expect(page.locator("#renderer")).toContainText("végétation");
   const r = await page.evaluate(() => {
     const g = (window as any).__game;
@@ -133,15 +221,7 @@ test("Végétation amincie dans le jeu : le reste demeure, les arbres proches au
         ombres: g.scene.shadowsEnabled,
       };
     };
-    const haut = mesure(6, 8),
-      bas = mesure(6, 0),
-      secours = mesure(0, 0),
-      retour = mesure(6, 8);
-    // A fixed setting is left alone, even on a slow machine.
-    const q = document.querySelector("#quality") as HTMLSelectElement;
-    q.value = "medium";
-    q.dispatchEvent(new Event("change"));
-    return { bas, haut, secours, retour, fixe: { ...g.detail } };
+    return { haut: mesure(6, 8), bas: mesure(6, 0), secours: mesure(0, 0), retour: mesure(6, 8) };
   });
   expect(r.bas.herbes).toBeGreaterThan(2);
   expect(r.haut.herbes).toBeGreaterThan(3 * r.bas.herbes);
@@ -153,36 +233,5 @@ test("Végétation amincie dans le jeu : le reste demeure, les arbres proches au
   expect([r.haut.echelle, r.bas.echelle, r.secours.echelle]).toEqual([1, 1, 2.2]);
   expect([r.haut.ombres, r.bas.ombres, r.secours.ombres]).toEqual([true, true, false]);
   expect(r.retour).toEqual(r.haut);
-  expect(r.fixe).toEqual({ image: 4, vert: 6 });
   expect(errors).toEqual([]);
-});
-
-test("Téléphone : on part du milieu, l’image et la végétation bougent ensemble, jamais les ombres", () => {
-  for (let c = 0; c < SOMMET_MOBILE; c++) {
-    const a = cranDe(c, true),
-      b = cranDe(c + 1, true);
-    expect(b.image >= a.image && b.vert >= a.vert && b.image + b.vert > a.image + a.vert).toBe(true);
-    // Another size of shadows would compile every shader again, in mid-fight.
-    expect(images.mobile[a.image].ombre).toBe(images.mobile[b.image].ombre);
-  }
-  const jouerMobile = (cout: (c: number) => number) => {
-    const r = new Regulateur(5, () => {}, undefined, SOMMET_MOBILE, 0);
-    let n = 0,
-      t = 0;
-    for (let s = 0; s < 240; ) {
-      const dt = Math.max(1 / 60, cout(r.cran) / 1000);
-      r.mesurer(dt);
-      s += dt;
-      if (s > 180) {
-        n++;
-        t += dt;
-      }
-    }
-    return { cran: r.cran, fps: n / t };
-  };
-  expect(jouerMobile((c) => 6 + c)).toMatchObject({ cran: SOMMET_MOBILE });
-  // Too heavy at the start: it gives way until 35 is safe.
-  const lent = jouerMobile((c) => 14 + 3 * c);
-  expect(lent.fps).toBeGreaterThan(40);
-  expect(lent.cran).toBeLessThan(5);
 });

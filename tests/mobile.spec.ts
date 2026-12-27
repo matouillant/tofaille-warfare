@@ -113,7 +113,6 @@ test("Mobile : le plein écran survit à tous les choix du menu", async ({ brows
   await expect.poll(plein).toBe(true);
   await page.locator('[data-id="difficile"]').tap();
   await page.locator("#aide > summary").tap();
-  await page.locator("#quality").selectOption("low");
   await page.locator("#aide-visee").selectOption("0");
   await page.locator("#tir-auto").tap();
   await page.locator("#aide > summary").tap();
@@ -127,7 +126,6 @@ test("Mobile : le plein écran survit à tous les choix du menu", async ({ brows
   await expect(f.locator('[data-id="difficile"]')).toHaveAttribute("aria-checked", "true");
   await expect(f.locator("#aide-visee")).toHaveValue("0");
   await expect(f.locator("#tir-auto")).not.toBeChecked();
-  await expect(f.locator("#quality")).toHaveValue("low");
   await expect(f.locator("#ecran")).toHaveAttribute("aria-pressed", "true");
   await expect(f.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
   // The abandoned world never came to life behind.

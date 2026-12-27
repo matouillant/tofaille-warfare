@@ -21,8 +21,8 @@
       <div id="phase" role="status"></div>
       <div id="resultat" hidden>
         <strong></strong>
-        <table><thead><tr><th>Carte</th><th>Pixels¹</th><th>FPS</th><th>Bas 1 %</th><th>P95 ms</th><th>Hors délai</th></tr></thead><tbody></tbody></table>
-        <p>¹ Résolution finale. Après 5 s de chauffe, mesure sur 30 s. Le P95 donne le temps sous lequel passent 95 % des images. Le bas 1 % résume les images les plus lentes.</p>
+        <table><thead><tr><th>Carte</th><th>Pixels¹</th><th>Détail</th><th>FPS</th><th>Bas 1 %</th><th>P95 ms</th><th>Hors délai</th></tr></thead><tbody></tbody></table>
+        <p>¹ Résolution finale. Détail : palier choisi par le jeu, sur l’échelle de l’appareil. Après 5 s de chauffe, mesure sur 30 s. Le P95 donne le temps sous lequel passent 95 % des images. Le bas 1 % résume les images les plus lentes.</p>
         <button id="exporter" type="button">Exporter en JSON</button>
       </div>
       <a href="./">Retour au jeu</a>
@@ -214,16 +214,6 @@
         <details id="aide">
           <summary>Réglages et aide</summary>
           <div class="settings">
-            <label for="quality">Qualité graphique</label
-            ><select id="quality">
-              <option value="auto" selected>Automatique</option>
-              <option value="low">Faible · 40 FPS mobile</option>
-              <option value="medium">Élevée</option>
-              <option value="high">Ultra PC</option>
-              <option value="rtx">PC adaptatif · 60 FPS</option>
-            </select>
-          </div>
-          <div class="settings">
             <button type="button" id="lancer-banc">Benchmark · 6 cartes</button>
           </div>
           <div class="settings">
@@ -285,7 +275,7 @@
             <div id="book"></div>
           </details>
           <footer>
-            <span id="renderer">Rendu 3D</span><span>V0.33</span>
+            <span id="renderer">Rendu 3D</span><span>V0.34</span>
           </footer>
         </details>
         </div>

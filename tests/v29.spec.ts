@@ -66,8 +66,8 @@ test("Téléphone : le budget de chaque image est tenu, sur les trois cartes", a
     await p.goto("/?libre&rendu=complet&carte=" + carte);
     await pret(p);
     await p.locator("#start").click();
-    const haut = await compter(p, { image: 6, vert: 8 }),
-      bas = await compter(p, { image: 1, vert: 1 });
+    const haut = await compter(p, { image: 7, vert: 8 }),
+      bas = await compter(p, { image: 2, vert: 1 });
     // 2.4 million before, and 1.2 at the lowest setting: a Galaxy A55 fell to 15 pictures a second.
     expect(haut.pire, carte).toBeLessThan(750000);
     expect(bas.pire, carte).toBeLessThan(480000);

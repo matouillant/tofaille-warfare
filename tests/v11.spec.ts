@@ -8,7 +8,6 @@ test("Zones d’impact, points, difficulté, record et boss", async ({ page }) =
   await expect(page.locator("#niveaux button")).toHaveCount(3);
   await page.locator("#niveaux button", { hasText: "Difficile" }).click();
   await expect(page.locator('[data-id="difficile"]')).toHaveAttribute("aria-checked", "true");
-  await page.locator("#quality").selectOption("low", { force: true });
   await page.locator("#start").click();
   const r = await page.evaluate(() => {
     const g = (window as any).__game;
@@ -82,7 +81,6 @@ for (const id of ["ferme", "scierie", "cretes"])
     const r = await page.evaluate(() => {
       const g = (window as any).__game;
       g.engine.stopRenderLoop();
-      (document.querySelector("#quality") as HTMLSelectElement).value = "low";
       (document.querySelector("#start") as HTMLElement).click();
       const c = g.position;
       const loin: number[] = [];

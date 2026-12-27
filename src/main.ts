@@ -55,7 +55,8 @@ import {
   surPleinEcranQuitte,
 } from "./accueil";
 import { actif } from "./cave";
-import { Regulateur, SOMMET, SOMMET_MOBILE, cranDe, images, verts, type Detail, type Vert } from "./detail";
+import { allegeDemande, demanderAllege, modeste } from "./appareil";
+import { Regulateur, SOMMET, SOMMET_MOBILE, ULTRA, cranDe, echelle, etalonner, images, verts, type Detail, type Vert } from "./detail";
 import {
   aideVisee,
   compterImage,
@@ -162,22 +163,22 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
 const canvas = $<HTMLCanvasElement>("world");
 const mobile = matchMedia("(pointer:coarse)").matches;
 // ?rendu=complet: every effect, even without a graphics card (captures).
-const software =
-  !/rendu=complet/.test(location.search) &&
-  /SwiftShader|llvmpipe/i.test(
-  (() => {
-    const gl = document.createElement("canvas").getContext("webgl2");
-    return (
+const carteGraphique: string = (() => {
+  const gl = document.createElement("canvas").getContext("webgl2", { powerPreference: "high-performance" }),
+    nom =
       gl?.getParameter(
-        gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ??
-          gl.RENDERER,
-      ) || ""
-    );
-  })(),
-);
+        gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER,
+      ) || "";
+  // Its only use: a phone does not keep many of them.
+  gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  return nom;
+})();
+const software = !/rendu=complet/.test(location.search) && /SwiftShader|llvmpipe/i.test(carteGraphique);
 // ?rendu=relief: the light world, but with every step of the graphics (tests).
-/** Phones, and pictures drawn without a graphics card. */
-const leger = software || mobile;
+/** Phones, and computers without a real graphics card: a smaller cast, a barer undergrowth. */
+const sobre = mobile || (!software && (modeste(carteGraphique) || allegeDemande()));
+/** The same, and pictures drawn without a graphics card: simplified models. */
+const leger = software || sobre;
 const simple = software && !/rendu=relief/.test(location.search);
 const assets = import.meta.env.BASE_URL + "assets/";
 let engine: Engine | WebGPUEngine,
@@ -981,7 +982,7 @@ async function details() {
               { jusque: 70, pieces: [version(src, 0.35, 0.06)] },
             ],
       });
-    for (let i = 0; i < (software ? 48 : mobile ? 260 : 620); i++) {
+    for (let i = 0; i < (software ? 48 : sobre ? 260 : 620); i++) {
       if (essouffle()) await souffler();
       const x = rng(-46, 46),
         z = rng(-46, 46);
@@ -1574,7 +1575,7 @@ function abattre(e: Enemy) {
   son(["corps1", "corps2"], { p, delai: 0.62, volume: 0.8 });
   // A bike does not stop with its rider.
   chutes.push({ e, t: 6.5, v: e.kind === 6 ? 6.5 : 0 });
-  if (chutes.length > (software ? 3 : mobile ? 6 : 14)) enterrer(chutes.shift()!);
+  if (chutes.length > (software ? 3 : sobre ? 6 : 14)) enterrer(chutes.shift()!);
 }
 function enterrer({ e }: { e: Enemy }) {
   e.corps.ombres.forEach((p) => shadow.removeShadowCaster(p));
@@ -1876,7 +1877,7 @@ function installer(a: Venu, vers = soi.pos) {
   enemies.push(e);
   return e;
 }
-const affluence = software ? 14 : mobile ? 15 : 24;
+const affluence = software ? 14 : sobre ? 15 : 24;
 const debout = () => joueurs.filter((j) => j.hp > 0);
 /** How many of that species are already around that player? */
 const pareils = (kind: number, p: Vector3) =>
@@ -2717,8 +2718,8 @@ async function vegetation() {
     });
   for (const m of grass) m.setEnabled(false);
   for (const [list, n] of [
-    [sortes, software ? 180 : mobile ? 520 : 2300],
-    [bush, software ? 12 : mobile ? 40 : 130],
+    [sortes, software ? 180 : sobre ? 520 : 2300],
+    [bush, software ? 12 : sobre ? 40 : 130],
   ] as const) {
     for (let i = 0; i < n; i++) {
       if (essouffle()) await souffler();
@@ -5388,89 +5389,125 @@ function garnir(g: Vert) {
   shadow.eclaircir();
 }
 const gamme = images[mobile ? "mobile" : "bureau"];
-/** The fixed settings, on the same scale as the automatic one. */
-const fixes: Record<string, Detail> = {
-  low: mobile ? { image: 1, vert: 1 } : { image: 0, vert: 2 },
-  medium: { image: 4, vert: 6 },
-  high: { image: 6, vert: 8 },
-};
 let detail: Detail | undefined;
-function detailler(d: Detail) {
-  if (detail?.image !== d.image) {
+/** Recomputed when the window changes: another size, another number of pixels to draw. */
+function cadrer() {
+  if (!detail) return;
+  const s = echelle(gamme[detail.image], canvas.clientWidth * canvas.clientHeight, devicePixelRatio, mobile);
+  engine.setHardwareScalingLevel(simple && mobile && !detail.image ? 2.3 : s);
+}
+function detailler(d: Detail, tranquille = false) {
+  const avant = detail;
+  detail = { ...d };
+  if (avant?.image !== d.image) {
     const i = gamme[d.image];
-    // At its best, the picture uses the real dots of the screen.
-    engine.setHardwareScalingLevel(simple && mobile && !d.image ? 2.3 : i.fin ? i.echelle / clamp(devicePixelRatio || 1, 1, 1.5) : i.echelle);
+    cadrer();
     scene.shadowsEnabled = i.ombre > 0 && !(simple && !d.image);
     relief(i.relief);
     pipeline.bloomEnabled = i.fin;
     pipeline.samples = i.fin ? 4 : 1;
-    if (!simple && i.ombre) shadow.regler(mobile && choixRendu()==="low" ? 512 : i.ombre);
+    if (!simple && i.ombre && (!mobile || tranquille)) shadow.regler(i.ombre);
+    if (mobile && !software) shadow.rythme(i.ombre < 1024 ? 3 : 2);
   }
-  if (detail?.vert !== d.vert) garnir(verts[d.vert]);
-  detail = { ...d };
+  if (avant?.vert !== d.vert) garnir(verts[d.vert]);
 }
-// Not the first name used: levels found with a higher target are forgotten.
-const cleDetail = "tofaille.detail46";
+// One memory per map: they do not cost the same. Not the first name used: levels found
+// with another promise are forgotten.
+const cleDetail = "tofaille.detail40." + level.id + (leger ? ".leger" : "");
 const HAUT = mobile ? SOMMET_MOBILE : SOMMET;
 function cranConnu() {
-  // Where this machine ended up last time; otherwise a hopeful guess.
+  // Where this machine ended up last time.
   try {
     const c = Number(localStorage.getItem(cleDetail) ?? NaN);
     if (Number.isInteger(c) && c >= 0 && c <= HAUT) return c;
   } catch {}
-  // A phone starts in the middle and climbs: the first fight must already be smooth.
-  return software ? 0 : mobile ? 5 : SOMMET;
 }
+function retenir(c: number) {
+  try {
+    localStorage.setItem(cleDetail, String(c));
+  } catch {}
+}
+const connu = cranConnu();
 const regulateur = new Regulateur(
-  cranConnu(),
+  // Without a memory, a guess: `mesurerMachine` takes over at the end of the loading.
+  connu ?? (software ? 0 : mobile ? 5 : sobre ? 6 : ULTRA),
   (c) => {
     detailler(cranDe(c, mobile));
-    try {
-      localStorage.setItem(cleDetail, String(c));
-    } catch {}
+    retenir(c);
   },
   (a, b) => {
     const i = gamme[cranDe(a, mobile).image],
       j = gamme[cranDe(b, mobile).image];
-    return !i.ombre !== !j.ombre || !i.relief !== !j.relief;
+    return !i.ombre !== !j.ombre || !i.relief !== !j.relief || i.fin !== j.fin;
   },
   HAUT,
-  mobile ? 0 : undefined,
 );
-// Do not carry the battery profile's last resolution over to desktop or Auto.
-const faible = new Regulateur(1,c=>detailler(cranDe(c,true)),undefined,3,0);
-faible.cible=42;
-const puissant = new Regulateur(SOMMET,c=>detailler(cranDe(c)),(a,b)=>
-  cranDe(a).image !== cranDe(b).image);
-puissant.cible=57;
-const choixRendu = () => $<HTMLSelectElement>("quality").value;
-function pilote(){
-  const q=choixRendu();
-  if (q==="low" && mobile) return faible;
-  if (q==="rtx" && !mobile) return puissant;
-  return q in fixes ? undefined : regulateur;
+/** Right after the loading: how long does this machine take to draw this very landscape? */
+async function mesurerMachine() {
+  if (software || document.hidden) return;
+  const limite = performance.now() + 6000,
+    cap = cam.rotation.y;
+  /** Waits until the graphics card is done, not only until it has been told what to do. */
+  const fini = async () => {
+    if (engine instanceof WebGPUEngine) await (engine as any)._device.queue.onSubmittedWorkDone();
+    else await engine.readPixels(0, 0, 1, 1);
+  };
+  const dessiner = (n: number) => {
+    for (let k = 0; k < n; k++) {
+      engine.beginFrame();
+      scene.render();
+      engine.endFrame();
+    }
+  };
+  const chrono = async (n: number) => {
+    const t = performance.now();
+    dessiner(n);
+    await fini();
+    const ms = (performance.now() - t) / n;
+    await souffler(true);
+    return ms;
+  };
+  const mesure = await etalonner(regulateur.cran, HAUT, async (c) => {
+    if (document.hidden || performance.now() > limite) return;
+    detailler(cranDe(c, mobile), true);
+    let ms = 0;
+    // Two sides of the map. A phone does not draw its shadows every time: six pictures.
+    for (const cote of [0, 2.1]) {
+      cam.rotation.y = cap + cote;
+      // The first picture after a change prepares it.
+      await chrono(1);
+      const vite = await chrono(2);
+      // Hopeless at once: no need to insist.
+      if (vite > 80) return vite;
+      ms = Math.max(ms, await chrono(6));
+    }
+    return document.hidden ? undefined : ms;
+  });
+  cam.rotation.y = cap;
+  // What was learnt in real fights weighs more than an empty landscape.
+  const cran = connu === undefined ? mesure : clamp(mesure, Math.max(0, connu - 2), Math.min(HAUT, connu + 2));
+  regulateur.cran = cran;
+  retenir(cran);
+  // Settled behind the menu, not on the first step.
+  detailler(cranDe(cran, mobile), true);
+  await chrono(1);
 }
 function quality() {
-  const r=pilote();
-  if(mobile && !software) {
-    shadow.rythme(r===faible ? 3 : 2);
-    shadow.regler(r===faible ? 512 : 1024);
-  }
-  detailler(r ? cranDe(r.cran,mobile) : fixes[choixRendu()]);
+  detailler(cranDe(regulateur.cran, mobile), true);
   // The first seconds are spent preparing what has never been drawn yet.
-  r?.pause(4);
+  regulateur.pause(3);
 }
 let moteur = "";
 /** Under the settings: what the machine is doing. */
 function etatRendu() {
-  const { image, vert } = detail!, fps=pilote()?.fps;
+  const { image, vert } = detail!, fps = regulateur.fps;
   $("renderer").textContent =
     moteur +
     (fps ? " · " + Math.round(fps) + " FPS" : "") +
     " · végétation " +
     Math.round((vert / (verts.length - 1)) * 100) +
     " %" +
-    (image < gamme.length - 1 ? " · image allégée" : "");
+    (image < Math.min(6, gamme.length - 1) ? " · image allégée" : "");
 }
 function begin() {
   couperVoix();
@@ -5704,8 +5741,10 @@ function controls() {
       ly = e.clientY;
     }
   };
-  window.addEventListener("resize", () => engine.resize());
-  $("quality").addEventListener("change", quality);
+  window.addEventListener("resize", () => {
+    engine.resize();
+    cadrer();
+  });
 }
 export async function init() {
   // Another map is chosen: give the graphics card and the sound back at once.
@@ -5724,7 +5763,7 @@ export async function init() {
   guide();
   try {
     if (!mobile && !new URLSearchParams(location.search).has("webgl") && (await WebGPUEngine.IsSupportedAsync)) {
-      const gpu = new WebGPUEngine(canvas, { antialias: true });
+      const gpu = new WebGPUEngine(canvas, { antialias: true, powerPreference: "high-performance" });
       await gpu.initAsync();
       engine = gpu;
     } else
@@ -5811,8 +5850,8 @@ export async function init() {
   shadow.semes = (x, z, touche) => peuplement.ombrer(x, z, touche);
   await pret;
   shade = contact(scene);
-  effets = new Effets(scene, walk, software || mobile);
-  coiffes = new Coiffes(scene, walk, software || mobile, (m) => shadow.addShadowCaster(m));
+  effets = new Effets(scene, walk, leger);
+  coiffes = new Coiffes(scene, walk, leger, (m) => shadow.addShadowCaster(m));
   await groundMesh();
   await souffler();
   if (meadow) farm();
@@ -5906,6 +5945,7 @@ export async function init() {
   ]);
   avancement(0.98);
   await souffler(true);
+  await mesurerMachine();
   let fini = 0,
     cout = 0,
     precedent = 0,
@@ -5925,7 +5965,7 @@ export async function init() {
     const frameSeconds = visible ? Math.min(engine.getDeltaTime() / 1000, 1) : 0;
     visible = true;
     if(parcours && active){
-      parcours.image(debut,moteur,engine.getRenderWidth()+"×"+engine.getRenderHeight(), sceneBanc);
+      parcours.image(debut, moteur, engine.getRenderWidth() + "×" + engine.getRenderHeight(), regulateur.cran + "/" + HAUT, sceneBanc);
       if(parcours.chrono.fini){engine.stopRenderLoop();silence(true);void resterAllume(false);return}
     }
     update(Math.min(frameSeconds, 0.1), frameSeconds);
@@ -5938,7 +5978,13 @@ export async function init() {
     if (document.hidden) precedent = 0;
     else {
       if (precedent) {
-        if (active) pilote()?.mesurer((debut - precedent) / 1000, !active || nextWave > 0);
+        if (active) {
+          regulateur.mesurer((debut - precedent) / 1000, nextWave > 0);
+          if (regulateur.epuise && !leger) {
+            regulateur.epuise = false;
+            demanderAllege();
+          }
+        }
       }
       precedent = debut;
     }
@@ -5948,7 +5994,7 @@ export async function init() {
     }
   });
   document.addEventListener("visibilitychange", () => {
-    visible=false; precedent=0; pilote()?.pause(2);
+    visible=false; precedent=0; regulateur.pause(2);
   });
   moteur =
     (engine instanceof WebGPUEngine

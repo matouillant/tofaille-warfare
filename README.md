@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.33.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.34.
 
 ## Jouer
 
@@ -13,20 +13,19 @@ FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-aube
 - Aide à la visée au doigt, forte par défaut : le regard ralentit sur un adversaire, glisse vers lui, et un tir droit qui passe à côté est corrigé de 4,5° au plus (2,5° en légère). Jamais à la souris, ni contre d’autres joueurs.
 - Danger : un arc rouge montre d’où vient le coup, une flèche signale les adversaires proches et hors de vue, la touche X ou le bouton demi-tour fait face au plus pressant.
 - Mini-carte orientée dans le sens du regard : adversaires en rouge, armes en jaune, tartes en rose, équipiers à leur couleur. En compétition, un adversaire n’y apparaît que juste après avoir tiré.
-- Réglages : sensibilité de la visée, tir automatique, aide à la visée, commandes (deux pouces ou claw à trois doigts), voix, qualité graphique, affichage des FPS.
+- Réglages : sensibilité de la visée, tir automatique, aide à la visée, commandes (deux pouces ou claw à trois doigts), voix, affichage des FPS.
 
 ## Fluidité et téléchargements
 
-Dans **Réglages et aide**, sélectionner la qualité puis **Benchmark · 6 cartes**. Prévoir 5 s de chauffe et 30 s de mesure par carte, hors chargements. Le banc relance la page, utilise 15 rivaux pilotés par l’IA, des explosions et la fumée du munster. La formation et la caméra suivent un cycle fixe, les comportements restent vivants. Le bilan local indique les FPS, le débit des 1 % d’images les plus lentes, le 95e centile du temps par image et la part hors budget (tolérance de 0,5 ms). Garder la page visible, comparer les exports JSON après plusieurs passages, à froid puis à chaud.
+Il n’y a pas de réglage graphique : le jeu donne à chaque appareil la plus belle image qu’il tient à **40 images par seconde au moins**, combats compris.
 
-- **Faible** sur mobile vise 40 FPS (25 ms) avec quatre paliers, des ombres de 512 px actualisées une image sur trois et la végétation allégée.
-- **PC adaptatif** vise 60 FPS (16,7 ms), commence en Ultra, puis arbitre la densité et les effets. **Ultra PC** maintient la qualité maximale. Sur écran tactile, sélectionner Faible pour le test mobile.
-- Mesure isolée sur la cour via `?libre&banc&carte=cour&profil=low`. Ajouter `&suite` pour poursuivre. Les FPS mesurés sont ceux du navigateur sur la machine utilisée.
-
-- **Qualité « Automatique »** (par défaut) : le jeu vise 46 images par seconde, pour ne jamais passer sous 35 dans les gros combats.
-  - Sur ordinateur, il part de l’image la plus belle et n’allège d’abord que l’herbe, les plantes et les sapins éloignés. La résolution ne baisse qu’en dernier recours.
-  - Sur téléphone, il part du milieu, puis netteté et végétation montent ou descendent ensemble. L’affichage est limité à 60 images par seconde pour éviter la chauffe.
-  - Le palier trouvé est retenu pour la fois suivante. « Réglages et aide » affiche les images par seconde et la part de végétation.
+- **Avant de charger** : un téléphone, ou un ordinateur sans vraie carte graphique, reçoit un décor et des modèles allégés (`src/appareil.ts`). Sur un portable à deux cartes graphiques, le jeu demande la plus puissante.
+- **Pendant le chargement** : le jeu dessine quelques images de la carte, chronomètre la machine et choisit son palier, avec une marge pour les combats. Le résultat est retenu, carte par carte.
+- **Pendant la partie** : le palier suit les images par seconde réelles (`src/detail.ts`). Sous 45, il descend ; sous 42, il descend tout de suite. Il ne remonte que s’il reste une vraie marge, et ce qui recompile attend une accalmie.
+  - Sur ordinateur, 16 paliers. L’herbe, les plantes et les sapins éloignés cèdent d’abord, puis l’image et la végétation descendent ensemble. Tout en haut, l’image est calculée plus finement que l’écran, réservée aux machines qui tiennent 60. Les écrans 4K sont plafonnés en pixels.
+  - Sur téléphone, 11 paliers. L’affichage est limité à 60 images par seconde pour éviter la chauffe.
+  - Un ordinateur qui ne tient pas 40 au palier le plus bas reçoit le décor allégé au chargement suivant, pendant une semaine.
+- **Benchmark · 6 cartes**, dans **Réglages et aide** : 5 s de chauffe et 30 s de mesure par carte, hors chargements. Le banc relance la page, utilise 15 rivaux pilotés par l’IA, des explosions et la fumée du munster. La formation et la caméra suivent un cycle fixe, les comportements restent vivants. Le bilan local indique le palier choisi, les FPS, le débit des 1 % d’images les plus lentes, le 95e centile du temps par image et la part au-delà de 25 ms (tolérance de 0,5 ms). Garder la page visible, comparer les exports JSON après plusieurs passages, à froid puis à chaud. Une seule carte : `?libre&banc&carte=cour`, avec `&suite` pour poursuivre.
 - **Modèles** : `scripts/vivants/alleger.mjs` produit les personnages (un squelette, un volume d’ombre) et leur version téléphone, dans `public/assets/vivants/leger`. `tests/v29.spec.ts` vérifie le budget de triangles d’une image de téléphone.
 - **Cache** : chaque fichier est demandé avec l’empreinte de son contenu et gardé par le navigateur (`public/sw.js`). Une nouvelle version ne télécharge que ce qui a changé. Une carte déjà jouée se relance en solo sans réseau.
 

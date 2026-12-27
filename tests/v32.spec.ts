@@ -3,7 +3,7 @@ test("Visage du marcaire, réaction à l’impact et libération des mèches", a
   test.setTimeout(180000);
   const erreurs: string[] = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
-  await page.addInitScript(() => localStorage.setItem("tofaille.qualite17", "low"));
+  await page.addInitScript(() => localStorage.setItem("tofaille.detail40.cour", "0"));
   await page.goto("/?libre&rendu=complet&carte=cour");
   await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 145000 });
   const v = await page.evaluate(() => {
