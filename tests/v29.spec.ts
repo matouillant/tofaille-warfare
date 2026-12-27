@@ -3,7 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 const pret = (p: Page) => expect(p.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 110000 });
 /** Counts what is asked of the graphics card, with a dozen rivals in sight. */
 const compter = (p: Page, detail: { image: number; vert: number }) =>
-  p.evaluate((detail) => {
+  p.evaluate(async (detail) => {
     const g = (window as any).__game,
       gl = (window as any).__gl;
     g.engine.stopRenderLoop();
@@ -16,6 +16,11 @@ const compter = (p: Page, detail: { image: number; vert: number }) =>
       q.set(Math.sin(a) * d, 0, -7 + Math.cos(a) * d);
       q.y = g.walk(q.x, q.z);
     });
+    // Let cloned materials and skins enter the active mesh list before counting.
+    g.pas(1 / 60);
+    g.scene.render();
+    await g.scene.whenReadyAsync(true);
+    g.scene.render();
     gl.compte = true;
     let pire = 0,
       dessins = 0;

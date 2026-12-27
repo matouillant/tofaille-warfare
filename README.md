@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.30.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.31.
 
 ## Jouer
 
@@ -16,6 +16,12 @@ FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-aube
 - Réglages : sensibilité de la visée, tir automatique, aide à la visée, commandes (deux pouces ou claw à trois doigts), voix, qualité graphique, affichage des FPS.
 
 ## Fluidité et téléchargements
+
+Dans **Réglages et aide**, sélectionner la qualité puis **Benchmark · 6 cartes**. Prévoir 5 s de chauffe et 30 s de mesure par carte, hors chargements. Le banc relance la page, utilise 15 rivaux pilotés par l’IA, des explosions et la fumée du munster. La formation et la caméra suivent un cycle fixe, les comportements restent vivants. Le bilan local indique les FPS, le débit des 1 % d’images les plus lentes, le 95e centile du temps par image et la part hors budget (tolérance de 0,5 ms). Garder la page visible, comparer les exports JSON après plusieurs passages, à froid puis à chaud.
+
+- **Faible** sur mobile vise 40 FPS (25 ms) avec quatre paliers, des ombres de 512 px actualisées une image sur trois et la végétation allégée.
+- **PC adaptatif** vise 60 FPS (16,7 ms), commence en Ultra, puis arbitre la densité et les effets. **Ultra PC** maintient la qualité maximale. Sur écran tactile, sélectionner Faible pour le test mobile.
+- Mesure isolée sur la cour via `?libre&banc&carte=cour&profil=low`. Ajouter `&suite` pour poursuivre. Les FPS mesurés sont ceux du navigateur sur la machine utilisée.
 
 - **Qualité « Automatique »** (par défaut) : le jeu vise 46 images par seconde, pour ne jamais passer sous 35 dans les gros combats.
   - Sur ordinateur, il part de l’image la plus belle et n’allège d’abord que l’herbe, les plantes et les sapins éloignés. La résolution ne baisse qu’en dernier recours.
@@ -50,7 +56,7 @@ En compétition, chaque joueur commence avec 100 PV et les patates, sans ennemi 
 L’hôte calcule les impacts, la vie, les ressources et les vagues. Son jeu doit rester à l’écran pendant la partie. Chacun peut être sur son propre réseau : box, 4G, entreprise. Les données de partie passent par un petit relais en ligne (dossier `relais/`, hébergé sur Vercel), qui ne conserve rien. S’il ne répond pas, le jeu essaie une liaison directe par WebRTC via PeerJS, que certains réseaux bloquent. Ni le micro ni la caméra ne servent. Une coupure de moins de 12 secondes, ou un passage du wifi à la 4G, n’interrompt pas la partie. La distance se voit le moins possible (`src/reseau.ts`) : tes tirs partent et marquent tout de suite chez toi, les autres se déplacent sans à-coups même quand les messages arrivent irrégulièrement, et l’hôte juge chaque tir sur ce que le tireur voyait à cet instant, jusqu’à 0,45 seconde en arrière. Les dégâts restent décidés par l’hôte. Au-delà de 280 ms d’aller-retour, l’invité voit « Connexion lente ». Partage le lien avec un joueur de confiance. La partie se termine en cas de déconnexion et il faut recréer un salon. Ce mode amical ne dispose pas de protection anti-triche.
 
 ## Survie et équipement
- 
+
 Choisis **Facile**, **Moyen** ou **Difficile** dans le menu. Le niveau change le nombre d’adversaires, leur résistance, leurs dégâts, leur vitesse et le multiplicateur de points. En coop, c’est celui de l’hôte.
 
 Les vagues comptent 6, 7, 9 adversaires et ainsi de suite en Moyen. Chaque carte a sa propre population, et chaque vague en mélange le plus possible, au moins trois. Jamais plus de trois adversaires d’une même espèce autour d’un joueur : les suivants attendent leur tour ou vont vers un autre joueur.
@@ -87,7 +93,7 @@ Chaque boss amène une escorte à son image : petit corps, grosse tête, et une 
 - Le meilleur score de chaque carte est enregistré dans le navigateur et affiché dans le menu.
 
 Trois tartes aux brimbelles par carte rendent chacune jusqu’à 35 PV par proximité, sans dépasser 100. Elles reviennent après 30 s. Suis la flèche verte dès que tu es blessé.
- 
+
 Les adversaires arrivent de directions différentes à chaque partie. Toutes les armes sont sur toutes les cartes, à des places tirées au hasard à chaque partie ; une arme ramassée revient ailleurs. Sur les grandes cartes, il y en a une vingtaine, jusqu’à plus de 70 mètres du centre. Les tartes restent dans leur secteur, sauf trois de plus sur les grandes cartes. Pour détourner un groupe, lance du lard derrière lui. À l’impact, les rivaux à moins de 18 m suivent l’odeur pendant 8 secondes. Le compteur affiche combien ont mordu à l’appât.
 
 La ferme, la scierie et les crêtes ont chacune un sol distinct. La végétation comprend des touffes d’herbe et des buissons en 3D.

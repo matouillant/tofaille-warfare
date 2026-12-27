@@ -111,6 +111,10 @@ export class Ombres {
       ];
     }
   }
+  rythme(cadence:number) {
+    this.cadence=cadence;
+    this.tour=0;
+  }
   regler(taille: number) {
     if (this.taille === taille) return;
     this.taille = taille;

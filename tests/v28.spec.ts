@@ -3,6 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 const pret = (p: Page) => expect(p.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
 
 test("FPS : masqués par défaut, affichés à la demande, choix retenu", async ({ page }) => {
+  test.setTimeout(300000); // Three cold loads on the software renderer.
   await page.goto("/?libre");
   await pret(page);
   await page.getByText("Réglages et aide").click();

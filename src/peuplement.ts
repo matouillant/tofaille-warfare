@@ -229,7 +229,11 @@ export class Peuplement {
         const pres = Math.max(0, d - k.e * 0.6);
         let i = 0;
         while (i < dernier && pres > c.e.etages[i].jusque * finesse) i++;
-        c.ajouter(c.rendus[i], k, part * (c.e.etages[i].part ?? 1));
+        // Keep the full foreground and every solid. Thin only fine, distant ground cover.
+        const finHerbe = c.e.souple === "herbe" || c.e.souple === "plantes";
+        const densite = finHerbe && !c.e.dur && !this.tout
+          ? 1 - .62 * Math.max(0, Math.min(1, (pres - 14) / 32)) : 1;
+        c.ajouter(c.rendus[i], k, part * densite * (c.e.etages[i].part ?? 1));
       }
       for (const r of c.rendus) c.envoyer(r);
     }

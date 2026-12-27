@@ -3260,3 +3260,23 @@ header {
     top: calc(106px + var(--mh));
   }
 }
+
+#lancer-banc, #banc button, #banc a {
+  font: inherit; font-weight: 700; color: #233020; background: #e2edaf; border: 0;
+  border-radius: 6px; padding: .55em .9em; text-decoration: none; display:inline-block;
+}
+.mesure #overlay, .mesure #hud {display:none!important}
+.mesure canvas {pointer-events:none}
+#banc {
+  position:fixed; z-index:200; top:4%; left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; gap:1em; background:#0b1c16ed; border:1px solid #819673;
+  border-radius:12px; padding:1em; font-size:clamp(12px,1.8vw,16px);
+  width:max-content; max-width:96vw; max-height:92dvh; overflow:auto;
+}
+#banc.termine {display:block; text-align:center; width:min(96vw,730px)}
+#banc.termine #phase {font-size:1.35em; font-weight:800; margin-bottom:.4em}
+#banc table {width:100%; margin-top:.7em; border-collapse:collapse; font-variant-numeric:tabular-nums}
+#banc td,#banc th {padding:.4em .15em; border-bottom:1px solid #4f594c}
+#banc p {font-size:.87em; max-width:60ch; margin:1em auto; color:#d5dccd}
+#banc .tenu {color:#b4ed8f} #banc .lent {color:#ffb177}
+#banc button {margin-bottom:.55em}

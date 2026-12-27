@@ -1,3 +1,4 @@
+import { preparerBanc } from "./benchmark";
 /**
  * The home page. It is tiny and answers at once; the 3D engine and the world are
  * fetched behind it. Nothing here may import Babylon.
@@ -177,6 +178,7 @@ qualite.addEventListener("change", () => {
   } catch {}
 });
 
+preparerBanc();
 $("start").onclick = start;
 initRoom();
 afficher();

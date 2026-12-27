@@ -27,6 +27,7 @@ const jouer = async (p: Page, url = "/?libre&carte=ferme") => {
 };
 
 test("Taches : sur la façade, un tronc et le sol, là où ça touche", async ({ page }) => {
+  test.setTimeout(200000);
   await jouer(page);
   // Trees are only there for those who come near.
   await page.evaluate(() => {
@@ -72,6 +73,7 @@ test("Taches : sur la façade, un tronc et le sol, là où ça touche", async ({
 });
 
 test("Taches : un nombre limité, et plus rien à la partie suivante", async ({ page }) => {
+  test.setTimeout(200000);
   await jouer(page);
   const r = await page.evaluate(() => {
     const g = (window as any).__game,

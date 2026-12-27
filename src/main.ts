@@ -1,3 +1,4 @@
+import { banc, Parcours } from "./benchmark";
 import {
   Vivant,
   chargerVivants,
@@ -2451,7 +2452,7 @@ function bilan() {
   );
 }
 function damagePlayer(n: number, de?: { x: number; z: number }) {
-  if (gameover) return;
+  if (banc || gameover) return;
   etreTouche(de);
   soi.suite = 0;
   hp = Math.max(0, hp - n);
@@ -5085,7 +5086,7 @@ function update(dt: number, realDt = dt) {
     grounded = true;
   }
   pasDuJoueur(Math.hypot(dx, dz) * Number(len > 0.1));
-  assister(dt);
+  if (!banc) assister(dt);
   const onde = effets.secousse ** 2 * 0.05;
   cam.rotation.set(
     pitch + onde * Math.sin(elapsed * 61),
@@ -5136,7 +5137,7 @@ function update(dt: number, realDt = dt) {
   if (mountain)
     ecrire("alt").texte = Math.round(1150 + walk(pos.x, pos.z)) + " m · altitude";
   if (!active) return;
-  gather();
+  if (!banc) gather();
   markers();
   for (const z of [...zones]) {
     z.time -= dt;
@@ -5222,6 +5223,7 @@ function showOverlay(title: string, desc: string, button: string) {
   $("restart").hidden = online || !started || gameover;
 }
 function pause(fromPeer = false) {
+  if (banc) return;
   if (!active) return;
   scope(false);
   if (online) {
@@ -5289,8 +5291,33 @@ function reset() {
   alertes.vider();
   $("medaille").hidden = true;
   if (online) setupPair();
-  if (!versus && !guest) newWave();
+  if (banc) {
+    wave = 1;
+    total = 15;
+    for (let i=0;i<total;i++) installer({kind:population[i%population.length][0],x:0,z:0});
+    placementBanc();
+  } else if (!versus && !guest) newWave();
   else total = 1;
+}
+// Same cast, camera arc and effect schedule on each run. Keep the real AI and animation loop.
+const parcours = banc ? new Parcours() : undefined;
+function placementBanc() {
+  enemies.forEach((e,i)=>{
+    const a=(i%5-2)*.3, d=4+Math.floor(i/5)*2.5;
+    const x=Math.sin(a)*d,z=-7+Math.cos(a)*d;
+    e.root.position.set(x,walk(x,z),z);
+    e.attack=1+i*.12;
+  });
+}
+let cycle=-1;
+function sceneBanc(t:number, explosion:boolean) {
+  yaw=.68*Math.sin(t*1.25);
+  pitch=(mountain ? -.36 : 0)+.07*Math.sin(t*.8);
+  const c=Math.floor(t/5);
+  if(c!==cycle){cycle=c; placementBanc()}
+  const x=2*Math.sin(t*.7),z=-2,p=V(x,walk(x,z)+.4,z);
+  if(explosion) effets.explosion(p,5.5,5);
+  effets.nuee(p,6,3,Math.min(.1,engine.getDeltaTime()/1000));
 }
 function jump() {
   if (hp && active && grounded) {
@@ -5345,7 +5372,7 @@ function detailler(d: Detail) {
     relief(i.relief);
     pipeline.bloomEnabled = i.fin;
     pipeline.samples = i.fin ? 4 : 1;
-    if (!simple && i.ombre) shadow.regler(i.ombre);
+    if (!simple && i.ombre) shadow.regler(mobile && choixRendu()==="low" ? 512 : i.ombre);
   }
   if (detail?.vert !== d.vert) garnir(verts[d.vert]);
   detail = { ...d };
@@ -5378,19 +5405,36 @@ const regulateur = new Regulateur(
   HAUT,
   mobile ? 0 : undefined,
 );
-const automatique = () => !($<HTMLSelectElement>("quality").value in fixes);
+// Do not carry the battery profile's last resolution over to desktop or Auto.
+const faible = new Regulateur(1,c=>detailler(cranDe(c,true)),undefined,3,0);
+faible.cible=42;
+const puissant = new Regulateur(SOMMET,c=>detailler(cranDe(c)),(a,b)=>
+  cranDe(a).image !== cranDe(b).image);
+puissant.cible=57;
+const choixRendu = () => $<HTMLSelectElement>("quality").value;
+function pilote(){
+  const q=choixRendu();
+  if (q==="low" && mobile) return faible;
+  if (q==="rtx" && !mobile) return puissant;
+  return q in fixes ? undefined : regulateur;
+}
 function quality() {
-  detailler(automatique() ? cranDe(regulateur.cran, mobile) : fixes[$<HTMLSelectElement>("quality").value]);
+  const r=pilote();
+  if(mobile && !software) {
+    shadow.rythme(r===faible ? 3 : 2);
+    shadow.regler(r===faible ? 512 : 1024);
+  }
+  detailler(r ? cranDe(r.cran,mobile) : fixes[choixRendu()]);
   // The first seconds are spent preparing what has never been drawn yet.
-  regulateur.pause(4);
+  r?.pause(4);
 }
 let moteur = "";
 /** Under the settings: what the machine is doing. */
 function etatRendu() {
-  const { image, vert } = detail!;
+  const { image, vert } = detail!, fps=pilote()?.fps;
   $("renderer").textContent =
     moteur +
-    (regulateur.fps ? " · " + Math.round(regulateur.fps) + " FPS" : "") +
+    (fps ? " · " + Math.round(fps) + " FPS" : "") +
     " · végétation " +
     Math.round((vert / (verts.length - 1)) * 100) +
     " %" +
@@ -5416,7 +5460,7 @@ function begin() {
   $("overlay").hidden = true;
   $("hud").hidden = false;
   quality();
-  if (!mobile && navigator.userActivation.isActive)
+  if (!banc && !mobile && navigator.userActivation.isActive)
     void canvas.requestPointerLock?.()?.catch?.(() => {});
   reveiller();
   void resterAllume(true);
@@ -5466,6 +5510,7 @@ function controls() {
     pitch = clamp(pitch + dy * s, -1.32, 1.32);
   };
   document.addEventListener("keydown", (e) => {
+    if(banc) return;
     const k = e.key.toLowerCase();
     if (!online && k === "g" && active) {
       pause();
@@ -5832,19 +5877,25 @@ export async function init() {
   let fini = 0,
     cout = 0,
     precedent = 0,
-    dessine = 0,
+    visible = true,
     affiche = 0;
+  // Throttle BEFORE Babylon measures delta time. This also keeps Havok, rig clips
+  // and shadow updates on the same clock on 90/120 Hz devices.
+  if(mobile) engine.maxFPS = 60;
   engine.runRenderLoop(() => {
     const debut = performance.now();
-    // Screens of 120 Hz: a phone that draws twice too much heats up, then slows down.
-    if (mobile && debut - dessine < 15) return;
-    dessine = debut;
+    if(document.hidden && banc){visible=false; return}
     // Behind the menu, a slow machine draws less often so that the menu stays lively.
     if (!active && debut - fini < Math.min(1000, (cout - 12) * 2)) {
       precedent = 0;
       return;
     }
-    const frameSeconds = Math.min(engine.getDeltaTime() / 1000, 1);
+    const frameSeconds = visible ? Math.min(engine.getDeltaTime() / 1000, 1) : 0;
+    visible = true;
+    if(parcours && active){
+      parcours.image(debut,moteur,engine.getRenderWidth()+"×"+engine.getRenderHeight(), sceneBanc);
+      if(parcours.chrono.fini){engine.stopRenderLoop();silence(true);void resterAllume(false);return}
+    }
     update(Math.min(frameSeconds, 0.1), frameSeconds);
     scene.physicsEnabled = active;
     scene.animationsEnabled = active;
@@ -5855,7 +5906,7 @@ export async function init() {
     if (document.hidden) precedent = 0;
     else {
       if (precedent) {
-        if (automatique()) regulateur.mesurer((debut - precedent) / 1000, !active || nextWave > 0);
+        if (active) pilote()?.mesurer((debut - precedent) / 1000, !active || nextWave > 0);
       }
       precedent = debut;
     }
@@ -5864,7 +5915,9 @@ export async function init() {
       etatRendu();
     }
   });
-  document.addEventListener("visibilitychange", () => regulateur.pause(2));
+  document.addEventListener("visibilitychange", () => {
+    visible=false; precedent=0; pilote()?.pause(2);
+  });
   moteur =
     (engine instanceof WebGPUEngine
       ? "WebGPU"
@@ -6049,4 +6102,5 @@ export async function init() {
     zones,
   };
   mondePret(begin);
+  if(banc){begin();silence(true);}
 }
