@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.36.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.37.
 
 ## Jouer
 
@@ -17,14 +17,13 @@ FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-aube
 
 ## Fluidité et téléchargements
 
-Il n’y a pas de réglage graphique : le jeu donne à chaque appareil la plus belle image qu’il tient à **40 images par seconde au moins**, combats compris.
+Le jeu ajuste automatiquement le rendu pour viser **au moins 40 images par seconde**, même en combat. Le résultat dépend de la puissance et de la température de l’appareil.
 
-- **Avant de charger** : un téléphone, ou un ordinateur sans vraie carte graphique, reçoit un décor et des modèles allégés (`src/appareil.ts`). Sur un portable à deux cartes graphiques, le jeu demande la plus puissante.
-- **Pendant le chargement** : le jeu dessine quelques images de la carte, chronomètre la machine et choisit son palier, avec une marge pour les combats. Le résultat est retenu, carte par carte.
-- **Pendant la partie** : le palier suit les images par seconde réelles (`src/detail.ts`). Sous 45, il descend ; sous 42, il descend tout de suite. Il ne remonte que s’il reste une vraie marge, et ce qui recompile attend une accalmie.
-  - Sur ordinateur, 16 paliers. L’herbe, les plantes et les sapins éloignés cèdent d’abord, puis l’image et la végétation descendent ensemble. Tout en haut, l’image est calculée plus finement que l’écran, réservée aux machines qui tiennent 60. Les écrans 4K sont plafonnés en pixels.
-  - Sur téléphone, 11 paliers. L’affichage est limité à 60 images par seconde pour éviter la chauffe.
-  - Un ordinateur qui ne tient pas 40 au palier le plus bas reçoit le décor allégé au chargement suivant, pendant une semaine.
+- Le chargement tient compte du matériel et mesure deux vues de la carte. Le jeu mémorise le palier atteint sur chaque carte.
+- En partie, le jeu réduit les détails si la cadence reste sous 45 FPS. Sous 42 FPS, une seule mesure basse suffit. Il essaie ensuite de remonter si les combats laissent assez de marge.
+- **Sur téléphone**, les 14 paliers vont de 0 à 13. À partir de quatre secondes de combat à 53 FPS ou plus, le jeu peut essayer le palier suivant. Si la cadence chute, il revient en arrière et attend au moins vingt secondes avant de retenter ce palier. Le délai augmente en cas d’échecs répétés. Le plafond de 60 FPS limite la chauffe.
+- Les paliers 11 à 13 affinent l’image et maintiennent les modèles détaillés de végétation plus loin. La résolution interne reste limitée à 2,15 millions de pixels sur les grands écrans mobiles. Les changements de taille des ombres attendent une accalmie. En pause, **Réglages et aide** indique le palier et la résolution de rendu.
+- **Sur ordinateur**, les 16 paliers combinent densité du décor, résolution et effets. La plus haute définition est réservée aux machines qui s’approchent de 60 FPS. Si le palier minimal reste trop lent, le jeu utilise le décor allégé au prochain chargement pendant une semaine.
 - **Benchmark · 6 cartes**, dans **Réglages et aide** : 5 s de chauffe et 30 s de mesure par carte, hors chargements. Le banc relance la page, utilise 15 rivaux pilotés par l’IA, des explosions et la fumée du munster. La formation et la caméra suivent un cycle fixe, les comportements restent vivants. Le bilan local indique le palier choisi, les FPS, le débit des 1 % d’images les plus lentes, le 95e centile du temps par image et la part au-delà de 25 ms (tolérance de 0,5 ms). Garder la page visible, comparer les exports JSON après plusieurs passages, à froid puis à chaud. Une seule carte : `?libre&banc&carte=cour`, avec `&suite` pour poursuivre.
 - **Modèles** : `scripts/vivants/alleger.mjs` produit les personnages (un squelette, un volume d’ombre) et leur version téléphone, dans `public/assets/vivants/leger`. `tests/v29.spec.ts` vérifie le budget de triangles d’une image de téléphone.
 - **Cache** : chaque fichier est demandé avec l’empreinte de son contenu et gardé par le navigateur (`public/sw.js`). Une nouvelle version ne télécharge que ce qui a changé. Une carte déjà jouée se relance en solo sans réseau.

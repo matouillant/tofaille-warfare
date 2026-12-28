@@ -10,6 +10,7 @@ import {
   etalonner,
   images,
   verts,
+  vegetationDe,
 } from "../src/detail";
 import { modeste } from "../src/appareil";
 
@@ -17,7 +18,7 @@ import { modeste } from "../src/appareil";
 function cout(cran: number, mobile = false) {
   const d = cranDe(cran, mobile),
     i = images[mobile ? "mobile" : "bureau"][d.image],
-    g = verts[d.vert],
+    g = vegetationDe(d, mobile),
     // Shadows and near firs dominate, then the plants on the ground.
     touffu = 0.5 * Math.min(1, g.ombre / 55) + 0.25 * g.plantes + 0.1 * g.herbe + 0.15 * g.finesse,
     nets = mobile ? (0.6 / i.echelle) ** 2 : 1 / i.echelle ** 2,
@@ -234,4 +235,79 @@ test("Végétation amincie dans le jeu : le reste demeure, les arbres proches au
   expect([r.haut.ombres, r.bas.ombres, r.secours.ombres]).toEqual([true, true, false]);
   expect(r.retour).toEqual(r.haut);
   expect(errors).toEqual([]);
+});
+
+test("Mobile à 55–60 FPS : plus de détails en combat, retour rapide sous charge", () => {
+  const essais: number[] = [];
+  const r = new Regulateur(10, c => essais.push(c), undefined, SOMMET_MOBILE);
+  const tenir = (secondes: number, fps: number, calme = false) => {
+    for (let i = 0; i < secondes * fps; i++) r.mesurer(1 / fps, calme);
+  };
+  tenir(20, 60, true);
+  expect(essais).toEqual([]);
+  tenir(3, 60);
+  expect(essais).toEqual([]);
+  tenir(2, 55);
+  expect(essais).toEqual([11]);
+  tenir(11, 55);
+  expect(essais).toEqual([11, 12, 13]);
+  tenir(5, 48);
+  expect(r.cran).toBe(13);
+  tenir(1, 39);
+  expect(r.cran).toBeLessThan(13);
+  const repli = r.cran;
+  tenir(15, 60);
+  expect(r.cran).toBe(repli);
+  tenir(8, 55);
+  expect(r.cran).toBe(13);
+  tenir(2, 35);
+  expect(r.cran).toBeLessThan(13);
+  tenir(30, 60);
+  expect(r.cran).toBeLessThan(13);
+});
+
+test("Mobile : paliers au-delà de l’ancien plafond, y compris sur tablette", () => {
+  for (const [css, dpr] of [[915 * 412, 2.6], [1280 * 800, 2], [844 * 390, 1]]) {
+    let precedent = 0;
+    for (let c = 10; c <= SOMMET_MOBILE; c++) {
+      const d = cranDe(c, true);
+      const pixels = css / echelle(images.mobile[d.image], css, dpr, true) ** 2;
+      expect(pixels).toBeGreaterThanOrEqual(precedent);
+      expect(pixels).toBeLessThanOrEqual(2150001);
+      if (c === SOMMET_MOBILE && dpr === 2.6) expect(pixels).toBeGreaterThan(1.85e6);
+      if (c > 10) expect(vegetationDe(d, true).finesse).toBeGreaterThan(vegetationDe(cranDe(c-1, true), true).finesse);
+      precedent = pixels;
+    }
+  }
+  expect(vegetationDe(cranDe(SOMMET), false)).toBe(verts[8]);
+});
+
+test("Mobile : le moteur applique les paliers, la résolution et le repli", async ({ browser }) => {
+  const page = await browser.newPage({
+    viewport: { width: 915, height: 412 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2.6,
+  });
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem("tofaille.detail40.cour.leger", "10"));
+  await page.goto("/?libre&carte=cour");
+  await expect(page.locator("body")).toHaveAttribute("data-monde", "pret", { timeout: 90000 });
+  await expect(page.locator("#renderer")).toContainText("palier 10/13");
+  const rendu = await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.engine.stopRenderLoop();
+    const vue = () => [g.regulateur.cran, g.engine.getRenderWidth(), g.engine.getRenderHeight()];
+    const avant = vue();
+    for (let i = 0; i < 20 * 56; i++) g.regulateur.mesurer(1 / 56);
+    const haut = vue();
+    g.scene.render();
+    for (let i = 0; i < 35 * 2; i++) g.regulateur.mesurer(1 / 35);
+    const bas = vue();
+    return { avant, haut, bas, retenu: localStorage.getItem("tofaille.detail40.cour.leger") };
+  });
+  expect(rendu.haut[0]).toBe(SOMMET_MOBILE);
+  expect(rendu.haut[1] * rendu.haut[2]).toBeGreaterThan(1.7 * rendu.avant[1] * rendu.avant[2]);
+  expect(rendu.bas[1]).toBeLessThan(rendu.haut[1]);
+  expect(rendu.retenu).toBe(String(rendu.bas[0]));
+  expect(errors).toEqual([]);
+  await page.close();
 });

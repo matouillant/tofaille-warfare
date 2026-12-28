@@ -58,7 +58,7 @@ import {
 } from "./accueil";
 import { actif } from "./cave";
 import { allegeDemande, demanderAllege, modeste } from "./appareil";
-import { Regulateur, SOMMET, SOMMET_MOBILE, ULTRA, cranDe, echelle, etalonner, images, verts, type Detail, type Vert } from "./detail";
+import { Regulateur, SOMMET, SOMMET_MOBILE, ULTRA, cranDe, echelle, etalonner, images, vegetationDe, verts, type Detail, type Vert } from "./detail";
 import {
   aideVisee,
   compterImage,
@@ -5395,6 +5395,12 @@ function garnir(g: Vert) {
 }
 const gamme = images[mobile ? "mobile" : "bureau"];
 let detail: Detail | undefined;
+let ombreEnAttente = 0;
+function appliquerOmbre() {
+  if (!ombreEnAttente) return;
+  shadow.regler(ombreEnAttente);
+  ombreEnAttente = 0;
+}
 /** Recomputed when the window changes: another size, another number of pixels to draw. */
 function cadrer() {
   if (!detail) return;
@@ -5411,10 +5417,12 @@ function detailler(d: Detail, tranquille = false) {
     relief(i.relief);
     pipeline.bloomEnabled = i.fin;
     pipeline.samples = i.fin ? 4 : 1;
-    if (!simple && i.ombre && (!mobile || tranquille)) shadow.regler(i.ombre);
+    if (!simple && i.ombre) ombreEnAttente = i.ombre;
     if (mobile && !software) shadow.rythme(i.ombre < 1024 ? 3 : 2);
   }
-  if (avant?.vert !== d.vert) garnir(verts[d.vert]);
+  if (!mobile || tranquille) appliquerOmbre();
+  const g = vegetationDe(d, mobile);
+  if (!avant || vegetationDe(avant, mobile) !== g) garnir(g);
 }
 // One memory per map: they do not cost the same. Not the first name used: levels found
 // with another promise are forgotten.
@@ -5512,7 +5520,9 @@ function etatRendu() {
     " · végétation " +
     Math.round((vert / (verts.length - 1)) * 100) +
     " %" +
-    (image < Math.min(6, gamme.length - 1) ? " · image allégée" : "");
+    (image < Math.min(6, gamme.length - 1) ? " · image allégée" : "") +
+    (mobile ? " · " + engine.getRenderWidth() + "×" + engine.getRenderHeight() +
+      " · palier " + regulateur.cran + "/" + HAUT : "");
 }
 function begin() {
   couperVoix();
@@ -5900,7 +5910,7 @@ export async function init() {
       peuplement.tout = oui;
       peuplement.regler(verts[verts.length - 1]);
       peuplement.suivre(cam);
-      if (!oui && detail) garnir(verts[detail.vert]);
+      if (!oui && detail) garnir(vegetationDe(detail, mobile));
     },
   );
   await souffler();
@@ -5985,6 +5995,8 @@ export async function init() {
       if (precedent) {
         if (active) {
           regulateur.mesurer((debut - precedent) / 1000, nextWave > 0);
+          // Apply the last requested shadow size once the wave ends.
+          if (nextWave > 0 && ombreEnAttente) appliquerOmbre();
           if (regulateur.epuise && !leger) {
             regulateur.epuise = false;
             demanderAllege();
