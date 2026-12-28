@@ -1,4 +1,6 @@
 import reperes from "./reperes.json";
+import repliques from "./repliques.json";
+import { paroles, type Role, type Situation, type Replique } from "./paroles";
 import volumes from "./volumes.json";
 import { actif } from "./cave";
 import { choisir } from "./tirage";
@@ -213,8 +215,6 @@ export const cris: Record<string, Cri> = {
     fin: ["sanglier_cri1"],
   },
 };
-type Role = keyof typeof reperes;
-type Situation = keyof (typeof reperes)[Role];
 type Dialogue = {
   origine: number;
   source: AudioBufferSourceNode;
@@ -234,7 +234,9 @@ const priorite = { repos: 0, lard: 1, munster: 1, attaque: 2, mal: 3, fin: 4 };
 let reservation: { position: Vector3; situation: Situation; debut: number } | undefined;
 
 export function preparerCri(qui: string) {
-  if (niveau && ctx && distribution(qui)) void tampon("voix35_" + qui);
+  if (!niveau || !ctx || !distribution(qui)) return;
+  void tampon("voix35_" + qui);
+  if (paroles.frequence !== "jamais") void tampon("voix36_" + qui);
 }
 
 function placer(pan: PannerNode, p: Vector3) {
@@ -262,12 +264,13 @@ async function parler(
   situation: Situation,
   position?: Vector3,
   volume = 1,
+  extrait?: Replique,
 ) {
   const audio = ctx;
   if (!audio || !niveau) return false;
   const debut = audio.currentTime;
+  const distance = position ? ecart(position, oreille.p) : 0;
   if (position) {
-    const distance = ecart(position, oreille.p);
     if (distance > (situation === "repos" ? 27 : 42)) return false;
     // A hit can break a charge, even while its clip is still loading.
     // Avoid chopping up overlapping shouts in a crowd.
@@ -283,14 +286,19 @@ async function parler(
     libre = debut + 0.55;
   } else couperVoix();
   const id = ++demande;
-  const b = await tampon("voix35_" + role);
+  let phrase = position ? paroles.proposer(role, situation, debut, distance) : extrait;
+  let b = await tampon((phrase ? "voix36_" : "voix35_") + role);
+  if (position && phrase && (!b || paroles.frequence === "jamais") && demande === id) {
+    phrase = undefined;
+    b = await tampon("voix35_" + role);
+  }
   if (demande !== id || !niveau) return false;
   if (!b || (position && (audio.state !== "running" || audio.currentTime - debut > 0.55))) {
     reservation = undefined;
     libre = 0;
     return false;
   }
-  const [offset, duree, juste = 1] = choisir(role + situation, reperes[role][situation]);
+  const [offset, duree, juste = 1] = phrase?.prise ?? choisir(role + situation, reperes[role][situation]);
   const source = audio.createBufferSource();
   const gain = audio.createGain();
   if (!bus) {
@@ -303,7 +311,7 @@ async function parler(
   const t = audio.currentTime;
   const fin = t + duree / 1000;
   fond.gain.cancelScheduledValues(t);
-  fond.gain.setTargetAtTime(0.8, t, 0.035);
+  fond.gain.setTargetAtTime(phrase ? 0.65 : 0.8, t, 0.035);
   fond.gain.setTargetAtTime(1, fin, 0.25);
   gain.gain.setValueAtTime(0, t);
   gain.gain.linearRampToValueAtTime(volume, t + 0.008);
@@ -329,6 +337,7 @@ async function parler(
     if (enCours?.source === source) enCours = undefined;
   };
   source.start(t, offset / 1000, duree / 1000);
+  if (position && phrase) paroles.jouee(phrase, fin);
   return true;
 }
 
@@ -357,17 +366,29 @@ export function reglerVoix() {
   const curseur = document.querySelector<HTMLInputElement>("#volumeVoix")!;
   const choix = document.querySelector<HTMLSelectElement>("#personnage")!;
   const bouton = document.querySelector<HTMLButtonElement>("#ecouterVoix")!;
+  const ecouterPhrase = document.querySelector<HTMLButtonElement>("#ecouterPhrase")!;
+  const frequence = document.querySelector<HTMLSelectElement>("#frequenceVoix")!;
+  const cleFrequence = "tofaille.frequenceVoix";
+  const appliquer = (valeur: string | null) => {
+    paroles.frequence = valeur === "souvent" || valeur === "jamais" ? valeur : "parfois";
+    frequence.value = paroles.frequence;
+  };
+  frequence.onchange = () => {
+    appliquer(frequence.value);
+    try { localStorage.setItem(cleFrequence, frequence.value); } catch {}
+  };
   const sortieNiveau =
     document.querySelector<HTMLOutputElement>("#niveauVoix")!;
   const erreur = document.getElementById("erreurVoix")!;
   const cle = "tofaille.volumeVoix";
   try {
     curseur.value = localStorage.getItem(cle) ?? "85";
+    appliquer(localStorage.getItem(cleFrequence));
   } catch {}
   const ajuster = () => {
     niveau = curseur.valueAsNumber / 100;
     sortieNiveau.value = curseur.value + " %";
-    bouton.disabled = !niveau;
+    bouton.disabled = ecouterPhrase.disabled = !niveau;
     if (bus && ctx) bus.gain.setTargetAtTime(niveau, ctx.currentTime, 0.02);
     if (!niveau) couperVoix();
   };
@@ -386,25 +407,34 @@ export function reglerVoix() {
     "munster",
     "fin",
   ];
-  let tour = 0;
+  let tour = 0, index = 0, apercu = 0;
   choix.onchange = () => {
     couperVoix();
-    tour = 0;
+    apercu++;
+    tour = index = 0;
+    bouton.disabled = ecouterPhrase.disabled = !niveau;
     erreur.textContent = "";
   };
-  bouton.onclick = async () => {
-    if (!distribution(choix.value)) return;
+  const ecouterExtrait = async (parle: boolean) => {
+    const role = choix.value;
+    if (!distribution(role)) return;
     reveiller();
+    const id = ++apercu;
     erreur.textContent = "";
-    bouton.disabled = true;
-    const scene = scenes[tour++ % scenes.length];
-    const ok = await parler(choix.value, scene);
+    bouton.disabled = ecouterPhrase.disabled = true;
+    const phrases = repliques[role];
+    const extrait = parle ? phrases[index++ % phrases.length] : undefined;
+    const scene = extrait ? extrait.scene as Situation : scenes[tour++ % scenes.length];
+    const ok = await parler(role, scene, undefined, 1, extrait);
+    if (id !== apercu) return;
+    bouton.disabled = ecouterPhrase.disabled = !niveau;
     const noms = { attaque: "Attaque", repos: "Provocation", mal: "Impact", lard: "Lard", munster: "Munster", fin: "Défaite" };
-    if (ok) erreur.textContent = noms[scene];
-    bouton.disabled = !niveau;
-    if (!ok && niveau && tour && !document.getElementById("overlay")!.hidden)
+    if (ok) erreur.textContent = extrait ? noms[scene] + " · « " + extrait.texte + " »" : noms[scene];
+    else if (niveau && !document.getElementById("overlay")!.hidden)
       erreur.textContent = "Extrait indisponible. Réessaie dans un instant.";
   };
+  bouton.onclick = () => ecouterExtrait(false);
+  ecouterPhrase.onclick = () => ecouterExtrait(true);
 }
 
 /** Envelope of the actual sample being played by this character. No audio readback. */

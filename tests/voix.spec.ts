@@ -7,6 +7,7 @@ test("Accueil, écoute des six personnages et réaction au lard", async ({
   page,
 }) => {
   await page.addInitScript(() => {
+    localStorage.setItem("tofaille.frequenceVoix", "jamais");
     const depart = AudioBufferSourceNode.prototype.start;
     const prises: number[][] = ((window as any).prises = []);
     AudioBufferSourceNode.prototype.start = function (...args) {

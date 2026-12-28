@@ -55,6 +55,7 @@ for (const carte of ["cour", "bief", "col", "ferme", "scierie", "cretes"])
 
 test("VTT : cri propre à la vététiste à chaque nouvelle charge", async ({ page }) => {
   await page.addInitScript(() => {
+    localStorage.setItem("tofaille.frequenceVoix", "jamais");
     const depart = AudioBufferSourceNode.prototype.start;
     const prises: number[][] = ((window as any).prises = []);
     AudioBufferSourceNode.prototype.start = function (...args) {

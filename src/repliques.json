@@ -1,0 +1,365 @@
+{
+  "marcaire": [
+    {
+      "scene": "attaque",
+      "texte": "Mange ta patate !",
+      "prise": [
+        125,
+        1480,
+        0.775
+      ]
+    },
+    {
+      "scene": "mal",
+      "texte": "Ma moustache !",
+      "prise": [
+        1730,
+        1320,
+        0.769
+      ]
+    },
+    {
+      "scene": "lard",
+      "texte": "C’est mon lard, ça !",
+      "prise": [
+        3175,
+        1510,
+        0.603
+      ]
+    },
+    {
+      "scene": "munster",
+      "texte": "Il bouge encore, ton fromage !",
+      "prise": [
+        4810,
+        2620,
+        0.657
+      ]
+    },
+    {
+      "scene": "repos",
+      "texte": "On en a gros !",
+      "prise": [
+        7555,
+        920,
+        0.565
+      ]
+    },
+    {
+      "scene": "repos",
+      "texte": "Je gueule, je gueule !",
+      "prise": [
+        8600,
+        1300,
+        0.566
+      ]
+    }
+  ],
+  "bucheron": [
+    {
+      "scene": "repos",
+      "texte": "Touche pas à mes sapins !",
+      "prise": [
+        125,
+        2570,
+        0.388
+      ]
+    },
+    {
+      "scene": "attaque",
+      "texte": "Attention, ça tombe !",
+      "prise": [
+        2820,
+        2440,
+        0.481
+      ]
+    },
+    {
+      "scene": "mal",
+      "texte": "En plein dans le casque !",
+      "prise": [
+        5385,
+        1570,
+        0.778
+      ]
+    },
+    {
+      "scene": "lard",
+      "texte": "Du lard ! Lâche ça !",
+      "prise": [
+        7080,
+        2610,
+        0.561
+      ]
+    },
+    {
+      "scene": "munster",
+      "texte": "Ça débouche les narines !",
+      "prise": [
+        9815,
+        2410,
+        0.719
+      ]
+    },
+    {
+      "scene": "attaque",
+      "texte": "Ferme ta gueule !",
+      "prise": [
+        12350,
+        1545,
+        0.554
+      ]
+    },
+    {
+      "scene": "fin",
+      "texte": "Putain de clébard de merde !",
+      "prise": [
+        14020,
+        2785,
+        0.546
+      ]
+    }
+  ],
+  "lanceur": [
+    {
+      "scene": "repos",
+      "texte": "Tu te caches derrière un sapin ?",
+      "prise": [
+        125,
+        2560,
+        0.964
+      ]
+    },
+    {
+      "scene": "attaque",
+      "texte": "Celle-là, c'est cadeau !",
+      "prise": [
+        2810,
+        2480,
+        0.764
+      ]
+    },
+    {
+      "scene": "mal",
+      "texte": "Ça, c’est de la triche !",
+      "prise": [
+        5415,
+        1630,
+        1.098
+      ]
+    },
+    {
+      "scene": "lard",
+      "texte": "Balance le lard !",
+      "prise": [
+        7170,
+        2430,
+        0.688
+      ]
+    },
+    {
+      "scene": "munster",
+      "texte": "Il est vivant, ce truc !",
+      "prise": [
+        9725,
+        1620,
+        0.74
+      ]
+    },
+    {
+      "scene": "fin",
+      "texte": "J'veux ma revanche…",
+      "prise": [
+        11470,
+        1630,
+        0.694
+      ]
+    },
+    {
+      "scene": "attaque",
+      "texte": "En garde !",
+      "prise": [
+        13225,
+        520,
+        0.595
+      ]
+    },
+    {
+      "scene": "repos",
+      "texte": "Mais vous êtes pas mort, espèce de connard ?",
+      "prise": [
+        13870,
+        1720,
+        0.682
+      ]
+    }
+  ],
+  "traileur": [
+    {
+      "scene": "repos",
+      "texte": "Pousse-toi !",
+      "prise": [
+        125,
+        980,
+        0.677
+      ]
+    },
+    {
+      "scene": "attaque",
+      "texte": "Dernier sprint !",
+      "prise": [
+        1230,
+        2600,
+        0.832
+      ]
+    },
+    {
+      "scene": "mal",
+      "texte": "Ma cheville, bordel !",
+      "prise": [
+        3955,
+        2640,
+        0.718
+      ]
+    },
+    {
+      "scene": "lard",
+      "texte": "Enfin le ravito !",
+      "prise": [
+        6720,
+        2360,
+        0.6
+      ]
+    },
+    {
+      "scene": "munster",
+      "texte": "De l'air ! De l'air !",
+      "prise": [
+        9205,
+        2030,
+        0.782
+      ]
+    },
+    {
+      "scene": "repos",
+      "texte": "Mais c’est pas possible d’entendre des conneries pareilles !",
+      "prise": [
+        11360,
+        2820,
+        0.57
+      ]
+    }
+  ],
+  "patron": [
+    {
+      "scene": "repos",
+      "texte": "Qui commande ici ?",
+      "prise": [
+        125,
+        2660,
+        0.684
+      ]
+    },
+    {
+      "scene": "attaque",
+      "texte": "Service compris !",
+      "prise": [
+        2910,
+        2560,
+        0.611
+      ]
+    },
+    {
+      "scene": "mal",
+      "texte": "Pas la tête, crétin !",
+      "prise": [
+        5595,
+        2300,
+        0.879
+      ]
+    },
+    {
+      "scene": "lard",
+      "texte": "Le lard, c'est en supplément !",
+      "prise": [
+        8020,
+        2560,
+        0.656
+      ]
+    },
+    {
+      "scene": "munster",
+      "texte": "Qui a ouvert la cave ?",
+      "prise": [
+        10705,
+        2210,
+        0.756
+      ]
+    },
+    {
+      "scene": "attaque",
+      "texte": "Je vous file un grand coup de bêche dans la tête et puis on n’en parle plus !",
+      "prise": [
+        13040,
+        2159,
+        0.625
+      ]
+    }
+  ],
+  "vtt": [
+    {
+      "scene": "repos",
+      "texte": "Dégage de la piste !",
+      "prise": [
+        125,
+        1695,
+        0.805
+      ]
+    },
+    {
+      "scene": "attaque",
+      "texte": "J'ai plus de freins !",
+      "prise": [
+        1945,
+        1790,
+        0.511
+      ]
+    },
+    {
+      "scene": "mal",
+      "texte": "Aïe ! Ça va pas, non ?",
+      "prise": [
+        3860,
+        1840,
+        0.623
+      ]
+    },
+    {
+      "scene": "lard",
+      "texte": "Garde-moi une tranche !",
+      "prise": [
+        5825,
+        1770,
+        0.556
+      ]
+    },
+    {
+      "scene": "munster",
+      "texte": "Pouah ! Ça pue, ton munster !",
+      "prise": [
+        7720,
+        1820,
+        0.611
+      ]
+    },
+    {
+      "scene": "fin",
+      "texte": "Et voilà… au fossé !",
+      "prise": [
+        9665,
+        1840,
+        0.822
+      ]
+    }
+  ]
+}

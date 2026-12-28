@@ -1,3 +1,4 @@
+import { paroles } from "./paroles";
 import { sousBois } from "./sousbois";
 import { banc, Parcours } from "./benchmark";
 import {
@@ -5278,6 +5279,7 @@ function pause(fromPeer = false) {
   );
 }
 function reset() {
+  paroles.recommencer();
   for (const e of enemies) enterrer({ e });
   for (const c of chutes) enterrer(c);
   chutes.length = 0;

@@ -1,0 +1,53 @@
+{
+  "marcaire": [
+    ["attaque","Mange ta patate !","",[[4030,5510]]],
+    ["mal","Ma moustache !","",[[7340,8660]]],
+    ["lard","C’est mon lard, ça !","",[[10120,11630]]],
+    ["munster","Il bouge encore, ton fromage !","",[[12100,14720]]],
+    ["repos","On en a gros !","communes/gros",[[0,920]]],
+    ["repos","Je gueule, je gueule !","communes/gueule",[[60,1360]]]
+  ],
+  "bucheron": [
+    ["repos","Touche pas à mes sapins !","",[[110,2680]]],
+    ["attaque","Attention, ça tombe !","",[[3090,4030],[4180,5680]]],
+    ["mal","En plein dans le casque !","",[[7040,8610]]],
+    ["lard","Du lard ! Lâche ça !","",[[9080,11690]]],
+    ["munster","Ça débouche les narines !","",[[12170,14580]]],
+    ["attaque","Ferme ta gueule !","ferme_ta_gueule",[[0,1545]]],
+    ["fin","Putain de clébard de merde !","putain_de_merde",[[0,2785]]]
+  ],
+  "lanceur": [
+    ["repos","Tu te caches derrière un sapin ?","",[[110,2670]]],
+    ["attaque","Celle-là, c'est cadeau !","",[[3070,4010],[4190,5730]]],
+    ["mal","Ça, c’est de la triche !","",[[7040,8670]]],
+    ["lard","Balance le lard !","",[[9130,11560]]],
+    ["munster","Il est vivant, ce truc !","",[[13020,14640]]],
+    ["fin","J'veux ma revanche…","",[[15900,17530]]],
+    ["attaque","En garde !","communes/kaamelott",[[848,1368]]],
+    ["repos","Mais vous êtes pas mort, espèce de connard ?","communes/connard",[[0,1720]]]
+  ],
+  "traileur": [
+    ["repos","Pousse-toi !","",[[130,1110]]],
+    ["attaque","Dernier sprint !","",[[3130,5730]]],
+    ["mal","Ma cheville, bordel !","",[[6040,8680]]],
+    ["lard","Enfin le ravito !","",[[9160,11520]]],
+    ["munster","De l'air ! De l'air !","",[[12100,12930],[13330,14530]]],
+    ["repos","Mais c’est pas possible d’entendre des conneries pareilles !","communes/possible",[[0,2820]]]
+  ],
+  "patron": [
+    ["repos","Qui commande ici ?","",[[90,2750]]],
+    ["attaque","Service compris !","",[[3170,5730]]],
+    ["mal","Pas la tête, crétin !","",[[6110,7040],[7250,8620]]],
+    ["lard","Le lard, c'est en supplément !","",[[9060,11620]]],
+    ["munster","Qui a ouvert la cave ?","",[[12170,14380]]],
+    ["attaque","Je vous file un grand coup de bêche dans la tête et puis on n’en parle plus !","communes/beche",[[0,2160]]]
+  ],
+  "vtt": [
+    ["repos","Dégage de la piste !","",[[45,1740]]],
+    ["attaque","J'ai plus de freins !","",[[2570,4360]]],
+    ["mal","Aïe ! Ça va pas, non ?","",[[5020,6860]]],
+    ["lard","Garde-moi une tranche !","",[[7510,9280]]],
+    ["munster","Pouah ! Ça pue, ton munster !","",[[10020,11840]]],
+    ["fin","Et voilà… au fossé !","",[[12550,14390]]]
+  ]
+}

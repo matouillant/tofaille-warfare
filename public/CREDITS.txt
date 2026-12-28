@@ -21,6 +21,13 @@ Logo illustration generated for Tofaille Warfare with OpenAI and converted to We
 Nonverbal combat cries and reactions (voix35_*) generated for Tofaille Warfare
 with OpenAI Sound, selected, edited and levelled offline with SciPy and FFmpeg.
 
+French combat lines (voix36_*): 31 original lines generated with OpenAI Sound
+as continuations of the six characters' combat cries, plus eight archive recordings
+supplied by the game author. The two bûcheron recordings are the author's audio.
+Six archive excerpts in enregistrements/communes come from the TV series Kaamelott.
+All rights in those excerpts remain with their owners. No licence to reuse them
+is granted here. Source cuts and credits by line in scripts/vivants/paroles.json.
+
 Environment and food scans, CC0, https://polyhaven.com/license
 kloofendal_48d_partly_cloudy_puresky, fern_02, fir_tree_01 (twigs and bark), rock_moss_set_01,
 sweet_potato, grass_medium_01, grass_path_2, rocky_trail, brown_mud_rocks_01, grass_ground,

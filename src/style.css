@@ -1594,18 +1594,19 @@ input,
   margin-left: auto;
   min-width: 0;
 }
-#ecouterVoix {
+#distribution button {
   background: #c6e49a;
   color: #14251a;
   border: none;
   border-radius: 5px;
-  min-width: 6em;
-  padding: 10px 6px;
+  min-width: 44px;
+  padding: 10px 9px;
   font-weight: 700;
 }
-#ecouterVoix:disabled { opacity: .5; cursor: default; }
+#distribution button:disabled { opacity: .5; cursor: default; }
 .partie #distribution, .partie #erreurVoix { display: none; }
-@media (max-width: 370px) {
+#erreurVoix { display: block; min-height: 1.4em; color: #c6e49a; }
+@media (max-width: 440px) {
   #distribution label { position: absolute; clip-path: inset(50%); }
   #distribution select { flex: 1; }
 }

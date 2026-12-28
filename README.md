@@ -1,6 +1,6 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.35.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.36.
 
 ## Jouer
 
@@ -130,9 +130,15 @@ La fumée empêche les nouveaux tirs à distance quand tu es dedans. Le cercle j
 
 ## Voix des personnages
 
-Dans **Réglages et aide**, choisis un personnage puis clique sur **Écouter**. Le premier extrait est un cri d’attaque. Les clics suivants font entendre la provocation, l’impact, le lard, le munster et la défaite. Le curseur **Voix** règle le volume de ces effets sur cet appareil.
+Les six adversaires humains ont 107 cris et 39 répliques françaises. Parmi les phrases, 31 ont été écrites pour le jeu et générées à partir des cris de ces mêmes personnages. Les huit autres viennent des enregistrements déjà présents dans le dépôt. Certaines contiennent des insultes.
 
-Les six adversaires humains ont 107 réactions sans paroles. Chacun a cinq ou six cris d’attaque, quatre réactions aux coups et plusieurs variantes pour chaque autre situation. Le jeu épuise les variantes d’une action avant de recommencer. Un coup interrompt la provocation ou la charge du personnage touché. Sa chute prend ensuite la priorité. Les autres adversaires attendent en général leur tour pour éviter une cacophonie.
+Dans **Réglages et aide**, choisis un personnage et appuie plusieurs fois sur **Cri** ou **Réplique** pour écouter ses différentes réactions. Le texte de la réplique apparaît sous les boutons. Le volume des voix et la fréquence des répliques en jeu sont mémorisés sur cet appareil.
+
+- **Parfois** (par défaut) laisse au moins huit secondes entre la fin d’une phrase et la suivante.
+- **Souvent** réduit cette pause à trois secondes.
+- **Jamais** conserve les cris et retire les phrases pendant la partie.
+
+Les phrases sont réservées aux ennemis proches, à 22 mètres maximum. Les réactions dépendent de la situation. Le traileur voit un ravitaillement dans le lard, le marcaire s’inquiète du fromage et la vététiste perd ses freins en pleine charge. Une phrase ne revient jamais deux fois de suite et reste indisponible pendant trente secondes. Les coups interrompent les provocations et la défaite prend la priorité sur les autres réactions.
 
 ## Rendu et sons
 
@@ -190,6 +196,10 @@ python scripts/vivants/volumes.py
 ```
 
 Publier ensemble les MP3, les découpes et les repères après écoute.
+
+### Montage des répliques
+
+Les banques mono `voix36_*.mp3` et leurs repères `src/repliques.json` sont directement utilisables. Le script `python scripts/vivants/repliques.py .vivants/dialogues` permet de refaire le montage avec les WAV privés des six sessions de dialogue, nommés par rôle (par exemple `vtt.wav`), NumPy, SciPy et FFmpeg. Les huit prises d’archives sont dans `scripts/vivants/enregistrements`. Le fichier `scripts/vivants/paroles.json` précise pour chaque phrase la situation, le texte, le nom de l’enregistrement d’archive ou une chaîne vide pour une création, et les intervalles en millisecondes.
 
 ## Tests
 

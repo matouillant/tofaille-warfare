@@ -249,8 +249,16 @@
             <input id="volumeVoix" type="range" min="0" max="100" step="5" value="85" />
             <output for="volumeVoix" id="niveauVoix">85 %</output>
           </div>
+          <div class="settings">
+            <label for="frequenceVoix">Répliques en jeu</label>
+            <select id="frequenceVoix">
+              <option value="jamais">Jamais</option>
+              <option value="parfois" selected>Parfois</option>
+              <option value="souvent">Souvent</option>
+            </select>
+          </div>
           <div class="settings" id="distribution">
-            <label for="personnage">Personnage</label>
+            <label for="personnage">Écouter</label>
             <select id="personnage">
               <option value="marcaire">Marcaire</option>
               <option value="lanceur">Lanceur</option>
@@ -259,7 +267,8 @@
               <option value="vtt">Vététiste</option>
               <option value="patron">Patron</option>
             </select>
-            <button type="button" id="ecouterVoix">Écouter</button>
+            <button type="button" id="ecouterVoix">Cri</button>
+            <button type="button" id="ecouterPhrase">Réplique</button>
           </div>
           <small id="erreurVoix" role="status"></small>
           <dl class="controls">
@@ -275,7 +284,7 @@
             <div id="book"></div>
           </details>
           <footer>
-            <span id="renderer">Rendu 3D</span><span>V0.35</span>
+            <span id="renderer">Rendu 3D</span><span>V0.36</span>
           </footer>
         </details>
         </div>
