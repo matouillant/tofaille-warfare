@@ -8,6 +8,12 @@ class Habit extends MaterialPluginBase {
     private type = m.name,
   ) {
     super(m, "Habit", 170, {}, true, true);
+    // Material.clone would deserialize the base plugin, which only accepts GLSL.
+    // Recreate our own shader below, keeping the original mesh type.
+    this.doNotSerialize = true;
+  }
+  copier(m: PBRMaterial) {
+    return new Habit(m, this.peau, this.type);
   }
   isCompatible() {
     return true;
@@ -101,4 +107,12 @@ export function habiller(m: PBRMaterial) {
   if (m.name === "marcaire body") new Habit(m, false);
   if (m.name.endsWith(" head") || /^(bras|vivre munster|vivre lard|bucheron body|lanceur body|chamois pelage)$/.test(m.name)) new Habit(m, true);
   if (m.name === "vivre munster") { m.roughness = .36; m.specularIntensity = .94; }
+}
+
+/** Preserve the shader for the original outfit, including on numbered tints. */
+export function clonerTeinte(source:PBRMaterial, nom:string) {
+  const teinte=source.clone(nom)!;
+  const habit=source.pluginManager?.getPlugin("Habit");
+  if (habit instanceof Habit) habit.copier(teinte);
+  return teinte;
 }

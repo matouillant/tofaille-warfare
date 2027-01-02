@@ -1,4 +1,4 @@
-import { habiller } from "./matieres";
+import { clonerTeinte, habiller } from "./matieres";
 import { portrait, sculpter } from "./portraits";
 import { simplifier } from "./alleger";
 import { compter } from "./souffle";
@@ -373,7 +373,7 @@ export class Vivant {
         const cle = mat.name + nuance;
         let t = teintes.get(cle);
         if (!t) {
-          t = mat.clone(cle)!;
+          t = clonerTeinte(mat,cle);
           // Plain sports gear changes hue; photographic textures are only shaded.
           t.albedoColor = Color3.FromArray(
             mat.albedoTexture ? nuances[nuance] : couleurs[nuance],
