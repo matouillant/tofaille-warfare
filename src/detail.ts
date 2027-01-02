@@ -309,7 +309,7 @@ export class Regulateur {
     this.changements++;
     this.marge = this.mauvais = this.stable = this.combat = 0;
     this.creux = Infinity;
-    this.repos = this.mobile && this.essai === -1 ? .32 : .5;
+    this.repos = 0.5;
     this.appliquer(cran);
   }
 }

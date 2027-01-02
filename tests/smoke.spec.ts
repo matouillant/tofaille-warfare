@@ -17,6 +17,7 @@ test("Balayage rapide, tête, jambes, raté, sol et mur avant cible", () => {
   expect(floorHit(v(0, 2, 0), v(0, -2, 8), 0, () => 0)).toBeCloseTo(0.5);
 });
 test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
+  test.setTimeout(180000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
@@ -69,6 +70,8 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
       shoot(p.add(v(0, 0.5, -1.1)), p.add(v(0, 0.5, 1)));
     c.copyFrom(p);
     c.y = 1.68;
+    // Run a pickup tick even when a software GPU takes seconds per frame.
+    g.pas(1 / 60);
     return [wall, door, pig.hp];
   });
   expect(result).toEqual([0, 27, 0]);
@@ -81,6 +84,7 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
       const p = g.supplies.find((s: any) => s.w === w).root.position;
       g.scene.activeCamera.position.copyFrom(p);
       g.scene.activeCamera.position.y = 1.68;
+      g.pas(1 / 60);
     }, w);
     await expect
       .poll(() => page.evaluate((w) => (window as any).__game.munitions[w], w))
@@ -95,6 +99,11 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
   await expect(page.locator("#landing")).toBeVisible();
   await page.mouse.click(640, 360);
   await expect(page.locator("#ammoCount")).toHaveText("7");
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    // Simulate the flight independently of GPU throughput.
+    for (let i = 0; i < 180 && !g.zones.length; i++) g.pas(1 / 60);
+  });
   await expect
     .poll(() => page.evaluate(() => (window as any).__game.zones.length), {
       timeout: 15000,
@@ -103,6 +112,7 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
   await page.evaluate(() => {
     const g = (window as any).__game;
     for (const e of [...g.enemyList]) g.damageEnemy(e, 10000);
+    for (let i = 0; i < 90 && g.active; i++) g.pas(1 / 60);
   });
   await expect(page.locator("#talents button")).toHaveCount(3, {timeout: 30000});
   await page.locator("#talents button").first().click();

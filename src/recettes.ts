@@ -12,6 +12,14 @@ export const talents = {
   retour: [2, "Saucisson interminable", "Un second aller-retour à la réception."],
 } as const;
 export type Talent = keyof typeof talents;
+// Keep three meaningful choices when only one or two unique perks remain.
+const extras = {
+  gratin: [8, "Gratin montagnard", "+10 PV maximum et +10 PV maintenant."],
+  grenaille: [0, "Grenaille rôtie", "+3 dégâts par patate."],
+  bouillon: [8, "Bouillon de la ferme", "+5 PV de récupération entre chaque vague."],
+} as const;
+export const cartes = { ...talents, ...extras };
+type Carte = keyof typeof cartes;
 export const recettes = [
   ["Lard + Pastille", "Fais exploser une Pastille près du lard. L’explosion inflige 35 % de dégâts en plus."],
   ["Lard + Munster", "Pose le munster sur le lard. Le nuage dure 4 s de plus."],
@@ -30,13 +38,25 @@ export class Cuisine {
       if (Array.isArray(ids)) for (const id of ids) if (Number.isInteger(id) && recettes[id]) this.decouvertes.add(id);
     } catch {}
   }
-  reset() { this.acquis.clear(); this.repas = 0; }
-  get max() { return this.acquis.has("sante") ? 125 : 100; }
+  extras = { gratin: 0, grenaille: 0, bouillon: 0 };
+  reset() {
+    this.acquis.clear();
+    this.repas = 0;
+    this.extras = { gratin: 0, grenaille: 0, bouillon: 0 };
+  }
+  prendre(id: Carte) {
+    if (id in extras) this.extras[id as keyof typeof extras]++;
+    else this.acquis.add(id as Talent);
+  }
+  get max() { return (this.acquis.has("sante") ? 125 : 100) + this.extras.gratin * 10; }
   choix() {
     const libres = (Object.keys(talents) as Talent[]).filter(t => !this.acquis.has(t));
-    const offre: Talent[] = [];
+    const offre: Carte[] = [];
+    const suite = Object.keys(extras) as (keyof typeof extras)[];
     while (offre.length < 3 && libres.length)
       offre.push(libres.splice(Math.floor(Math.random()*libres.length),1)[0]);
+    while (offre.length < 3)
+      offre.push(suite.splice(Math.floor(Math.random()*suite.length),1)[0]);
     return offre;
   }
   apprendre(i: number) {
@@ -47,10 +67,13 @@ export class Cuisine {
   }
   carnet() {
     const el = document.getElementById("carnet")!;
+    const bonus = [...this.acquis].map(t=>String(talents[t][1]));
+    for (const id of Object.keys(extras) as (keyof typeof extras)[])
+      if (this.extras[id]) bonus.push(extras[id][1] + " ×" + this.extras[id]);
     el.innerHTML = "<summary>Carnet de recettes · " + this.decouvertes.size + "/" + recettes.length + "</summary>" +
       "<p>En solo, combine deux armes pour découvrir une recette. Tes découvertes restent dans ce carnet.</p>" +
       recettes.map(([nom,effet], i) => "<p><b>" + nom + "</b><br>" +
         (this.decouvertes.has(i) ? effet : "À découvrir") + "</p>").join("") +
-      (this.acquis.size ? "<p><b>Cette partie</b><br>" + [...this.acquis].map(t=>talents[t][1]).join(" · ") + "</p>" : "");
+      (bonus.length ? "<p><b>Cette partie</b><br>" + bonus.join(" · ") + "</p>" : "");
   }
 }

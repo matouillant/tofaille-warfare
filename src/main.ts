@@ -1,6 +1,6 @@
 import { costumer } from "./costumes";
 import { paysage, sculpture } from "./paysage";
-import { Cuisine, recettes, talents } from "./recettes";
+import { Cuisine, cartes, recettes, talents } from "./recettes";
 import { paroles } from "./paroles";
 import { sousBois } from "./sousbois";
 import { banc, Parcours } from "./benchmark";
@@ -2100,6 +2100,9 @@ let distribution: number[] = [];
 const cuisine = new Cuisine();
 const talent = (t: keyof typeof talents) => !online && !banc && cuisine.acquis.has(t);
 const pvMax = () => online ? 100 : cuisine.max;
+function forcePatate() {
+  return data[0].damage * (talent("patate") ? 1.3 : 1) + (online ? 0 : 3 * cuisine.extras.grenaille);
+}
 function recette(i:number) {
   if (cuisine.apprendre(i)) {
     cuisine.carnet();
@@ -2108,7 +2111,6 @@ function recette(i:number) {
 }
 function choisirBonus() {
   const choix = cuisine.choix();
-  if (!choix.length) return newWave();
   active = fireHeld = runHeld = false;
   keys.clear();
   joyX = joyY = 0;
@@ -2121,15 +2123,16 @@ function choisirBonus() {
   menu.querySelector("small")!.textContent = "VAGUE " + wave + " REPOUSSÉE";
   nav.replaceChildren();
   for (const id of choix) {
-    const [w, titre, detail] = talents[id], btn = document.createElement("button");
+    const [w, titre, detail] = cartes[id], btn = document.createElement("button");
     const src = actif(assets + (w === 8 ? "icone-192.png" : "vivres/" + w + ".webp"));
     btn.innerHTML = '<img alt="" src="' + src + '"><b>' + titre + '</b><span>' + detail + '</span>';
     btn.dataset.talent = id;
     btn.onclick = () => {
       if (menu.hidden) return;
       menu.hidden = true;
-      cuisine.acquis.add(id);
-      if (id === "sante") hp += 25;
+      const avant = pvMax();
+      cuisine.prendre(id);
+      hp += pvMax() - avant;
       // A specialised choice is usable immediately, even after an unlucky start.
       if (w > 0 && w < 8 && !ammo[w]) { ammo[w] = data[w].count; proposer(w); }
       cuisine.carnet();
@@ -2189,7 +2192,7 @@ function newWave() {
   total = file.length;
   reserve = file.length;
   if (wave > 1) {
-    for (const j of joueurs) if (j.hp) j.hp = Math.min(pvMax(), j.hp + 20);
+    for (const j of joueurs) if (j.hp) j.hp = Math.min(pvMax(), j.hp + 20 + (online ? 0 : cuisine.extras.bouillon * 5));
     updateInventory();
   }
   if (wave > 1) gagner(100 * (wave - 1), "Vague repoussée");
@@ -2350,7 +2353,7 @@ function eliminer(e: Enemy) {
     reserve = file.length;
   }
   if (!enemies.length && !file.length) {
-    nextWave = !online && wave % 2 && cuisine.acquis.size < Object.keys(talents).length ? 1.3 : 5;
+    nextWave = !online && !banc && wave % 2 ? 1.3 : 5;
     notify("Vague repoussée !");
   }
 }
@@ -2758,7 +2761,7 @@ const specs = [
   "175 dégâts · Noyau de précision · Zoom ×4",
 ];
 function caracteristiques(w:number) {
-  if (w===0 && talent("patate")) return "35 dégâts · Tir droit, réserve illimitée";
+  if (w===0 && !online) return Math.round(forcePatate()) + " dégâts · Tir droit, réserve illimitée";
   if (w===3 && talent("munster")) return specs[w].replace("6 m","9 m");
   if (w===5 && talent("lard")) return specs[w].replace("18 m","27 m");
   return specs[w];
@@ -3403,7 +3406,8 @@ function gather() {
   visibles.sort((a,b) => Number(b.s === nearest) - Number(a.s === nearest) || a.dist - b.dist);
   const gardes: typeof visibles = [];
   for (const v of visibles) {
-    if (gardes.length >= (tactile ? 1 : 4) || gardes.some(q => q.s.w === v.s.w ||
+    if ((nearest && v.s !== nearest && v.s.w === nearest.w) ||
+        gardes.length >= (tactile ? 1 : 4) || gardes.some(q => q.s.w === v.s.w ||
         (Math.abs(q.x-v.x)<145 && Math.abs(q.y-v.y)<35))) cacher(v.s.label);
     else gardes.push(v);
   }
@@ -3948,7 +3952,7 @@ function advance(p: Projectile, dt: number) {
     } else if (hit.e) {
       p.hit.add(hit.e);
       const cible = hit.e, pos = cible.root.position;
-      let force = d.damage * (p.w === 0 && talent("patate") ? 1.3 : 1);
+      let force = p.w === 0 ? forcePatate() : d.damage;
       if (!online && (p.w === 7 || p.w === 4)) {
         const zone = zones.find(z => z.kind === (p.w === 7 ? 1 : 3) &&
           Vector3.Distance(z.pos,pos) <= z.radius && wallHit(z.pos.add(V(0,.35,0)),at) === Infinity);
@@ -5499,7 +5503,7 @@ function update(dt: number, realDt = dt) {
   }
   if (!guest && nextWave > 0) {
     nextWave -= realDt;
-    const bonus = !online && wave % 2 && cuisine.acquis.size < Object.keys(talents).length;
+    const bonus = !online && !banc && wave % 2;
     if (nextWave <= 0) {
       if (bonus) return choisirBonus();
       newWave();
@@ -6295,7 +6299,9 @@ export async function init() {
     const debut = performance.now();
     if(document.hidden && banc){visible=false; return}
     // Behind the menu, a slow machine draws less often so that the menu stays lively.
-    if (!active && debut - fini < Math.min(1000, (cout - 12) * 2)) {
+    // Save battery behind the lobby. With two tabs on a software GPU,
+    // rendering the idle host can otherwise starve the guest's shader compilation.
+    if (!active && debut - fini < (online ? 2000 : Math.max(50, Math.min(1000, (cout - 12) * 2)))) {
       precedent = 0;
       return;
     }

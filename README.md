@@ -7,7 +7,7 @@ FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-aube
 - **Accueil et combat.** Les trois vignettes illustrées indiquent le terrain et le record. Un appui long sur une arme affiche sa fiche. Le viseur devient blanc à l’impact, doré pour un tir à la tête et rouge lors d’une élimination.
 - **Paysages.** Le sentier est creusé d’ornières. La ferme accueille des poules et des bottes de foin, la scierie des arbres couchés. Les herbes du col réagissent davantage au vent. La profondeur de la brume et la densité du sous-bois dépendent du terrain et du matériel.
 - **Personnages.** Le bûcheron marque un temps d’arrêt avant sa charge. Le sagard de la scierie lance du bois. Sur la Cour et le Bief, Mamie arrive à partir de la quatrième vague et rend jusqu’à 24 PV à un rival blessé à moins de 8 m. Profite de son temps de récupération de 5 s.
-- **Survie solo.** Tu disposes de cinq secondes de répit. Le premier rival arrive face à toi si le terrain le permet. Sans autre arme à la onzième seconde, tu reçois une poêlée. Les autres rivaux arrivent à partir de la vingtième seconde. Après les vagues 1, 3, 5 et suivantes impaires, le jeu se met en pause pour te laisser choisir un bonus. Le recommencement efface les bonus.
+- **Survie solo.** Tu disposes de cinq secondes de répit. Le premier rival arrive face à toi si le terrain le permet. Sans autre arme à la onzième seconde, tu reçois une poêlée. Les autres rivaux arrivent à partir de la vingtième seconde. Après les vagues 1, 3, 5 et suivantes impaires, le jeu se met en pause pour te laisser choisir un bonus. Quand il reste moins de trois talents à apprendre, des suppléments cumulables complètent le choix. Le recommencement efface les bonus.
 - **Carnet de recettes.** Dans Réglages et aide, retrouve les cinq combinaisons à découvrir en solo. Les recettes restent sur le navigateur. Les bonus et les effets supplémentaires des recettes sont réservés au solo.
 
 ## Jouer
@@ -35,14 +35,6 @@ Le jeu ajuste automatiquement le rendu pour viser **au moins 40 images par secon
 - **Benchmark · 6 cartes**, dans **Réglages et aide** : 5 s de chauffe et 30 s de mesure par carte, hors chargements. Le banc relance la page, utilise 15 rivaux pilotés par l’IA, des explosions et la fumée du munster. La formation et la caméra suivent un cycle fixe, les comportements restent vivants. Le bilan local indique le palier choisi, les FPS, le débit des 1 % d’images les plus lentes, le 95e centile du temps par image et la part au-delà de 25 ms (tolérance de 0,5 ms). Garder la page visible, comparer les exports JSON après plusieurs passages, à froid puis à chaud. Une seule carte : `?libre&banc&carte=cour`, avec `&suite` pour poursuivre.
 - **Modèles** : `scripts/vivants/alleger.mjs` produit les personnages (un squelette, un volume d’ombre) et leur version téléphone, dans `public/assets/vivants/leger`. `tests/v29.spec.ts` vérifie le budget de triangles d’une image de téléphone.
 - **Cache** : chaque fichier est demandé avec l’empreinte de son contenu et gardé par le navigateur (`public/sw.js`). Une nouvelle version ne télécharge que ce qui a changé. Une carte déjà jouée se relance en solo sans réseau.
-
-## Nouveautés de la V0.38 à la V0.41
-
-- **Accueil et combat.** Les trois vignettes illustrées indiquent le terrain et le record. Un appui long sur une arme affiche sa fiche. Le viseur devient blanc à l’impact, doré pour un tir à la tête et rouge lors d’une élimination.
-- **Paysages.** Le sentier est creusé d’ornières. La ferme accueille des poules et des bottes de foin, la scierie des arbres couchés. Les herbes du col réagissent davantage au vent. La profondeur de la brume et la densité du sous-bois dépendent du terrain et du matériel.
-- **Personnages.** Le bûcheron marque un temps d’arrêt avant sa charge. Le sagard de la scierie lance du bois. Sur la Cour et le Bief, Mamie arrive à partir de la quatrième vague et rend jusqu’à 24 PV à un rival blessé à moins de 8 m. Profite de son temps de récupération de 5 s.
-- **Survie solo.** Tu disposes de cinq secondes de répit. Le premier rival arrive face à toi si le terrain le permet. Sans autre arme à la onzième seconde, tu reçois une poêlée. Les autres rivaux arrivent à partir de la vingtième seconde. Après les vagues 1, 3, 5 et suivantes impaires, le jeu se met en pause pour te laisser choisir un bonus. Le recommencement efface les bonus.
-- **Carnet de recettes.** Dans Réglages et aide, retrouve les cinq combinaisons à découvrir en solo. Les recettes restent sur le navigateur. Les bonus et les effets supplémentaires des recettes sont réservés au solo.
 
 ## Jouer à plusieurs
 
@@ -79,7 +71,9 @@ Les vagues comptent 6, 7, 9 adversaires et ainsi de suite en Moyen. Chaque carte
 | Adversaire | Comportement |
 | --- | --- |
 | Marcaire, lanceur de patates | Au contact, ou à distance |
-| Bûcheron casqué | Lent, frappe fort à la hache |
+| Bûcheron casqué | S’arrête avant de charger puis frappe à la hache |
+| Sagard | Lance du bois à la scierie |
+| Mamie vosgienne | Soigne ses alliés sur la Cour et le Bief |
 | Traileur | Rapide, pique avec ses bâtons. Le dossard 24, barbu à casquette, court une fois par vague |
 | Vététiste | Kamikaze : lâche les freins à 17 m, fonce sur le joueur et finit par terre, qu’il touche ou non. Un pas de côté au dernier moment l’évite et rapporte des points |
 | Chamois, cerf, sanglier | Chargent tête baissée |
@@ -88,7 +82,7 @@ Les vagues comptent 6, 7, 9 adversaires et ainsi de suite en Moyen. Chaque carte
 
 Chacun a sa résistance et sa vitesse. Du plus fragile au plus solide : tétras, chamois, traileur, vététiste, lynx, marcaire, lanceur, bûcheron, sanglier, cerf. Le traileur court près de deux fois plus vite que le bûcheron, de loin comme au contact.
 
-Personne n’apparaît sous tes yeux. Les adversaires sortent de la forêt, remontent le sentier, poussent la porte d’un bâtiment ou descendent des arbres, par un ou deux, chaque groupe de son côté. Inutile de les chercher : ils partent à une trentaine de mètres, courent jusqu’à toi, et celui qui n’avance plus ressort de la forêt plus près. Quand il n’y a presque personne au contact, les suivants se pressent ; quand tu es encerclé, ils ralentissent. Un boss arrive toutes les 6, 5 ou 4 vagues selon la difficulté, avec sa barre de vie et sa garde de mignons : le même adversaire en miniature, plus rapide mais fragile. Il rappelle ses mignons aux deux tiers puis au tiers de sa vie ; le battre empêche les derniers d’entrer.
+À part le premier adversaire de la découverte en solo, les adversaires sortent de la forêt, remontent le sentier, poussent la porte d’un bâtiment ou descendent des arbres, par un ou deux, chaque groupe de son côté. Inutile de les chercher : ils partent à une trentaine de mètres, courent jusqu’à toi, et celui qui n’avance plus ressort de la forêt plus près. Quand il n’y a presque personne au contact, les suivants se pressent ; quand tu es encerclé, ils ralentissent. Un boss arrive toutes les 6, 5 ou 4 vagues selon la difficulté, avec sa barre de vie et sa garde de mignons : le même adversaire en miniature, plus rapide mais fragile. Il rappelle ses mignons aux deux tiers puis au tiers de sa vie ; le battre empêche les derniers d’entrer.
 
 Chaque boss amène une escorte à son image : petit corps, grosse tête, et une couronne pour celle du Roi.
 

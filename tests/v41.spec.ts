@@ -82,3 +82,19 @@ test("Solo tactile • départ de face, bonus en pause, recettes et remise à z�
   expect(errors).toEqual([]);
   await page.close();
 });
+
+test("Les longues parties gardent trois choix et les suppléments repartent à zéro", async () => {
+  const { Cuisine, talents } = await import("../src/recettes");
+  const c = new Cuisine();
+  for (const id of Object.keys(talents) as (keyof typeof talents)[]) {
+    expect(new Set(c.choix()).size).toBe(3);
+    c.prendre(id);
+  }
+  expect(c.choix().sort()).toEqual(["bouillon","gratin","grenaille"]);
+  c.prendre("gratin");
+  c.prendre("gratin");
+  expect(c.max).toBe(145);
+  c.reset();
+  expect(c.max).toBe(100);
+  expect(c.acquis.size).toBe(0);
+});
