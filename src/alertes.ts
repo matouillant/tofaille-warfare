@@ -32,6 +32,7 @@ export function horsChamp(o: Regard, menaces: Menace[], demi: number): Signal[] 
 
 const DUREE = 1.5;
 export class Alertes {
+  private tactile = matchMedia("(pointer:coarse)").matches;
   private fleches: HTMLElement[];
   private arcs: { el: HTMLElement; x: number; z: number; fin: number }[];
   /** The most pressing threat out of sight, for the about-turn. */
@@ -81,6 +82,7 @@ export class Alertes {
     }
     const signaux = horsChamp(o, menaces, demi);
     this.pire = signaux.find((s) => s.urgent) ?? signaux[0];
+    if (this.pire && this.tactile) signaux.splice(0, signaux.length, this.pire);
     const rx = Math.min(w * 0.27, h * 0.45, 250),
       ry = Math.min(h * 0.24, w * 0.25, 215);
     this.fleches.forEach((el, i) => {

@@ -91,6 +91,7 @@ for (const carte of ["ferme", "scierie", "cretes", "cour", "bief", "col"])
       while (g.wave < 5 && t < 200) {
         g.hp = 100;
         g.pas(0.05);
+        document.querySelector<HTMLButtonElement>("#talents:not([hidden]) button")?.click();
         t += 0.05;
         const n: Record<number, number> = {};
         for (const e of [...g.enemyList]) {

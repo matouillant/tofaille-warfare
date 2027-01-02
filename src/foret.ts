@@ -108,7 +108,7 @@ class Horizon extends MaterialPluginBase {
       CUSTOM_FRAGMENT_UPDATE_ALPHA: `
         ${l} recul = distance(${lieu}.xz, ${oeil}.xz);
         ${l} grain = fract(sin(dot(floor(${lieu}.xy*9.0) + floor(${lieu}.zz*9.0), ${gpu ? "vec2f" : "vec2"}(12.9898, 78.233)))*43758.5453);
-        if (recul < 26.0 + 12.0*grain) { discard; }
+        if (recul < 28.0 + 21.0*grain) { discard; }
       `,
     };
   }
@@ -329,7 +329,7 @@ async function lointain(scene: Scene, t: Tirage, leger: boolean, texture: Textur
         positions.push(x + s * ex * w * 0.5, y + q * h, z + s * ez * w * 0.5);
         const gauche = s < 0 === droite;
         uvs.push(gauche ? u0 : u1, v0 + (q ? 0.0015 : 0.4985));
-        const b = ton * (0.72 + 0.28 * q);
+        const b = ton * (0.57 + 0.43 * q) * (1 + .11 * Math.sin(x*.21+z*.15));
         colors.push(b * 1.02, b, b * 0.96, 1);
         normals.push(0, 1, 0);
       }

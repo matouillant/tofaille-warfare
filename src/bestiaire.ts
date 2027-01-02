@@ -1,4 +1,4 @@
-import { level } from "./maps";
+import { level, mill } from "./maps";
 import type { Espece } from "./vivants";
 
 /** Hit zones, in metres, facing +Z: zone, then the two corners of a box. */
@@ -56,7 +56,7 @@ export const fiches: Fiche[] = [
   },
   {
     espece: "lanceur",
-    nom: "Lanceur",
+    nom: mill ? "Sagard" : "Lanceur",
     pv: 76,
     gain: 7,
     vitesse: 1.95,
@@ -77,6 +77,7 @@ export const fiches: Fiche[] = [
     gain: 11,
     vitesse: 2.0,
     course: 4.7,
+    charge: 6.8,
     degats: 19,
     points: 200,
     elan: 0.71,
@@ -249,6 +250,11 @@ export const fiches: Fiche[] = [
       ["membres", -0.25, 0, -0.74, 0.25, 0.32, 0.5],
     ],
   },
+  {
+    espece: "lanceur", nom: "Mamie vosgienne", pv: 72, gain: 5, vitesse: 1.9, course: 4.4,
+    degats: 6, points: 210, elan: .52, recharge: 1.6, portee: 2.6, foule: 1,
+    par: ["porte","sentier"], ...humain,
+  },
 ];
 
 export type Niveau = {
@@ -277,7 +283,7 @@ export const niveaux: Niveau[] = [
   {
     id: "moyen",
     nom: "Moyen",
-    detail: "Le combat prévu · points ×1",
+    detail: "Rivaux équilibrés · points ×1",
     pv: 0.8,
     degats: 0.7,
     vitesse: 0.92,
@@ -328,6 +334,7 @@ const milieux: Record<string, [kind: number, vague: number][]> = {
   ],
 };
 export const population = milieux[level.base];
+if (level.enclos && level.base !== "cretes") population.push([11,4]);
 let precedente = "";
 export function oublier() {
   precedente = "";
@@ -362,7 +369,7 @@ export function composer(
   const liste: number[] = [];
   for (let i = 0; liste.length < nombre; i++) {
     const libres = choix.filter(
-      (k) => compte.get(k)! < fiches[k].foule + Math.floor(vague / 4),
+      (k) => compte.get(k)! < fiches[k].foule + (k === 11 ? 0 : Math.floor(vague / 4)),
     );
     const k = (libres.length ? libres : choix)[i % (libres.length || sortes)];
     compte.set(k, compte.get(k)! + 1);

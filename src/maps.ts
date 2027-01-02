@@ -211,7 +211,8 @@ function relief(x: number, z: number) {
       crest +
       ridges *
         (59 +
-          23 * Math.sin(x * 0.043 + z * 0.023) +
+          17 * Math.sin(x * 0.043 + z * 0.023 + .42*Math.cos(z*.047)) +
+          9 * Math.sin(x*.019-z*.033) + 3.8*Math.sin(x*.115)*Math.cos(z*.17) +
           12 * Math.cos(z * 0.077 - x * 0.031) +
           5 * Math.sin(0.133 * x + 0.091 * z) +
           1.4 * Math.cos(x * 0.45 - z * 0.19))

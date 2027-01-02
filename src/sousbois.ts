@@ -75,13 +75,32 @@ export function sousBois(
     const k = (0.012 + r(0, 0.27) ** 2) * (mountain ? 1.26 : 1);
     semer(x, terrain(x, z) - 0.06 * k, z, k, r(0, TAU), k * r(0.58, 1.18));
   }
-  if (leger) return;
+  // Fallen twigs with small curled leaves. One reusable batch at walking distance.
+  const litiere = modele("Litière", "foret/ecorce.webp", (p,uv,ix,c)=>{
+    for (let j=0;j<12;j++) {
+      const a=r(0,TAU), x=r(-.48,.48), z=r(-.46,.46), k=p.length/3;
+      const w=j<3?.009:r(.018,.04), l=j<3?r(.14,.37):w*2;
+      for(const [u,v] of [[-1,0],[0,-1],[0,0],[0,1],[1,0]]) {
+        p.push(x+u*l*Math.cos(a)-v*w*Math.sin(a),.013+(u===0&&v===0?.016:0),z+u*l*Math.sin(a)+v*w*Math.cos(a));
+        uv.push(.5+.4*u,.5+v*.12);
+        c.push(j<3?.8:1.6,j<3?.71:1.1,.52,1);
+      }
+      ix.push(k,k+1,k+2,k,k+2,k+3,k+2,k+1,k+4,k+2,k+4,k+3);
+    }
+  }, leger ? 9 : 19);
+  for (const [x,z] of troncs) if (Math.hypot(x,z)<52) {
+    for(let i=0;i<(leger?2:5);i++){
+      const u=x+r(-2,2),v=z+r(-2,2);
+      if(Math.abs(terrain(u+.5,v)-terrain(u-.5,v))<.08 && Math.abs(terrain(u,v+.5)-terrain(u,v-.5))<.08)
+        litiere(u,terrain(u,v),v,r(.6,1.35),r(0,TAU));
+    }
+  }
   // Root buttresses braided through the moss. Taper to a point below ground.
   const poser = modele(
     "Racines",
     "foret/ecorce.webp",
     (p, uv, ix, c) => {
-      for (let bras = 0; bras < 6; bras++) {
+      for (let bras = 0; bras < (leger ? 3 : 6); bras++) {
         const a = (bras * TAU) / 6 + r(-0.32, 0.32),
           long = r(0.88, 1.85);
         for (let j = 0; j <= 6; j++) {
@@ -104,7 +123,7 @@ export function sousBois(
         }
       }
     },
-    33,
+    leger ? 12 : 33,
   );
   for (const [x, z] of troncs) {
     const pente =

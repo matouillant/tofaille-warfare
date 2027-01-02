@@ -1,6 +1,14 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.37.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.41.
+
+## Nouveautés de la V0.38 à la V0.41
+
+- **Accueil et combat.** Les trois vignettes illustrées indiquent le terrain et le record. Un appui long sur une arme affiche sa fiche. Le viseur devient blanc à l’impact, doré pour un tir à la tête et rouge lors d’une élimination.
+- **Paysages.** Le sentier est creusé d’ornières. La ferme accueille des poules et des bottes de foin, la scierie des arbres couchés. Les herbes du col réagissent davantage au vent. La profondeur de la brume et la densité du sous-bois dépendent du terrain et du matériel.
+- **Personnages.** Le bûcheron marque un temps d’arrêt avant sa charge. Le sagard de la scierie lance du bois. Sur la Cour et le Bief, Mamie arrive à partir de la quatrième vague et rend jusqu’à 24 PV à un rival blessé à moins de 8 m. Profite de son temps de récupération de 5 s.
+- **Survie solo.** Tu disposes de cinq secondes de répit. Le premier rival arrive face à toi si le terrain le permet. Sans autre arme à la onzième seconde, tu reçois une poêlée. Les autres rivaux arrivent à partir de la vingtième seconde. Après les vagues 1, 3, 5 et suivantes impaires, le jeu se met en pause pour te laisser choisir un bonus. Le recommencement efface les bonus.
+- **Carnet de recettes.** Dans Réglages et aide, retrouve les cinq combinaisons à découvrir en solo. Les recettes restent sur le navigateur. Les bonus et les effets supplémentaires des recettes sont réservés au solo.
 
 ## Jouer
 
@@ -27,6 +35,14 @@ Le jeu ajuste automatiquement le rendu pour viser **au moins 40 images par secon
 - **Benchmark · 6 cartes**, dans **Réglages et aide** : 5 s de chauffe et 30 s de mesure par carte, hors chargements. Le banc relance la page, utilise 15 rivaux pilotés par l’IA, des explosions et la fumée du munster. La formation et la caméra suivent un cycle fixe, les comportements restent vivants. Le bilan local indique le palier choisi, les FPS, le débit des 1 % d’images les plus lentes, le 95e centile du temps par image et la part au-delà de 25 ms (tolérance de 0,5 ms). Garder la page visible, comparer les exports JSON après plusieurs passages, à froid puis à chaud. Une seule carte : `?libre&banc&carte=cour`, avec `&suite` pour poursuivre.
 - **Modèles** : `scripts/vivants/alleger.mjs` produit les personnages (un squelette, un volume d’ombre) et leur version téléphone, dans `public/assets/vivants/leger`. `tests/v29.spec.ts` vérifie le budget de triangles d’une image de téléphone.
 - **Cache** : chaque fichier est demandé avec l’empreinte de son contenu et gardé par le navigateur (`public/sw.js`). Une nouvelle version ne télécharge que ce qui a changé. Une carte déjà jouée se relance en solo sans réseau.
+
+## Nouveautés de la V0.38 à la V0.41
+
+- **Accueil et combat.** Les trois vignettes illustrées indiquent le terrain et le record. Un appui long sur une arme affiche sa fiche. Le viseur devient blanc à l’impact, doré pour un tir à la tête et rouge lors d’une élimination.
+- **Paysages.** Le sentier est creusé d’ornières. La ferme accueille des poules et des bottes de foin, la scierie des arbres couchés. Les herbes du col réagissent davantage au vent. La profondeur de la brume et la densité du sous-bois dépendent du terrain et du matériel.
+- **Personnages.** Le bûcheron marque un temps d’arrêt avant sa charge. Le sagard de la scierie lance du bois. Sur la Cour et le Bief, Mamie arrive à partir de la quatrième vague et rend jusqu’à 24 PV à un rival blessé à moins de 8 m. Profite de son temps de récupération de 5 s.
+- **Survie solo.** Tu disposes de cinq secondes de répit. Le premier rival arrive face à toi si le terrain le permet. Sans autre arme à la onzième seconde, tu reçois une poêlée. Les autres rivaux arrivent à partir de la vingtième seconde. Après les vagues 1, 3, 5 et suivantes impaires, le jeu se met en pause pour te laisser choisir un bonus. Le recommencement efface les bonus.
+- **Carnet de recettes.** Dans Réglages et aide, retrouve les cinq combinaisons à découvrir en solo. Les recettes restent sur le navigateur. Les bonus et les effets supplémentaires des recettes sont réservés au solo.
 
 ## Jouer à plusieurs
 

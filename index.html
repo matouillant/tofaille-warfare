@@ -70,6 +70,7 @@
       <div id="tags"></div>
       <div id="alt"></div>
       <div id="guide"></div>
+      <aside id="ficheArme" hidden role="status"><strong></strong><span></span><em></em></aside>
       <div id="toast"></div>
       <div id="direction">N <span>·</span> 000°</div>
       <aside id="objective">
@@ -122,6 +123,7 @@
         </div>
       </div>
     </div>
+    <section id="talents" hidden role="dialog" aria-modal="true" aria-labelledby="titreTalent"><div><small></small><h2 id="titreTalent">Choisis un bonus</h2><nav></nav><p>Tu le gardes jusqu’à la fin de cette partie.</p></div></section>
     <div id="overlay">
       <button type="button" id="ecran" aria-label="Plein écran" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>
@@ -136,6 +138,7 @@
           <button type="button" id="ongletSolo" role="tab">Solo</button
           ><button type="button" id="ongletMulti" role="tab">Multijoueur</button>
         </div>
+        <div id="missionCarte"><strong></strong><span></span></div>
         <section id="room" hidden>
           <div class="duo" id="sharing" hidden>
             <strong id="token" aria-label="Code du salon"></strong
@@ -279,12 +282,14 @@
             <div><dt>Espace</dt><dd>Saut</dd></div>
             <div><dt>X</dt><dd>Se retourner</dd></div>
           </dl>
+          <details id="carnet"></details>
           <details id="manual">
             <summary>Armes</summary>
+            <p>Sur mobile, maintiens le doigt sur une arme pour consulter sa fiche.</p>
             <div id="book"></div>
           </details>
           <footer>
-            <span id="renderer">Rendu 3D</span><span>V0.37</span>
+            <span id="renderer">Rendu 3D</span><span>V0.41</span>
           </footer>
         </details>
         </div>

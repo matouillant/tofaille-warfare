@@ -90,6 +90,13 @@ export class GroundCover extends MaterialPluginBase {
     surfaceAlbedo = mix(mix(surfaceAlbedo,field,verge*0.91),rockRGB*rockRGB*${mill ? "vec3(0.95,0.90,0.78)" : "vec3(0.62,0.68,0.71)"},crag);${mill ? "\n    float trempe = 1.0-smoothstep(4.25,4.75,abs(loc.y-4.0)+edge*0.35);\n    surfaceAlbedo = surfaceAlbedo*(1.0-0.52*trempe);" : ""}
     float humus = smoothstep(13.0,36.0,length(loc)+broad*6.0)*verge;
     surfaceAlbedo = surfaceAlbedo*(0.90+0.22*broad+0.16*edge)*mix(vec3(1.0),vec3(.75,.63,.54),humus);
+    // Shallow parallel ruts. Reuse the scanned moss for wet patches, no fourth sampler.
+    float traverse = loc.x-(${line})+edge*.18;
+    float orniere = 1.0-smoothstep(.04,.31,abs(abs(traverse)-.69)+sodRGB.g*.1);
+    float boue = smoothstep(.02,.71,broad+edge*.4)*(1.0-verge);
+    float pres = 1.0-smoothstep(12.0,41.0,length(loc));
+    surfaceAlbedo=surfaceAlbedo*mix(vec3(1.0),vec3(.68,.56,.47),pres*(.64*orniere+.35*boue));
+    normalW=normalize(normalW+vec3(.115*pres*orniere*sign(traverse)*sign(abs(traverse)-.69),0.0,0.0));
     ${relief}
     `;
     const ciel = passage(gpu ? "fragmentInputs.vPositionW" : "vPositionW", gpu ? "uniforms.heure" : "heure", gpu) + "\n    surfaceAlbedo = surfaceAlbedo*nuage;\n";
@@ -139,7 +146,7 @@ class Brise extends MaterialPluginBase {
         ${f} rafale = sin(${t}*1.25 - worldPos.x*0.21 - worldPos.z*0.15) * sin(${t}*0.43 + worldPos.z*0.09);
         ${f} frisson = sin(${t}*5.1 + worldPos.x*2.7 + worldPos.z*3.1);
         ${f} souple = ${h}*${h};
-        worldPos.x += souple*(0.115*rafale + 0.022*frisson + 0.03);
+        worldPos.x += souple*(${mountain ? "0.216" : "0.115"}*rafale + 0.022*frisson + 0.03);
         worldPos.z += souple*(0.075*rafale + 0.018*frisson);
         worldPos.y -= souple*0.03*abs(rafale);
       `,
@@ -320,8 +327,8 @@ export function contact(scene: Scene) {
   c.width = c.height = 128;
   const ctx = c.getContext("2d")!,
     gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gradient.addColorStop(0, "rgba(9,8,4,.72)");
-  gradient.addColorStop(0.44, "rgba(12,9,4,.33)");
+  gradient.addColorStop(0, "rgba(9,8,4,.85)");
+  gradient.addColorStop(0.44, "rgba(12,9,4,.42)");
   gradient.addColorStop(1, "rgba(12,9,4,0)");
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 128, 128);

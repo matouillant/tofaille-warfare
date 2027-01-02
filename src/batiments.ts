@@ -82,7 +82,7 @@ export function matiere(nom: string, scene: Scene, leger: boolean) {
     return t;
   };
   if (f.image) m.albedoTexture = image(f.image, true);
-  if (f.relief && !leger) {
+  if (f.relief && (!leger || /^(bardage|planches|poutre|porte)$/.test(nom))) {
     m.bumpTexture = image(f.relief, false);
     m.bumpTexture.level = f.force ?? 1;
   }

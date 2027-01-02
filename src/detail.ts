@@ -213,7 +213,7 @@ export class Regulateur {
     this.duree += dt;
     this.pire = Math.max(this.pire, dt);
     // Two mobile samples fit in about a second even if the first spans a load change.
-    const fenetre = this.mobile ? 0.48 : FENETRE;
+    const fenetre = this.mobile ? .42 : FENETRE;
     if (this.duree < fenetre || (this.n < 10 && this.duree < 2.5)) return;
     // The longest one is left out: a sound decoded, a cleaning of the memory.
     const seul = this.n > 12 && this.pire > (2 * this.duree) / this.n,
@@ -237,7 +237,8 @@ export class Regulateur {
       this.stable = 0;
       if (!this.cran && fps < PROMESSE - 2 && ++this.fond > 8) this.epuise = true;
       // Close to the promise, no waiting. Above it, it has to last.
-      if (++this.mauvais < (fps < this.cible - 3 ? 1 : 3)) return;
+      const urgence = this.mobile ? 1.5 : 3;
+      if (++this.mauvais < (fps < this.cible - urgence ? 1 : 3)) return;
       this.descendre(fps);
       return;
     }
@@ -308,7 +309,7 @@ export class Regulateur {
     this.changements++;
     this.marge = this.mauvais = this.stable = this.combat = 0;
     this.creux = Infinity;
-    this.repos = 0.5;
+    this.repos = this.mobile && this.essai === -1 ? .32 : .5;
     this.appliquer(cran);
   }
 }

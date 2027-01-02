@@ -525,6 +525,14 @@ export class Effets {
       this.eclats.shift()!.m.dispose();
   }
   /** What a throw does to the surface it meets. `n` points out of that surface. */
+  cheminee() {
+    this.jets.fumee.lancer({
+      p:new Vector3(3,7.36,12), n:1,
+      c1:teinte(.65,.62,.56,.27),c2:teinte(.88,.9,.95,.18),fin:teinte(.8,.82,.84,0),
+      d1:new Vector3(.35,.91,.08),d2:new Vector3(.76,1.1,.25),
+      force:[.7,1.2], taille:[.68,1.5], vie:[2.2,3.8],
+    });
+  }
   impact(p: Vector3, n: Vector3, matiere: Matiere, aliment: number, dur = false) {
     const e = 1.1,
       d1 = new Vector3(n.x - e, n.y - e * 0.5, n.z - e),
@@ -577,13 +585,13 @@ export class Effets {
       if (aliment !== 7)
         this.jets.miette.lancer({
           p: q,
-          n: aliment === 4 ? 10 : 30,
+          n: [24,32,12,28,9,16,12][aliment] ?? 12,
           c1: c,
           c2: teinte(c.r * 0.7, c.g * 0.65, c.b * 0.6),
           d1,
           d2,
-          force: [0.8, 4.4],
-          taille: [0.018, 0.07],
+          force: aliment === 4 ? [1.4,5.1] : [.8,4.4],
+          taille: aliment === 4 ? [.012,.03] : aliment === 3 ? [.026,.085] : [.018,.07],
           vie: [0.35, 0.95],
         });
       const reste = this.restes[aliment];

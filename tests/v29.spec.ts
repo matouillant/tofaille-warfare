@@ -69,6 +69,7 @@ test("Téléphone : le budget de chaque image est tenu, sur les trois cartes", a
     const haut = await compter(p, { image: 7, vert: 8 }),
       bas = await compter(p, { image: 2, vert: 1 });
     // 2.4 million before, and 1.2 at the lowest setting: a Galaxy A55 fell to 15 pictures a second.
+    console.log("Budget GPU", carte, {haut,bas});
     expect(haut.pire, carte).toBeLessThan(750000);
     expect(bas.pire, carte).toBeLessThan(480000);
     expect(haut.dessins, carte).toBeLessThan(260);

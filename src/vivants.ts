@@ -186,7 +186,7 @@ let bras: Mesh, poignet: TransformNode;
 const vivres = new Map<number, Mesh[]>();
 
 function regler(m: PBRMaterial, leger = false) {
-  if(!leger || m.name==="marcaire body") habiller(m);
+  if(!leger || /^(bras|marcaire body|lanceur body|bucheron body|chamois pelage)$/.test(m.name)) habiller(m);
   m.environmentIntensity = 0.82;
   m.directIntensity = 1.12;
   m.specularIntensity = 0.72;
@@ -230,9 +230,9 @@ export async function chargerVivants(
       bras = r.meshes.find((m): m is Mesh => m.getTotalVertices() > 0) as Mesh;
       const m = bras.material as PBRMaterial;
       regler(m, leger);
-      m.environmentIntensity = 0.85;
+      m.environmentIntensity = 1.03;
       m.directIntensity = 1.02;
-      m.specularIntensity = .54;
+      m.specularIntensity = .62;
       if (m.bumpTexture) m.bumpTexture.level = leger ? .95 : 1.32;
       // Convert the glTF hand to the game's left-handed axes once and for all.
       poignet = new TransformNode("Poignet du joueur", scene);
@@ -251,7 +251,7 @@ export async function chargerVivants(
         if (!w || !(m instanceof Mesh) || !m.getTotalVertices()) continue;
         regler(m.material as PBRMaterial);
         m.setParent(null);
-        if (leger && m.getTotalIndices() > 1800) simplifier(m, 0.3, 0.02);
+        if (leger && m.getTotalIndices() > 1800) simplifier(m, w === 3 || w === 5 ? .68 : .38, 0.02);
         m.isVisible = false;
         m.isPickable = false;
         m.receiveShadows = true;
@@ -348,6 +348,11 @@ export class Vivant {
     corps.scaling.setAll(
       fiche.taille * echelle * (echelle > 1 ? 1 : 0.97 + Math.random() * 0.055),
     );
+    if (echelle === 1 && /^(marcaire|lanceur|bucheron|traileur)$/.test(espece)) {
+      const carrure = .93 + .14*Math.random();
+      corps.scaling.x *= carrure;
+      corps.scaling.z *= Math.sqrt(carrure);
+    }
     for (const n of copie.rootNodes) n.parent = corps;
     this.meshes = root
       .getChildMeshes()

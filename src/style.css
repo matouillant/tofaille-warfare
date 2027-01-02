@@ -3295,3 +3295,88 @@ header {
   #banc #resultat {display: contents}
   #banc button {margin: 0 .45em 0 0}
 }
+
+/* V0.38 — landscape cards and contextual help */
+#missionCarte { margin: 12px 0; font-size: 14px; line-height: 1.45; color: #fff7de; }
+#missionCarte span { display:block; font-size: 12px; color:#d5e6cb }
+#overlay:not([data-vue=solo]) #missionCarte, .partie #missionCarte { display:none }
+#maps a {
+  position:relative; isolation:isolate; overflow:hidden; padding: 5px 1px;
+  min-width:0; color:white; border-radius:9px; place-content: end center;
+  height:clamp(84px,14vh,130px); text-shadow:0 1px 3px #000;
+}
+#maps a i, #maps a:after { position:absolute; inset:0; z-index:-1; }
+#maps a i { background: url('./paysages.webp') center / 300% auto no-repeat; }
+#maps a:after { content:""; background: linear-gradient(transparent 15%,#08130ed9 76%,#08130ef2) }
+#maps a[aria-current] { border:2px solid #d5f996; color:#e4ffb9; padding-bottom:4px; background:#172a18 }
+#maps a:hover { border-color:white }
+#maps a span, #maps a small { font-size:clamp(9px, 2.45vw, 11px); letter-spacing:0; color:#eee; font-weight:500; line-height:1.35 }
+#maps a small { color:#ffe19c; font-weight:bold }
+@media (prefers-reduced-motion:no-preference) {
+  #overlay:not([hidden]) #maps a[aria-current] i { animation:panorama 13s ease-in-out infinite alternate }
+  @keyframes panorama { to { transform:scale(1.16) translateY(-4%) } }
+}
+@media (max-height:740px) {
+  #overlay .panel h1 img { max-height: min(17vh,112px) }
+  #missionCarte { margin: 7px 0; font-size:13px }
+  #maps a {height:80px}
+}
+@media (max-height:520px) {
+  #overlay[data-vue=solo] #maps a { height:clamp(64px,21vh,94px) }
+  #overlay:not([data-vue=solo]) #maps a, #overlay.partie #maps a { height:44px }
+  #overlay:not([data-vue=solo]) #maps a span, .partie #maps a span {display:none}
+  #overlay .panel h1 img {max-height: min(29vh,108px)}
+  #missionCarte {font-size:12px}
+  #missionCarte span {font-size:11px}
+  #overlay[data-vue=solo] #niveaux {margin-bottom:5px}
+}
+#ficheArme {
+  position:absolute; top:15%; left:50%; transform:translateX(-50%); pointer-events:none;
+  width:max-content; max-width:74vw; z-index:4; border-radius:8px;
+  background:#101e18ed; border-left:3px solid #d9ff93; color:#fff;
+  padding:10px 15px; font-size:14px; line-height:1.4; text-align:left;
+}
+#ficheArme strong, #ficheArme em { display:block; color:#d9ff93 }
+#ficheArme em { font-style:normal; color:#ffe0a2 }
+#hud:has(#ficheArme:not([hidden])) :is(#toast,#guide), #hud:has(#medaille:not([hidden]), #boss:not([hidden])) #ficheArme { visibility:hidden }
+@media (pointer:coarse) {
+  #hud .mission #score, #hud #alt {display:none}
+  #ficheArme { top:16%; font-size:12px; padding:5px 9px; max-width:55vw }
+  #hud:has(#ficheArme:not([hidden])) .pin {visibility:hidden}
+  #hud:has(#result:not(:empty)) #ficheArme {visibility:hidden}
+}
+@media (pointer:coarse) and (orientation:portrait) { #ficheArme {max-width:86vw;top:24%} }
+
+#talents {
+  position:fixed; inset:0; z-index:100; background:#05120edb; display:grid;
+  place-items:center; overflow:auto; padding:14px; color:#f8f6df; text-align:center;
+}
+#talents[hidden] {display:none}
+#talents h2 {margin:6px 0 16px; font-size:clamp(22px,4vw,36px)}
+#talents small, #carnet b {color:#dcf6ad}
+#talents nav {display:flex; gap:10px;justify-content:center}
+#talents button {
+  display:flex; flex:1; flex-direction:column; align-items:center; gap:8px;
+  max-width:225px; padding:16px; color:inherit; font:inherit; font-size:14px;
+  background:linear-gradient(160deg,#294838,#162920); border:1px solid #769675; border-radius:14px;
+}
+#talents b {font-size:17px;color:#e3ffa5}
+#talents img {width:clamp(48px,12vh,104px);height:clamp(48px,12vh,104px);object-fit:contain}
+#talents button:is(:hover,:focus-visible) {background:#354f2f;border-color:#e3ffa5;box-shadow:0 0 0 2px #e3ffa5;cursor:pointer}
+#talents p, #carnet p {font-size:13px;line-height:1.45;color:#d4dfd6}
+@media (max-width:570px){
+  #talents nav {flex-direction:column}
+  #talents button {display:grid;grid-template-columns:58px 1fr;max-width:380px;text-align:left;gap:4px 12px}
+  #talents img {grid-row:span 2;width:58px;height:58px}
+}
+@media (max-height:420px) {
+  #talents button {font-size:13px; padding:9px}
+  #talents b {font-size:15px}
+  #talents p {margin:8px 0 0}
+}
+/* Keep the chosen place visible before the first frame from Babylon. */
+body:not([data-monde]) #overlay {background:linear-gradient(90deg,#08150ff7 0%, #091811d9 38%, #0c190f22 100%), url("./paysages.webp") var(--paysage,0%) 48% / 300% auto no-repeat}
+@media (orientation:portrait) {
+  body:not([data-monde]) #overlay {background:linear-gradient(#08150f88,#07140feb 55%), url("./paysages.webp") var(--paysage,0%) center / auto 105% no-repeat}
+}
+@media (max-height:520px) {body:not([data-monde]) #overlay {background-color:#07140f;background-blend-mode:normal,soft-light}}

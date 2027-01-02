@@ -104,6 +104,8 @@ test("Partie, contacts, ressources, armes et vagues", async ({ page }) => {
     const g = (window as any).__game;
     for (const e of [...g.enemyList]) g.damageEnemy(e, 10000);
   });
+  await expect(page.locator("#talents button")).toHaveCount(3, {timeout: 30000});
+  await page.locator("#talents button").first().click();
   await expect
     .poll(() => page.evaluate(() => (window as any).__game.wave), {
       timeout: 30000,

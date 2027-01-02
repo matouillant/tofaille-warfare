@@ -1,3 +1,6 @@
+import { costumer } from "./costumes";
+import { paysage, sculpture } from "./paysage";
+import { Cuisine, recettes, talents } from "./recettes";
 import { paroles } from "./paroles";
 import { sousBois } from "./sousbois";
 import { banc, Parcours } from "./benchmark";
@@ -361,6 +364,8 @@ type Enemy = {
   alt: number;
   bond?: { t: number; de: Vector3; a: Vector3; mur?: boolean };
   choc: number;
+  soin?: number;
+  contamine?: number;
   renfort: number; // calls to the guard so far
   pas: number;
   // Progress towards the target: last checked place, time without any, detour left.
@@ -393,6 +398,8 @@ type Projectile = {
   t: number;
   last: Vector3;
   returning?: boolean;
+  bis?: boolean;
+  ricochet?: boolean;
   /** Already counted as a hit. */
   compte?: boolean;
   hit: Set<Enemy | Supply>;
@@ -417,6 +424,7 @@ type Zone = {
   radius: number;
   kind: number;
   pos: Vector3;
+  piege?: boolean;
   scent?: ReturnType<typeof scentField>;
 };
 const zones: Zone[] = [];
@@ -533,6 +541,11 @@ const cairns: [number, number][] = [
 ];
 /** Wood stacks and boulders to take cover behind. */
 function abris() {
+  if (meadow) {
+    plein(-10.45,0,9.12,-7.26,1.43,10.88,"terre");
+    plein(-9.57,1.43,9.22,-8.22,2.77,10.9,"terre",false);
+    plein(7.14,0,11.14,8.86,1.44,12.86,"terre");
+  }
   for (const [x, z] of rondins) {
     const h = terrain(x, z);
     plein(x - 2.24, h, z - 1.02, x + 2.24, h + 0.75, z + 1.02);
@@ -773,6 +786,17 @@ async function decor() {
     );
   }
   await Promise.all(lots);
+  paysage(scene, seeded(847), leger);
+  if (meadow) {
+    let prochaine = 0;
+    scene.onBeforeRenderObservable.add(() => {
+      const t = performance.now();
+      if (t > prochaine && (detail?.vert ?? 0) >= 2) {
+        prochaine = t + (leger ? 210 : 120);
+        effets.cheminee();
+      }
+    });
+  }
 }
 let riviere: ReturnType<typeof torrent> | undefined;
 /** Parts of the provision crate, copied under each supply. */
@@ -783,6 +807,11 @@ async function groundMesh() {
     "ground",
     meadow ? "grass_path_2" : mill ? "brown_mud_rocks_01" : "rocky_trail",
   );
+  if (leger) {
+    m.bumpTexture!.level = mountain ? .88 : .74;
+    m.roughness = mill ? .76 : .94;
+    m.albedoTexture!.anisotropicFilteringLevel = 4;
+  }
   if(!leger && m instanceof PBRMaterial) {
     m.bumpTexture!.level=mountain ? 1.08 : .88;
     m.roughness=mill?.72:.94;
@@ -1027,8 +1056,8 @@ async function forest() {
   });
   await meadowGrass(scene, peuplement, seeded(757), leger, software);
   if(!software) sousBois(scene,peuplement,seeded(826),troncs,leger);
+  if (!software) nappes(scene,cam,terrain,mill ? .29 : mountain ? .22 : .14);
   if (!leger) {
-    nappes(scene,cam,terrain,mill?.23:mountain?.14:.18);
     rais(scene, seeded(91), sun.direction, troncs.filter(([x, z]) => Math.hypot(x, z) > 20 && Math.hypot(x, z) < 62), terrain);
     pollen(scene, cam);
   }
@@ -1107,7 +1136,27 @@ async function forest() {
     obstacle(x, z, rx, rz);
   }
   potatoSource = await loadAsset("sweet_potato");
-  for (const m of potatoSource) m.setEnabled(false);
+  for (const m of potatoSource) {
+    m.setEnabled(false);
+    if (!(m instanceof Mesh) || !m.getTotalVertices()) continue;
+    // The scan is in metres. Bake clumps of earth and sprout placement into the mesh once.
+    const v = m.getVerticesData("position")!, colours:number[] = [];
+    let haut = 0;
+    for (let i=0;i<v.length;i+=3) {
+      const x=v[i], y=v[i+1], z=v[i+2];
+      if(y>v[haut+1]) haut=i;
+      const terre=clamp(.65*Math.sin(256*x+95*z)*Math.cos(117*y-82*z)+.27*Math.sin(521*z+411*x)-.23,0,.62);
+      colours.push(1-terre,1-.87*terre,1-.76*terre,1);
+    }
+    m.setVerticesData("color",colours);
+    const {piece,finir}=sculpture(scene,"Germes");
+    piece("#bba376",0,.0013,0,.004,.006,.003);
+    piece("#dac790",.001,.004,0,.002,.006,.002,0,-.4);
+    piece("#ab874a",-.001,.003,.001,.002,.005,.002,.5,.5);
+    const pousse=finir();
+    pousse.parent=m;
+    pousse.position.copyFromFloats(v[haut],v[haut+1]-.001,v[haut+2]);
+  }
 }
 let food: TransformNode,
   throwing = 0,
@@ -1201,6 +1250,7 @@ const prises = [
   [.21,.27,.25],[.85,1.13,1.22],[.93,.89,.55],[1,1,1],
 ];
 let inertieX=0,inertieY=0,capMain=0,hausseMain=0;
+let reposMain = 0, inspection = 0;
 function gesture(dt: number, bob: number) {
   const progress = duration ? 1 - throwing / duration : 1;
   const wind = Math.sin(Math.PI * Math.min(1, progress / 0.32)),
@@ -1211,6 +1261,11 @@ function gesture(dt: number, bob: number) {
   inertieX+=(clamp(-Math.atan2(Math.sin(dx),Math.cos(dx))*.016/Math.max(.001,dt),-.034,.034)-inertieX)*lissage;
   inertieY+=(clamp((pitch-hausseMain)*.014/Math.max(.001,dt),-.027,.027)-inertieY)*lissage;
   capMain=yaw; hausseMain=pitch;
+  const tranquille = active && !throwing && !zoomed && !fireHeld && !keys.size && !joyX && !joyY &&
+    Math.abs(dx)<.0008 && Math.abs(inertieY)<.003 && !enemies.some(e=>Vector3.DistanceSquared(e.root.position,cam.position)<100);
+  reposMain = tranquille ? reposMain + dt : 0;
+  const phase = clamp((reposMain%12-3.8)/2.9,0,1);
+  inspection += (Math.sin(phase*Math.PI)**2-inspection)*(1-Math.exp(-dt*12));
   const poids=masse*(wind*.039-swing*.041+recover*.029);
   const retour=clamp((progress-.7)/.3,0,1);
   const rebond=Math.sin(retour*Math.PI*2)*Math.sin(retour*Math.PI)*.013*masse;
@@ -1225,6 +1280,10 @@ function gesture(dt: number, bob: number) {
     -0.31 + side * (wind * 0.43 - swing * 0.4),
     -.10 + roulis * (wind * 0.55 - swing * 0.62) + inertieX*1.6,
   );
+  held.position.addInPlaceFromFloats(-.026-.066*inspection,.035+.066*inspection,-.027*inspection);
+  held.rotation.z += .19*inspection;
+  held.rotation.y -= inspection*(.38+.52*Math.sin(phase*Math.PI*2));
+  held.rotation.x += .25*inspection;
   const open =
     clamp((progress - 0.25) * 8, 0, 1) * clamp((0.98 - progress) * 5, 0, 1);
   if(weapon!==7) doigts(open*open*(3-2*open), weapon);
@@ -1234,11 +1293,18 @@ function gesture(dt: number, bob: number) {
     const forward = trajectoire(w);
     const from = cam.position.clone();
     lancers++;
+    effets.secousse = Math.max(effets.secousse, [.12,.22,.16,.19,.055,.17,.21,.34][w]);
     if (guest) {
       // Off at once here; the host hears of it, and of what we could see at that time.
       send({ t: "shoot", ...pose(), dir: forward.asArray(), w, vu: horloge.connue ? horloge.montre(ici()) : null });
       createProjectile(w, from, forward, false, moi, { n: lancers, fictif: true });
-    } else createProjectile(w, from, forward);
+    } else {
+      createProjectile(w, from, forward);
+      if (talent("double") && !data[w].radius) {
+        const second = forward.add(V(Math.cos(yaw)*.025,0,-Math.sin(yaw)*.025)).normalize();
+        createProjectile(w, from, second);
+      }
+    }
     if (w === 7) {
       son("tir");
       son("verrou", { delai: 0.42, volume: 0.8 });
@@ -1265,6 +1331,8 @@ function gesture(dt: number, bob: number) {
       0.708 - 0.066 * swing,
     );
     held.rotation.set(0.078 - 0.098 * swing, -0.126 + inertieX, -.075 * recover);
+    held.rotation.z += .23*inspection;
+    held.position.x -= .08*inspection;
     doigts(0, 7);
     food.setEnabled(true);
     food.scaling.setAll(taille);
@@ -1331,6 +1399,27 @@ function scope(on: boolean) {
 }
 /** Picked up while another weapon was in hand: it blinks until it is taken. */
 let nouvelle = -1;
+const conseils = [
+  "Vise la tête pour doubler les dégâts.",
+  "Ralentis un groupe avant de viser à la Mirabelle.",
+  "Aligne les rivaux pour les toucher au retour.",
+  "Sors du nuage puis tire des brimbelles dedans.",
+  "Une cible dans le munster peut contaminer ses voisins.",
+  "Lance une Pastille au milieu du groupe.",
+  "Un saucisson peut accélérer l’explosion.",
+  "Ralentis tes cibles avec les tofailles.",
+];
+const decouverts = new Set<number>();
+let ficheFin = 0, vibrationApres = 0;
+function montrerArme(w: number) {
+  const el = $("ficheArme");
+  el.querySelector("strong")!.textContent = data[w].name + (isFinite(ammo[w]) ? " ×" + ammo[w] : " · ∞");
+  el.querySelector("span")!.textContent = caracteristiques(w);
+  el.querySelector("em")!.textContent = (tactile ? "" : "Touche " + (w+1) + " · ") +
+    (online ? data[w].effect : conseils[w]);
+  el.hidden = false;
+  ficheFin = elapsed + 4.5;
+}
 function updateInventory() {
   const el = $("inventory");
   el.innerHTML = "";
@@ -1339,7 +1428,7 @@ function updateInventory() {
     b.className =
       "slot" +
       (i === weapon ? " active" : !ammo[i] ? " locked" : i === nouvelle ? " nouvelle" : "");
-    b.title = v.name + " — " + specs[i] + " · " + clues[i];
+    b.title = v.name + " — " + caracteristiques(i) + " · " + clues[i];
     b.setAttribute(
       "aria-label",
       v.name + ", touche " + (i + 1) + (ammo[i] ? "" : ", à trouver sur la carte"),
@@ -1357,7 +1446,22 @@ function updateInventory() {
     b.type = "button";
     b.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      selectWeapon(i);
+      if (e.pointerType !== "touch") return selectWeapon(i);
+      // The inventory is rebuilt on every shot. Listen on window until release.
+      let held = false;
+      const timer = setTimeout(() => {
+        held = true;
+        if (active) montrerArme(i);
+      }, 420);
+      const end = (up: PointerEvent) => {
+        if (up.pointerId !== e.pointerId) return;
+        clearTimeout(timer);
+        window.removeEventListener("pointerup", end);
+        window.removeEventListener("pointercancel", end);
+        if (!held && active && up.type === "pointerup") selectWeapon(i);
+      };
+      window.addEventListener("pointerup", end);
+      window.addEventListener("pointercancel", end);
     });
     b.onclick = (e) => {
       if (!e.detail) selectWeapon(i);
@@ -1366,7 +1470,7 @@ function updateInventory() {
   });
   $("weaponName").textContent = data[weapon].name;
   $("armeVue").style.backgroundImage = "url(" + actif(assets + "vivres/" + weapon + ".webp") + ")";
-  $("weaponType").textContent = specs[weapon];
+  $("weaponType").textContent = caracteristiques(weapon);
   $("ammoCount").textContent = isFinite(ammo[weapon])
     ? String(ammo[weapon])
     : "∞";
@@ -1379,6 +1483,10 @@ function updateInventory() {
  * offers it next to the thumb for a while.
  */
 function equiper(w: number) {
+  if (!decouverts.has(w)) {
+    decouverts.add(w);
+    montrerArme(w);
+  }
   if (w !== weapon) proposer(w);
   updateInventory();
 }
@@ -1509,6 +1617,7 @@ function acteur(kind: number, root: TransformNode, boss?: Patron, dossard = fals
   const corps = new Vivant(dossard ? "dossard24" : f.espece, root, scene, boss?.echelle ?? (mini ? MIGNON.echelle : 1));
   // The King's guard wears the crown too: he is the only boss of that species.
   if (boss?.couronne || (mini && kind === 1)) couronner(corps, !mini);
+  if (kind === 11 || kind === 2) costumer(corps,scene,kind);
   if (mini) corps.enfler(MIGNON.tete);
   for (const m of corps.ombres) shadow.addShadowCaster(m);
   const hp = Math.round(
@@ -1631,7 +1740,11 @@ async function repeter() {
   for (const espece of especes()) {
     const n = new TransformNode("Répétition", scene),
       v = new Vivant(espece, n, scene);
-    if (espece === fiches[1].espece) couronner(v);
+    if (espece === fiches[1].espece) {
+      couronner(v);
+      if (level.enclos && !mountain) costumer(v,scene,11);
+    }
+    if (espece === "bucheron") costumer(v,scene,2);
     await preparer();
     coiffes.envoler(v);
     await preparer();
@@ -1904,7 +2017,17 @@ function arriver(dt: number) {
       (j) => enemies.filter((e) => Vector3.DistanceSquared(e.root.position, j.pos) < 484).length,
     ),
   );
-  const hate = contact < 2 ? 3 : contact < 4 ? 1.5 : contact > 6 ? 0.5 : 1;
+  if (introduction) {
+    const avant = tempsIntro;
+    tempsIntro += dt;
+    if (avant < 11 && tempsIntro >= 11 && !ammo.slice(1).some(Boolean)) {
+      ammo[1] = data[1].count;
+      notify(tactile ? "Tofailles en réserve · Touche Équiper" : "Tofailles en réserve · Touche 2");
+      equiper(1);
+      son("ramasse");
+    }
+  }
+  const hate = introduction ? 1 : contact < 2 ? 3 : contact < 4 ? 1.5 : contact > 6 ? 0.5 : 1;
   for (const a of file) a.t -= dt * hate;
   for (let i = 0; i < file.length && file[i].t <= 0 && enemies.length < affluence; ) {
     const a = file[i],
@@ -1919,7 +2042,7 @@ function arriver(dt: number) {
       continue;
     }
     if (!g.lieu || elapsed - g.t! > 2.5) {
-      g.lieu = entree(a.kind, g.vers);
+      g.lieu = (introduction && file.length === total ? devant() : undefined) ?? entree(a.kind, g.vers);
       if (a.boss || a.mini) g.lieu.ciel = false;
       g.t = elapsed;
     }
@@ -1974,6 +2097,62 @@ function notify(text: string) {
   toastTime = 2.7;
 }
 let distribution: number[] = [];
+const cuisine = new Cuisine();
+const talent = (t: keyof typeof talents) => !online && !banc && cuisine.acquis.has(t);
+const pvMax = () => online ? 100 : cuisine.max;
+function recette(i:number) {
+  if (cuisine.apprendre(i)) {
+    cuisine.carnet();
+    ligne("Recette · " + recettes[i][0], true);
+  }
+}
+function choisirBonus() {
+  const choix = cuisine.choix();
+  if (!choix.length) return newWave();
+  active = fireHeld = runHeld = false;
+  keys.clear();
+  joyX = joyY = 0;
+  scope(false);
+  silence(true);
+  document.exitPointerLock?.();
+  const menu = $("talents"), nav = menu.querySelector("nav")!;
+  $("hud").hidden = true;
+  menu.hidden = false;
+  menu.querySelector("small")!.textContent = "VAGUE " + wave + " REPOUSSÉE";
+  nav.replaceChildren();
+  for (const id of choix) {
+    const [w, titre, detail] = talents[id], btn = document.createElement("button");
+    const src = actif(assets + (w === 8 ? "icone-192.png" : "vivres/" + w + ".webp"));
+    btn.innerHTML = '<img alt="" src="' + src + '"><b>' + titre + '</b><span>' + detail + '</span>';
+    btn.dataset.talent = id;
+    btn.onclick = () => {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      cuisine.acquis.add(id);
+      if (id === "sante") hp += 25;
+      // A specialised choice is usable immediately, even after an unlucky start.
+      if (w > 0 && w < 8 && !ammo[w]) { ammo[w] = data[w].count; proposer(w); }
+      cuisine.carnet();
+      guide();
+      newWave();
+      begin();
+      notify(titre + " · Vague " + wave);
+    };
+    nav.append(btn);
+  }
+  nav.querySelector("button")?.focus({preventScroll:true});
+}
+let introduction = false, tempsIntro = 0;
+function devant() {
+  const p = cam.position;
+  for (const r of [12,10,8,6,4,3]) for (const angle of [0,.16,-.16,.32,-.32,.52,-.52]) {
+    const x = p.x + Math.sin(yaw + angle)*r, z = p.z + Math.cos(yaw + angle)*r;
+    const haut = V(x, walk(x,z)+1.2,z);
+    if (dedans(x,z,.8) && !blocked(x,z,.55) && direct(p.x,p.z,x,z) &&
+        wallHit(p,haut) === Infinity && floorHit(p,haut,.05,terrain) === Infinity) return { x,z };
+  }
+  return undefined;
+}
 function newWave() {
   wave++;
   dossardParti = false;
@@ -1991,6 +2170,14 @@ function newWave() {
     distribution = distribution.map((k, i) => (k === chef.kind ? autres[i % autres.length] : k));
   }
   convier(distribution);
+  introduction = wave === 1 && !online && !grande && !banc;
+  if (introduction) {
+    tempsIntro = 0;
+    const premier = file.findIndex(a => a.kind === (mountain ? 5 : mill ? 2 : 0));
+    if (premier > 0) file.unshift(...file.splice(premier,1));
+    file[0].groupe = {};
+    file.forEach((a,i) => a.t = i ? 20 + (i-1)*1.8 : 5);
+  }
   if (chef) {
     // He walks in with his guard, from the same place.
     const t = file.at(-1)!.t * 0.3 + 1,
@@ -2002,7 +2189,7 @@ function newWave() {
   total = file.length;
   reserve = file.length;
   if (wave > 1) {
-    for (const j of joueurs) if (j.hp) j.hp = Math.min(100, j.hp + 20);
+    for (const j of joueurs) if (j.hp) j.hp = Math.min(pvMax(), j.hp + 20);
     updateInventory();
   }
   if (wave > 1) gagner(100 * (wave - 1), "Vague repoussée");
@@ -2059,7 +2246,7 @@ function enchainer(j: Joueur) {
 /** Every fifth rival in quick succession: something to keep going. */
 function recompenser(j: Joueur) {
   const plein = (j.suite ?? 0) % (PALIER * 2) === 0;
-  j.hp = Math.min(100, j.hp + 25);
+  j.hp = Math.min(pvMax(), j.hp + 25);
   if (j === soi) toucherPrime(plein);
   else {
     if (plein) j.stock = j.stock.map((n, i) => (n > 0 ? data[i].count : n));
@@ -2137,7 +2324,7 @@ function surveiller(dt: number) {
   afficherSerie();
   const points: Point[] = [];
   for (const s of supplies)
-    if (!s.ready && !s.hp && (s.w === 8 ? hp < 100 : ammo[s.w] < data[s.w].count))
+    if (!s.ready && !s.hp && (s.w === 8 ? hp < pvMax() : ammo[s.w] < data[s.w].count))
       points.push({ x: s.root.position.x, z: s.root.position.z, genre: s.w === 8 ? "soin" : "arme" });
   for (const e of enemies)
     points.push({ x: e.root.position.x, z: e.root.position.z, genre: e.boss ? "boss" : "rival" });
@@ -2163,8 +2350,8 @@ function eliminer(e: Enemy) {
     reserve = file.length;
   }
   if (!enemies.length && !file.length) {
-    nextWave = 5;
-    notify("Vague repoussée ! Prochaine vague dans 5 s.");
+    nextWave = !online && wave % 2 && cuisine.acquis.size < Object.keys(talents).length ? 1.3 : 5;
+    notify("Vague repoussée !");
   }
 }
 function damageEnemy(e: Enemy, base: number, partie: Partie = "corps", reaction = true) {
@@ -2193,6 +2380,7 @@ function damageEnemy(e: Enemy, base: number, partie: Partie = "corps", reaction 
   }
   if (e.hp <= 0) {
     kills++;
+    if (talent("faim") && ++cuisine.repas % 3 === 0 && hp > 0) hp = Math.min(pvMax(),hp+12);
     const auteur = joueur(origine);
     if (auteur) {
       enchainer(auteur);
@@ -2226,6 +2414,10 @@ function createProjectile(
     scene,
   );
   m.material = material("food" + w, d.color);
+  if (hostile && mill) {
+    m.material = material("éclat de sapin","#996440");
+    m.scaling.set(.66,2.1,.61);
+  }
   m.position.copyFrom(from);
   if (!hostile && tireur === moi && weapon === w && w !== 4 && w !== 7) {
     const copy = food.clone("En vol", m);
@@ -2234,7 +2426,7 @@ function createProjectile(
   }
   if (w === 2) m.scaling.set(2, 0.55, 0.55);
   if (w === 5) m.scaling.set(1.4, 0.5, 0.75);
-  if (w === 0) m.scaling.set(0.9, 0.8, 1.3);
+  if (w === 0 && !(hostile && mill)) m.scaling.set(0.9, 0.8, 1.3);
   if (!m.isVisible) m.scaling.setAll(1);
   if (!hostile && d.radius)
     m.getChildMeshes().forEach((x) => (x.isVisible = false));
@@ -2293,7 +2485,7 @@ function poison(dt: number) {
   const inside = (p: Vector3) =>
     clouds.find(
       (z) =>
-        Math.hypot(p.x - z.pos.x, p.z - z.pos.z) < 6 &&
+        Math.hypot(p.x - z.pos.x, p.z - z.pos.z) < z.radius &&
         wallHit(z.pos.add(V(0, 0.6, 0)), p) === Infinity,
     );
   const tick = (old: number, now: number) =>
@@ -2311,6 +2503,15 @@ function poison(dt: number) {
       " PV à venir"
     : "";
   for (const e of [...enemies]) {
+    if (e.contamine && e.contamine > 0) {
+      const reste = e.contamine - dt;
+      if (Math.ceil(reste) < Math.ceil(e.contamine)) {
+        origine = moi;
+        damageEnemy(e, 4, "corps", false);
+        if (e.hp <= 0) continue;
+      }
+      e.contamine = reste;
+    }
     const old = e.exposure;
     const nuage = inside(e.root.position.add(V(0, 0.8, 0)));
     e.exposure = nuage ? old + dt : 0;
@@ -2330,6 +2531,8 @@ function boum(p: Vector3, r: number) {
 }
 function detonate(z: Zone) {
   const center = z.pos.add(V(0, 0.52, 0));
+  const groupe = !online && presDuLard(center);
+  if (groupe) recette(0);
   if (guest) {
     boum(center, z.radius);
     return;
@@ -2350,7 +2553,7 @@ function detonate(z: Zone) {
       e.pousse.addInPlace(
         d.normalize().scale((e.boss ? 3 : 9) * (1 - d.length() / (z.radius * 2))),
       );
-      damageEnemy(e, data[6].damage);
+      damageEnemy(e, data[6].damage * (groupe ? 1.35 : 1));
     }
   }
   for (const s of supplies)
@@ -2364,7 +2567,12 @@ function detonate(z: Zone) {
   boum(center, z.radius);
   notify("Ça sent le sapin !");
 }
+function presDuLard(p: Vector3) {
+  return zones.some(z => z.kind === 5 && Vector3.Distance(p,z.pos) < 5.5 &&
+    wallHit(z.pos.add(V(0,.5,0)), p) === Infinity);
+}
 function zone(p: Vector3, w: number, tireur = moi, n = 0, promise = false) {
+  const rayon = data[w].radius * (w === 3 && talent("munster") ? 1.5 : 1);
   if (w !== 6)
     son(w === 1 ? "marmite" : w === 3 ? "munster" : "ecrase1", { p, volume: 1.1 });
   if (online && !guest) send({ t: "zone", p: p.asArray(), w, a: tireur, k: n });
@@ -2378,8 +2586,8 @@ function zone(p: Vector3, w: number, tireur = moi, n = 0, promise = false) {
   const mesh = cyl(
     "Zone",
     0.025,
-    data[w].radius * 2,
-    data[w].radius * 2,
+    rayon * 2,
+    rayon * 2,
     V(),
     m,
     root,
@@ -2409,7 +2617,7 @@ function zone(p: Vector3, w: number, tireur = moi, n = 0, promise = false) {
       tireur,
       n,
       attendue: promise ? elapsed + 1.5 : 0,
-      radius: data[w].radius,
+      radius: rayon,
       kind: w,
       pos: root.position.clone(),
     });
@@ -2430,18 +2638,25 @@ function zone(p: Vector3, w: number, tireur = moi, n = 0, promise = false) {
     root,
     mesh,
     time: w === 1 ? 6 : 8,
-    radius: data[w].radius,
+    radius: rayon,
     kind: w,
     pos: root.position.clone(),
     scent: !guest && w === 5 ? scentField(root.position) : undefined,
   });
   if (guest) return;
+  if (!online && (w === 5 || w === 3)) {
+    for (const z of zones) if (z.kind === 3 && !z.piege && presDuLard(z.pos.add(V(0,.5,0)))) {
+      z.piege = true;
+      z.time += 4;
+      recette(1);
+    }
+  }
   const b = joueur(tireur)?.bilan,
     avant = b?.degats;
   if (versus) duelBlast(p, w, tireur);
   for (const e of [...enemies])
     if (
-      Vector3.Distance(e.root.position, p) < data[w].radius &&
+      Vector3.Distance(e.root.position, p) < rayon &&
       wallHit(p, e.root.position.add(V(0, 1, 0))) === Infinity
     ) {
       // Lard and munster have their own reactions when attraction or exposure begins.
@@ -2450,7 +2665,7 @@ function zone(p: Vector3, w: number, tireur = moi, n = 0, promise = false) {
   for (const pig of supplies)
     if (
       pig.hp &&
-      Vector3.Distance(pig.root.position, p) < data[w].radius &&
+      Vector3.Distance(pig.root.position, p) < rayon &&
       wallHit(p, pig.root.position.add(V(0, 0.5, 0))) === Infinity
     )
       hurtPig(pig, data[w].damage);
@@ -2542,6 +2757,12 @@ const specs = [
   "135 dégâts sur 5,5 m · Éclate 1,2 s après impact",
   "175 dégâts · Noyau de précision · Zoom ×4",
 ];
+function caracteristiques(w:number) {
+  if (w===0 && talent("patate")) return "35 dégâts · Tir droit, réserve illimitée";
+  if (w===3 && talent("munster")) return specs[w].replace("6 m","9 m");
+  if (w===5 && talent("lard")) return specs[w].replace("18 m","27 m");
+  return specs[w];
+}
 let bilberry: Mesh[];
 function berryPlant() {
   const rand = seeded(71);
@@ -2807,9 +3028,10 @@ function chooseHome(w: number, anchor?: Vector3, self?: Supply) {
 }
 // A single flood fill per piece of bacon, shared by every attracted rival.
 function scentField(pos: Vector3) {
-  const n = 61,
+  const portee = talent("lard") ? 27 : 18,
+    c = Math.ceil(portee/.7)+4,
     h = 0.7,
-    c = 30,
+    n = 2*c+1,
     origin = c * n + c;
   const cells = new Int16Array(n * n).fill(-1);
   const point = (k: number) =>
@@ -2844,7 +3066,7 @@ function scentField(pos: Vector3) {
     }
   }
   return (from: Vector3) => {
-    if (Math.hypot(from.x - pos.x, from.z - pos.z) > 18) return;
+    if (Math.hypot(from.x - pos.x, from.z - pos.z) > portee) return;
     const near =
       Math.round((from.x - pos.x) / h) +
       c +
@@ -3048,6 +3270,7 @@ function track(w: number) {
   notify(clues[w]);
 }
 function gather() {
+  const visibles: { x:number; y:number; s:Supply; dist:number }[] = [];
   let pie = Infinity,
     angle = 0;
   const pos = cam.position;
@@ -3090,11 +3313,11 @@ function gather() {
       hp > 0 &&
       !s.hp &&
       dist < 1.6 &&
-      (w === 8 ? hp < 100 : ammo[w] < data[w].count) &&
+      (w === 8 ? hp < pvMax() : ammo[w] < data[w].count) &&
       wallHit(pos, p.add(V(0, 0.65, 0))) === Infinity
     ) {
       if (w === 8) {
-        const heal = Math.min(35, 100 - hp);
+        const heal = Math.min(35, pvMax() - hp);
         hp += heal;
         notify("Tarte aux brimbelles · +" + heal + " PV");
         son("tarte");
@@ -3116,7 +3339,7 @@ function gather() {
         (j) =>
           j.hp > 0 &&
           Math.hypot(j.pos.x - p.x, j.pos.z - p.z) < 1.6 &&
-          (w === 8 ? j.hp < 100 : j.stock[w] < data[w].count) &&
+          (w === 8 ? j.hp < pvMax() : j.stock[w] < data[w].count) &&
           wallHit(j.pos, p.add(V(0, 0.65, 0))) === Infinity,
       );
       if (j) {
@@ -3161,6 +3384,7 @@ function gather() {
       if (label.textContent !== nom) label.textContent = nom;
       if (label.classList.contains("tracked") !== (w === tracked)) label.classList.toggle("tracked");
       placerEn(label, ou);
+      visibles.push({ x:ou.x, y:ou.y, s, dist });
     }
   }
   if (!choisie) {
@@ -3174,6 +3398,14 @@ function gather() {
       tracked = but.w;
       if (nearest?.w !== tracked) nearest = undefined;
     }
+  }
+  // Reserve space for the requested item before filling the field with nearer labels.
+  visibles.sort((a,b) => Number(b.s === nearest) - Number(a.s === nearest) || a.dist - b.dist);
+  const gardes: typeof visibles = [];
+  for (const v of visibles) {
+    if (gardes.length >= (tactile ? 1 : 4) || gardes.some(q => q.s.w === v.s.w ||
+        (Math.abs(q.x-v.x)<145 && Math.abs(q.y-v.y)<35))) cacher(v.s.label);
+    else gardes.push(v);
   }
   let msg = "";
   if (nearest) {
@@ -3190,8 +3422,11 @@ function gather() {
       " m";
   } else if (choisie) msg = data[tracked].short + " · repousse en cours";
   $("guide").textContent = msg;
+  cacher($("guide"), !msg || !!nearest && !nearest.label.hidden ||
+    (tactile && !choisie && (best > 16 || gardes.length > 0)));
+  cacher($("heal"), gardes.some(v => v.s.w === 8) || (tactile && hp > 60));
   $("heal").textContent =
-    hp < 100
+    hp < pvMax()
       ? pie === Infinity
         ? "🥧 En cuisson"
         : "🥧 +35 PV " +
@@ -3216,7 +3451,7 @@ function guide() {
         " · " +
         w.name +
         "</strong><span>" +
-        specs[i] +
+        caracteristiques(i) +
         " · " +
         w.delay.toLocaleString("fr") +
         " s / tir</span><em>" +
@@ -3342,9 +3577,13 @@ function feedback(
   if (dead && !pig) commenter({ tete: partie === "tete", boss, pv: hp });
   hitTime = 0.32;
   const tete = partie === "tete";
-  const color = dead ? "#ffbf57" : tete ? "#ff9d5c" : "#edffc3";
+  const color = dead ? "#ff5350" : tete ? "#ffd654" : "#ffffff";
   $("hitmarker").classList.toggle("tete", tete);
   $("hitmarker").style.color = color;
+  if (tactile && elapsed >= vibrationApres) {
+    vibrer(dead ? 26 : tete ? 18 : 9);
+    vibrationApres = elapsed + .14;
+  }
   ecrire("result").texte = dead
     ? pig
       ? "LARD À RAMASSER"
@@ -3417,6 +3656,7 @@ function landing() {
 }
 function markers() {
   landing();
+  if (elapsed >= ficheFin) cacher($("ficheArme"));
   if (elapsed > resultUntil) ecrire("result").texte = "";
   for (const [root, b] of labels) {
     if (root.isDisposed()) {
@@ -3583,7 +3823,7 @@ function pressentir(e?: Enemy, partie: Partie = "corps") {
   hitTime = 0.32;
   const tete = partie === "tete";
   $("hitmarker").classList.toggle("tete", tete);
-  $("hitmarker").style.color = tete ? "#ff9d5c" : "#edffc3";
+  $("hitmarker").style.color = tete ? "#ffd654" : "#ffffff";
   if (tete) son(["tete1", "tete2"]);
   if (!e) return;
   e.promis = elapsed;
@@ -3624,6 +3864,16 @@ function advance(p: Projectile, dt: number) {
     player?: Joueur;
     catch?: boolean;
   }[] = [];
+  if (!online && p.w === 2) for (const z of zones) {
+    if (z.kind !== 6 || z.time <= 0) continue;
+    const ab = b.subtract(a);
+    const t = clamp(Vector3.Dot(z.pos.subtract(a),ab)/Math.max(.0001,ab.lengthSquared()),0,1);
+    const q = Vector3.Lerp(a,b,t);
+    if (t < block && Vector3.Distance(q,z.pos) < 2 && wallHit(q,z.pos) === Infinity) {
+      z.time = 0;
+      recette(4);
+    }
+  }
   if (!p.tagged && (p.hostile || versus))
     for (const j of joueurs) {
       if (!j.hp || (!p.hostile && !adverse(p.tireur, j))) continue;
@@ -3654,6 +3904,16 @@ function advance(p: Projectile, dt: number) {
   for (const hit of hits.filter((h) => h.t < block).sort((a, b) => a.t - b.t)) {
     const at = Vector3.Lerp(a, b, hit.t);
     if (hit.catch) {
+      if (!p.bis && talent("retour")) {
+        p.bis = true;
+        p.t = 0;
+        p.returning = false;
+        p.hit.clear();
+        p.vel = trajectoire(2).scale(22);
+        p.last = pos.clone();
+        m.position.copyFrom(pos);
+        return;
+      }
       removeProjectile(p);
       return;
     }
@@ -3687,7 +3947,26 @@ function advance(p: Projectile, dt: number) {
       duelHit(hit.player, d.damage, p.tireur);
     } else if (hit.e) {
       p.hit.add(hit.e);
-      damageEnemy(hit.e, d.damage, hit.partie);
+      const cible = hit.e, pos = cible.root.position;
+      let force = d.damage * (p.w === 0 && talent("patate") ? 1.3 : 1);
+      if (!online && (p.w === 7 || p.w === 4)) {
+        const zone = zones.find(z => z.kind === (p.w === 7 ? 1 : 3) &&
+          Vector3.Distance(z.pos,pos) <= z.radius && wallHit(z.pos.add(V(0,.35,0)),at) === Infinity);
+        if (zone && p.w === 7) { force *= 1.5; recette(2); }
+        if (zone && p.w === 4) {
+          let propage = false;
+          for (const autre of [...enemies]) {
+            if (autre === cible || Vector3.Distance(pos,autre.root.position)>5 ||
+                wallHit(at,autre.root.position.add(V(0,.9,0))) !== Infinity) continue;
+            autre.slow = autre.contamine = 2;
+            damageEnemy(autre,8,"corps",false);
+            propage = true;
+          }
+          if (propage) recette(3);
+        }
+      }
+      damageEnemy(cible, force, hit.partie);
+      if (p.w === 7 && talent("perce") && p.hit.size < 3) continue;
     } else if (hit.pig) {
       p.hit.add(hit.pig);
       hurtPig(hit.pig, d.damage);
@@ -3703,6 +3982,13 @@ function advance(p: Projectile, dt: number) {
     heurter(at, n, m, p.w, false, b.subtract(a));
     if (online && !guest)
       send({ t: "impact", p: at.asArray(), n: n.asArray(), m, w: p.w, a: p.hostile ? -1 : p.tireur });
+    if (p.w === 4 && !p.ricochet && talent("rebond")) {
+      p.ricochet = true;
+      p.vel.subtractInPlace(n.scale(2*Vector3.Dot(p.vel,n)));
+      p.last = at.add(p.vel.clone().normalize().scale(.12));
+      p.mesh.position.copyFrom(p.last);
+      return;
+    }
     if (!p.hostile && d.radius) zone(at, p.w, p.tireur, p.n, p.fictif);
     removeProjectile(p);
     return;
@@ -4730,6 +5016,19 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
   const degats = (n: number) =>
     Math.max(1, Math.round((n * (e.boss?.degats ?? (e.mini ? MIGNON.degats : 1)) + (wave - 1) * (e.mini ? 0.5 : 1)) * niveau.degats));
   e.slow = Math.max(0, e.slow - dt);
+  if (!banc && e.kind === 11 && (e.soin = (e.soin ?? 2) - dt) <= 0) {
+    e.soin = .55;
+    const patient = enemies.find(q=>q !== e && q.kind !== 11 && q.hp>0 && q.hp<q.pvMax &&
+      Vector3.DistanceSquared(p,q.root.position)<64 && wallHit(p.add(V(0,1,0)),q.root.position.add(V(0,1,0)))===Infinity);
+    if (patient) {
+      const gain=Math.min(24,patient.pvMax-patient.hp);
+      patient.hp+=gain;
+      e.soin=5;
+      frapper(e,2);
+      son("tarte",{p,volume:.55});
+      notify("Mamie soigne " + fiches[patient.kind].nom + " · +" + gain + " PV");
+    }
+  }
   if (e.kind === 6) son("vtt_roue", { p, volume: 0.5, repos: 1.5, portee: 26 });
   const avancer = (mx: number, mz: number) => {
     // Small steps: at full speed, a bike would jump over a wall between two frames.
@@ -4867,17 +5166,30 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
   // Whoever is far runs flat out, each at its own top speed, and slows down for the fight.
   if (!bait) vitesse += Math.max(0, f.course - vitesse) * clamp((chemin - 9) / 7, 0, 1);
   // Rush: straight ahead, so a side step avoids it.
-  const rue = !!f.charge && e.charge > 2.45;
-  if (f.charge) {
+  const bucheron = e.kind === 2 && !e.boss && !e.mini;
+  const charge = !!f.charge && (e.kind !== 2 || (bucheron && !(introduction && tempsIntro < 11)));
+  const rue = charge && e.charge > 2.45 && e.charge <= 3.75;
+  if (charge) {
     if (bait) e.charge = Math.min(e.charge, 1);
     else if (dist < 11 * Math.min(1.3, k) && dist > 3.4 && e.charge <= 0 && vue) {
-      e.charge = 3.75;
+      if (e.kind === 3 && dist < 6.5 && dist > 4) {
+        e.bond = {t:0,de:p.clone(),a:V(pos.x,0,pos.z)};
+        e.charge = 2.4;
+        crier("chamois","attaque",p);
+        return false;
+      }
+      e.charge = bucheron ? 4.65 : 3.75;
       e.cap = Math.atan2(pos.x - p.x, pos.z - p.z);
-      if (e.boss || Math.random() < 0.5)
+      if (bucheron || e.boss || Math.random() < 0.5)
         notify((e.boss?.nom ?? f.nom) + " en charge !");
       crier(voixDe(e), "attaque", p, 1.3, grave(e));
     }
     e.charge = Math.max(0, e.charge - dt);
+  }
+  if (bucheron && e.charge > 3.75) {
+    e.root.rotation.y = e.cap;
+    e.attack = f.recharge;
+    return false;
   }
   const frein = e.slow > 0 || inZone ? 0.38 : 1;
   const mesure = Math.hypot(dx, dz) || 1;
@@ -4986,7 +5298,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
   }
   if (e.kind === 9) e.charge -= dt;
   // Human bosses stamp the ground: jump over the shock wave.
-  if (e.boss && !f.charge && e.kind !== 9) {
+  if (e.boss && !charge && e.kind !== 9) {
     const avant = e.choc;
     e.choc -= dt;
     if (avant > f.elan && e.choc <= f.elan) {
@@ -5082,7 +5394,7 @@ function update(dt: number, realDt = dt) {
   const sprint = (keys.has("shift") || runHeld) && stamina > 0 && len > 0.15;
   stamina = clamp(stamina + (sprint ? -24 : 16) * dt, 0, 100);
   const speed =
-    (sprint ? 8 : 4.7) *
+    (sprint ? 8 : 4.7) * (talent("marche") ? 1.15 : 1) *
     (mill &&
     terrain(cam.position.x, cam.position.z) < -0.3 &&
     !bridge(cam.position.x, cam.position.z)
@@ -5187,13 +5499,16 @@ function update(dt: number, realDt = dt) {
   }
   if (!guest && nextWave > 0) {
     nextWave -= realDt;
-    if (nextWave <= 0) newWave();
-    else
-      ecrire("toast").texte = "Vague repoussée ! Prochaine vague dans " + Math.ceil(nextWave) + " s.";
+    const bonus = !online && wave % 2 && cuisine.acquis.size < Object.keys(talents).length;
+    if (nextWave <= 0) {
+      if (bonus) return choisirBonus();
+      newWave();
+    } else ecrire("toast").texte = bonus ? "Vague repoussée · Bonus en vue !" :
+      "Vague repoussée ! Prochaine vague dans " + Math.ceil(nextWave) + " s.";
   }
   ecrire("hp").texte = String(hp);
   surveiller(dt);
-  ecrire("hpbar").largeur = hp + "%";
+  ecrire("hpbar").largeur = 100 * hp / pvMax() + "%";
   ecrire("stambar").largeur = stamina + "%";
   ecrire("wave").texte = "VAGUE " + String(wave).padStart(2, "0");
   ecrire("remaining").texte = enemies.length +
@@ -5279,6 +5594,13 @@ function pause(fromPeer = false) {
   );
 }
 function reset() {
+  cacher($("ficheArme"));
+  inspection = reposMain = 0;
+  cuisine.reset();
+  guide();
+  cuisine.carnet();
+  $("talents").hidden = true;
+  introduction = false;
   paroles.recommencer();
   for (const e of enemies) enterrer({ e });
   for (const c of chutes) enterrer(c);
@@ -5846,7 +6168,7 @@ export async function init() {
   pipeline.imageProcessing.toneMappingEnabled = true;
   pipeline.imageProcessing.toneMappingType =
     ImageProcessingConfiguration.TONEMAPPING_ACES;
-  pipeline.imageProcessing.contrast = mill ? 1.08 : 1.13;
+  pipeline.imageProcessing.contrast = mill ? 1.13 : 1.16;
   pipeline.imageProcessing.exposure = mill ? 1.43 : 1.35;
   const teintes = new ColorCurves();
   teintes.globalSaturation = mill ? -8 : mountain ? -3 : 1;
@@ -5854,7 +6176,7 @@ export async function init() {
   teintes.highlightsHue = 38;
   teintes.highlightsDensity = 22;
   teintes.shadowsHue = 215;
-  teintes.shadowsDensity = 24;
+  teintes.shadowsDensity = mountain ? 29 : mill ? 21 : 18;
   pipeline.imageProcessing.colorCurvesEnabled = true;
   pipeline.imageProcessing.colorCurves = teintes;
   pipeline.bloomEnabled = false;
@@ -6037,6 +6359,7 @@ export async function init() {
     },
   );
   (window as any).__game = {
+    cuisine,
     get net() {
       return {
         online,
@@ -6107,6 +6430,7 @@ export async function init() {
     /** Replace the current wave by this exact cast, spread far away. */
     vague(kinds: number[]) {
       for (const e of enemies) enterrer({ e });
+      introduction = false;
       enemies.length = file.length = 0;
       reserve = 0;
       nextWave = 0;
@@ -6196,6 +6520,7 @@ export async function init() {
     zone,
     zones,
   };
+  cuisine.carnet();
   mondePret(begin);
   if(banc){begin();silence(true);}
 }

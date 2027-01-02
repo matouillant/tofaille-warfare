@@ -5,6 +5,7 @@ class Habit extends MaterialPluginBase {
   constructor(
     m: PBRMaterial,
     private peau: boolean,
+    private type = m.name,
   ) {
     super(m, "Habit", 170, {}, true, true);
   }
@@ -20,11 +21,48 @@ class Habit extends MaterialPluginBase {
         CUSTOM_VERTEX_UPDATE_POSITION: (gpu ? "vertexOutputs.patron" : "patron") + "=positionUpdated;",
       };
     if (stage !== "fragment") return null;
+    // All motifs stay in the local coordinates of the animated mesh.
+    const extra:Record<string,string> = {
+      bras: `
+      float tissu = 1.0-smoothstep(.04,.19,surfaceAlbedo.r+surfaceAlbedo.g);
+      float fil = sin((coupe.z-coupe.x*.4)*75.0);
+      float trame = sin((coupe.y+coupe.x*.76)*68.0);
+      float carre = .18+.36*smoothstep(-.1,.1,fil)+.36*smoothstep(-.1,.1,trame);
+      float liseron = .32*(1.0-smoothstep(.03,.16,abs(fil+.57)));
+      vec3 laine = vec3(.38,.035,.012)*(carre+.12*fibre)+vec3(.029,.039,.037)+vec3(.32,.23,.14)*liseron;
+      surfaceAlbedo=mix(surfaceAlbedo*vec3(1.09,.98,.89),laine,tissu);
+      normalW=normalize(normalW+vec3(fibre-.5,.0,trame*.19)*.037);
+      `,
+      "bucheron body": `
+      float veste = smoothstep(.02,.13,coupe.y)*(1.0-smoothstep(.65,.73,coupe.y));
+      float ecossais = .32+.33*step(.0,sin(coupe.y*69.0))+.35*step(.0,sin((coupe.x+coupe.z*.28)*70.0));
+      surfaceAlbedo=mix(surfaceAlbedo,vec3(.47,.032,.016)*ecossais*(.6+surfaceAlbedo.g),veste*.91);
+      `,
+      "lanceur body": `
+      float bretelle = 1.0-smoothstep(.018,.035,abs(abs(coupe.x)-.133));
+      float bleu = max(bretelle,1.0-smoothstep(.42,.44,coupe.y))*(1.0-smoothstep(.22,.26,abs(coupe.x)));
+      surfaceAlbedo=mix(surfaceAlbedo,vec3(.042,.095,.15)*(.78+surfaceAlbedo.g+fibre*.15),bleu*.9);
+      `,
+      "chamois pelage": `
+      float duvet = sin(coupe.x*462.0+sin(coupe.y*39.0)+coupe.z*98.0);
+      surfaceAlbedo=surfaceAlbedo*(1.0+.12*proche*duvet);
+      `,
+      "vivre munster": `
+      float tranche = smoothstep(.72,.76,abs(coupe.x));
+      vec3 pate = vec3(.97,.76,.46)*(.80+.23*fibre);
+      surfaceAlbedo=mix(surfaceAlbedo*vec3(1.1,.93,.8),pate,tranche*.96);
+      `,
+      "vivre lard": `
+      float strate = sin(26.0*coupe.y+1.3*sin(coupe.x*4.2)+.32*sin(coupe.z*13.0)+fibre*.34);
+      surfaceAlbedo=mix(surfaceAlbedo,vec3(.88,.68,.5),smoothstep(.26,.65,strate)*.49);
+      `,
+    };
     const code = `
       vec3 coupe = patron;
       float fibre = fract(sin(dot(floor(coupe*1140.0),vec3(19.2,73.9,17.1)))*4531.4);
       float proche = 1.0-smoothstep(1.3,4.0,length(vEyePosition.xyz-vPositionW));
       surfaceAlbedo=surfaceAlbedo*(1.0+proche*(fibre-.5)*.11);
+      ${extra[this.type] || ""}
       ${
         this.peau
           ? ""
@@ -61,5 +99,6 @@ class Habit extends MaterialPluginBase {
 }
 export function habiller(m: PBRMaterial) {
   if (m.name === "marcaire body") new Habit(m, false);
-  if (m.name.endsWith(" head") || m.name === "bras") new Habit(m, true);
+  if (m.name.endsWith(" head") || /^(bras|vivre munster|vivre lard|bucheron body|lanceur body|chamois pelage)$/.test(m.name)) new Habit(m, true);
+  if (m.name === "vivre munster") { m.roughness = .36; m.specularIntensity = .94; }
 }

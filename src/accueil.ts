@@ -33,6 +33,8 @@ function choisirNiveau(n: Niveau) {
   retenir(n);
   for (const b of $("niveaux").querySelectorAll("button"))
     b.setAttribute("aria-checked", String(b.dataset.id === n.id));
+  $("missionCarte").querySelector("strong")!.textContent = level.goal + " · Survis aux vagues";
+  $("missionCarte").querySelector("span")!.textContent = n.detail;
   annoncerNiveau(n.nom);
   if (change) changer(n);
 }
@@ -112,7 +114,13 @@ for (const map of [...solos, ...maps]) {
   url.hash = "";
   url.searchParams.set("carte", map.id);
   a.href = url.href;
-  a.append(map.short, document.createElement("small"));
+  const paysage = document.createElement("i");
+  paysage.style.backgroundPositionX = { ferme: "0%", scierie: "50%", cretes: "100%" }[map.base];
+  if (map === level) document.body.style.setProperty("--paysage",paysage.style.backgroundPositionX);
+  const nom = document.createElement("b"), terrain = document.createElement("span");
+  nom.textContent = map.short;
+  terrain.textContent = { ferme: "Proximité · Facile", scierie: "Ponts · Tactique", cretes: "Pentes · Expert" }[map.base];
+  a.append(paysage, nom, terrain, document.createElement("small"));
   a.dataset.id = map.id;
   a.title = map.name + " · " + map.detail;
   if (map === level) a.onclick = (e) => e.preventDefault();
