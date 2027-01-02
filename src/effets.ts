@@ -281,6 +281,7 @@ export class Effets {
   private eclair = 0;
   private ondes: { m: Mesh; t: number; r: number }[] = [];
   private k: number;
+  budget(k:number) { this.k=k; }
   secousse = 0;
   constructor(
     private scene: Scene,

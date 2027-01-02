@@ -36,3 +36,24 @@ export class Chrono {
     return this.temps >= this.chauffe + this.duree && this.intervalles.length > 0;
   }
 }
+
+/** Count presentations in complete one-second windows (0,1000], (1000,2000]…
+ * Include empty seconds during a stall. Never mix in a partial final second. */
+export function secondes(ms: number[], cible: number) {
+  let total=0, fin=1000, n=0, minimum=Infinity, creux=0, duree=0;
+  const fermer = () => {
+    minimum=Math.min(minimum,n);
+    if (n<cible) creux++;
+    duree++;
+    n=0;
+    fin+=1000;
+  };
+  for (const delta of ms) {
+    if (!Number.isFinite(delta) || delta<=0) throw new RangeError("Durée d’image invalide");
+    total+=delta;
+    while(total>fin+.0001) fermer();
+    n++;
+    if(total>=fin-.0001) fermer();
+  }
+  return {minimum:duree ? minimum : null,creux,duree};
+}

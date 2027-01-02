@@ -1,18 +1,18 @@
 import { level, maps, solos } from "./maps";
 import { PROMESSE } from "./detail";
-import { bilanImages, Chrono } from "./mesures";
+import { bilanImages, Chrono, secondes } from "./mesures";
 
 const params = new URLSearchParams(location.search);
 const parcours = [...solos, ...maps];
 export const banc = params.has("banc") && params.has("libre") && !location.hash;
-const cle = "tofaille.mesures34";
+const cle = "tofaille.mesures44";
 const cible = PROMESSE;
 const lien = (id: string, suite: boolean) =>
   "?libre&banc&carte=" +
   id +
   (suite ? "&suite" : "") +
   (params.has("webgl") ? "&webgl" : "");
-type Ligne = ReturnType<typeof bilanImages> & {
+type Ligne = ReturnType<typeof bilanImages> & ReturnType<typeof secondes> & {
   carte: string;
   resolution: string;
   moteur: string;
@@ -72,6 +72,7 @@ export class Parcours {
     tableau = tableau.filter((r) => r.carte !== level.short);
     tableau.push({
       ...bilanImages(c.intervalles, cible),
+      ...secondes(c.intervalles,cible),
       carte: level.short,
       resolution,
       moteur,
@@ -95,16 +96,19 @@ export class Parcours {
     const table = resultat.querySelector("tbody")!;
     for (const l of tableau) {
       const row = table.insertRow();
-      for (const v of [l.carte, l.resolution, l.detail, l.fps, l.bas, l.p95, l.retard + " %"])
+      for (const v of [l.carte, l.resolution, l.detail, l.fps, l.minimum ?? "—", l.bas, l.p95, l.retard + " %"])
         row.insertCell().textContent = String(v);
+      row.cells[4].className = (l.minimum ?? 0) >= cible ? "tenu" : "lent";
       row.cells[3].className = l.fps >= cible ? "tenu" : "lent";
     }
-    resultat.querySelector("strong")!.textContent = moteur;
+    const duree = tableau.reduce((n,r)=>n+r.duree,0), creux=tableau.reduce((n,r)=>n+r.creux,0);
+    resultat.querySelector("strong")!.textContent = moteur + " · " +
+      (duree ? (duree-creux) + "/" + duree + " s à " + cible + " FPS ou plus" : "Mesure trop courte");
     document.getElementById("exporter")!.onclick = () => {
       const a = document.createElement("a");
       a.download = "tofaille-benchmark.json";
       a.href = URL.createObjectURL(
-        new Blob([JSON.stringify({ cible, tableau }, null, 2)], { type: "application/json" }),
+        new Blob([JSON.stringify({ version:"0.44", cible, tableau }, null, 2)], { type: "application/json" }),
       );
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 3000);

@@ -1,6 +1,12 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.42.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.44.
+
+## V0.44 • Équilibrage et fluidité
+
+En solo à partir de la deuxième vague, les impacts reçus en 320 ms coûtent au plus 25 PV en Facile, 38 en Moyen et 54 en Difficile. Les arrivées sont échelonnées pendant les combats chargés. Les boss des petites cartes ont moins de vie et le temps de préparation des charges laisse une fenêtre pour esquiver.
+
+Les rafales actualisent seulement le compteur de munitions. Les animations hors champ, les débris et la prédiction de chute coûtent moins cher sur les appareils limités. Le benchmark indique la seconde complète la plus lente et le nombre de secondes atteignant 40 FPS. Les mesures se font sur l’appareil qui lance le test.
 
 ## V0.42 • Les défis du massif
 
@@ -36,7 +42,7 @@ Sur les trois cartes solo, chaque vague ordinaire à partir de la deuxième prop
 Le jeu ajuste automatiquement le rendu pour viser **au moins 40 images par seconde**, même en combat. Le résultat dépend de la puissance et de la température de l’appareil.
 
 - Le chargement tient compte du matériel et mesure deux vues de la carte. Le jeu mémorise le palier atteint sur chaque carte.
-- En partie, le jeu réduit les détails si la cadence reste sous 45 FPS. Sous 42 FPS, une seule mesure basse suffit. Il essaie ensuite de remonter si les combats laissent assez de marge.
+- En partie, le jeu réduit les détails si la cadence reste sous 45 FPS. Sous 43,5 FPS sur mobile ou 42 FPS sur ordinateur, une seule mesure basse suffit tant que la cible est de 45 FPS. Il essaie ensuite de remonter si les combats laissent assez de marge.
 - **Sur téléphone**, les 14 paliers vont de 0 à 13. À partir de quatre secondes de combat à 53 FPS ou plus, le jeu peut essayer le palier suivant. Si la cadence chute, il revient en arrière et attend au moins vingt secondes avant de retenter ce palier. Le délai augmente en cas d’échecs répétés. Le plafond de 60 FPS limite la chauffe.
 - Les paliers 11 à 13 affinent l’image et maintiennent les modèles détaillés de végétation plus loin. La résolution interne reste limitée à 2,15 millions de pixels sur les grands écrans mobiles. Les changements de taille des ombres attendent une accalmie. En pause, **Réglages et aide** indique le palier et la résolution de rendu.
 - **Sur ordinateur**, les 16 paliers combinent densité du décor, résolution et effets. La plus haute définition est réservée aux machines qui s’approchent de 60 FPS. Si le palier minimal reste trop lent, le jeu utilise le décor allégé au prochain chargement pendant une semaine.

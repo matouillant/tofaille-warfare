@@ -21,8 +21,8 @@
       <div id="phase" role="status"></div>
       <div id="resultat" hidden>
         <strong></strong>
-        <table><thead><tr><th>Carte</th><th>Pixels¹</th><th>Détail</th><th>FPS</th><th>Bas 1 %</th><th>P95 ms</th><th>Hors délai</th></tr></thead><tbody></tbody></table>
-        <p>¹ Résolution finale. Détail : palier choisi par le jeu, sur l’échelle de l’appareil. Après 5 s de chauffe, mesure sur 30 s. Le P95 donne le temps sous lequel passent 95 % des images. Le bas 1 % résume les images les plus lentes.</p>
+        <table><thead><tr><th>Carte</th><th>Pixels¹</th><th>Détail</th><th>FPS</th><th>Min 1 s</th><th>Bas 1 %</th><th>P95 ms</th><th>Hors délai</th></tr></thead><tbody></tbody></table>
+        <p>¹ Résolution et palier finaux. Après 5 s de chauffe, mesure sur 30 s. Min 1 s indique la seconde la plus lente. Le bas 1 % résume les images les plus lentes. Le P95 indique le délai respecté par 95 % des images.</p>
         <button id="exporter" type="button">Exporter en JSON</button>
       </div>
       <a href="./">Retour au jeu</a>
@@ -295,7 +295,7 @@
             <div id="book"></div>
           </details>
           <footer>
-            <span id="renderer">Rendu 3D</span><span>V0.42</span>
+            <span id="renderer">Rendu 3D</span><span>V0.44</span>
           </footer>
         </details>
         </div>

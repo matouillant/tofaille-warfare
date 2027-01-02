@@ -1451,7 +1451,7 @@ function updateInventory() {
     b.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       if (e.pointerType !== "touch") return selectWeapon(i);
-      // The inventory is rebuilt on every shot. Listen on window until release.
+      // A pickup may replace the slot during this press. Track the pointer until release.
       let held = false;
       const timer = setTimeout(() => {
         held = true;
@@ -1802,7 +1802,7 @@ function animerVivants(dt: number) {
       if (q) mesh.position.set(q.x, q.y, q.z);
     }
   }
-  const vu = leger ? champ(0.25) : () => true;
+  const vu = champ(0.25);
   for (const e of enemies) {
     e.corps.dormir(!vu(e.root.position, 3));
     e.corps.animer(dt, walk);
@@ -1812,7 +1812,10 @@ function animerVivants(dt: number) {
       if (!e.odeur) crier(voixDe(e), "repos", e.root.position, e.boss ? 1.4 : 1, grave(e));
     }
   }
-  for (const s of supplies) s.corps?.animer(dt, walk);
+  for (const s of supplies) if (s.corps) {
+    s.corps.dormir(!vu(s.root.position,2));
+    s.corps.animer(dt,walk);
+  }
   for (const c of [...chutes]) {
     c.t -= dt;
     c.e.corps.animer(dt);
@@ -1978,12 +1981,32 @@ function installer(a: Venu, vers = soi.pos) {
   const dossard = a.kind === 5 && !a.boss && !a.mini && (a.dossard ?? !dossardParti);
   if (dossard) dossardParti = true;
   const e = acteur(a.kind, root, a.boss, dossard, a.mini);
-  if (defi === "revanche" && e.kind === 2) e.hp = e.pvMax = Math.round(e.hp * 1.28);
+  if (defi === "revanche" && e.kind === 2)
+    e.hp = e.pvMax = Math.round(e.hp * (niveau.id==="facile" ? 1.12 : 1.24));
+  if (soloDefi() && e.boss) {
+    // The guard is already part of this fight. Reduce the early damage sponge.
+    e.hp = e.pvMax = Math.round(e.hp * (niveau.id==="facile" ? .70 : niveau.id==="moyen" ? .83 : .97));
+  }
   if (soloDefi() && e.boss && e.kind === 1) {
     const planche = MeshBuilder.CreateBox("Planche à découper",{width:1.32,height:1.44,depth:.11},scene);
-    planche.material = material("Hêtre","#a46231");
+    planche.material = matiere("planches",scene,leger);
+    planche.receiveShadows=true;
+    const poignee = MeshBuilder.CreateBox("Manche",{width:.27,height:.31,depth:.11},scene);
+    poignee.parent=planche;
+    poignee.position.set(0,.82,0);
+    poignee.material=planche.material;
+    poignee.isPickable=false;
+    const cerclage = [-1,1].map(sens=>{
+      const fer=MeshBuilder.CreateBox("Ferrure",{width:1.34,height:.075,depth:.14},scene);
+      fer.position.y=sens*.57;
+      return fer;
+    });
+    const fer=Mesh.MergeMeshes(cerclage,true)!;
+    fer.material=matiere("fer",scene,leger);
+    fer.parent=planche;
+    fer.isPickable=false;
     planche.parent = root;
-    planche.position.set(0,1.72,.69);
+    planche.position.set(0,1.61,.69);
     planche.isPickable = false;
     planche.setEnabled(false);
     e.protection = planche;
@@ -2026,11 +2049,13 @@ function destinataire(kind: number, boss: boolean): Joueur | undefined {
 }
 function arriver(dt: number) {
   // Nobody at hand: the next ones hurry. Surrounded: they give some respite.
-  const contact = Math.min(
-    ...debout().map(
-      (j) => enemies.filter((e) => Vector3.DistanceSquared(e.root.position, j.pos) < 484).length,
-    ),
-  );
+  if (!file.length) return;
+  let contact = Infinity;
+  for (const j of joueurs) if (j.hp>0) {
+    let pres=0;
+    for (const e of enemies) if (Vector3.DistanceSquared(e.root.position,j.pos)<484) pres++;
+    contact = Math.min(contact,pres);
+  }
   if (introduction) {
     const avant = tempsIntro;
     tempsIntro += dt;
@@ -2042,8 +2067,11 @@ function arriver(dt: number) {
     }
   }
   const hate = introduction ? 1 : contact < 2 ? 3 : contact < 4 ? 1.5 : contact > 6 ? 0.5 : 1;
+  // The full wave still has to be beaten. Stagger arrivals during busy solo fights.
+  const limite = soloDefi() ? Math.min(affluence, (niveau.id==="facile"?7:niveau.id==="moyen"?9:11)
+    + Math.min(3,Math.floor(wave/5))) : affluence;
   for (const a of file) a.t -= dt * hate;
-  for (let i = 0; i < file.length && file[i].t <= 0 && enemies.length < affluence; ) {
+  for (let i = 0; i < file.length && file[i].t <= 0 && enemies.length < limite; ) {
     const a = file[i],
       g = a.groupe;
     // A species already well represented waits for its turn; the others go past it.
@@ -2190,7 +2218,7 @@ function ouvrirDefi() {
   if (!soloDefi()) return;
   defi = programme(level.base, wave, niveau.boss);
   if (defi === "convoi" || defi === "marmite")
-    refuge = new Refuge(scene,defi === "convoi",material,walk);
+    refuge = new Refuge(scene,defi === "convoi",material,walk,leger);
   if (defi === "reserve") {
     ammo[0] = 6;
     if (!ammo.slice(1).some(Boolean)) { ammo[4] = 30; proposer(4); }
@@ -2223,6 +2251,7 @@ function suivreDefi(dt:number) {
 }
 function newWave() {
   wave++;
+  rafaleFin = degatsRecus = 0;
   ouvrirDefi();
   dossardParti = false;
   const effectif = Math.max(
@@ -2489,10 +2518,12 @@ function createProjectile(
   dir: Vector3,
   hostile = false,
   tireur = moi,
-  { n = 0, recul = 0, fictif = false } = {},
+  { n = 0, recul = 0, fictif = false, meule = false } = {},
 ) {
   const d = data[w];
-  const m = MeshBuilder.CreateSphere(
+  const m = meule ? MeshBuilder.CreateCylinder("Meule",{
+    diameter:.35, height:.13, tessellation:18,
+  },scene) : MeshBuilder.CreateSphere(
     "Projectile",
     {
       diameter: w === 7 ? 0.058 : w === 4 ? 0.11 : w === 2 ? 0.27 : 0.22,
@@ -2501,7 +2532,8 @@ function createProjectile(
     scene,
   );
   m.material = material("food" + w, d.color);
-  if (hostile && mill) {
+  if (meule) m.material = material("Meule","#f5b039");
+  else if (hostile && mill) {
     m.material = material("éclat de sapin","#996440");
     m.scaling.set(.66,2.1,.61);
   }
@@ -2513,7 +2545,7 @@ function createProjectile(
   }
   if (w === 2) m.scaling.set(2, 0.55, 0.55);
   if (w === 5) m.scaling.set(1.4, 0.5, 0.75);
-  if (w === 0 && !(hostile && mill)) m.scaling.set(0.9, 0.8, 1.3);
+  if (w === 0 && !meule && !(hostile && mill)) m.scaling.set(0.9, 0.8, 1.3);
   if (!m.isVisible) m.scaling.setAll(1);
   if (!hostile && d.radius)
     m.getChildMeshes().forEach((x) => (x.isVisible = false));
@@ -2569,7 +2601,14 @@ function fire() {
   if (isFinite(ammo[w])) ammo[w]--;
   duration = throwing = [0.31, 0.76, 0.62, 0.69, 0.095, 0.64, 0.62, 0.2][w];
   pending = w;
-  updateInventory();
+  // A burst only changes one number. Preserve every slot and in-flight press.
+  if (Number.isFinite(ammo[w])) {
+    const b = $("inventory").children[w];
+    if (b) {
+      b.querySelector("u")!.textContent = "×" + ammo[w];
+      $("ammoCount").textContent = String(ammo[w]);
+    } else updateInventory();
+  }
 }
 
 let reserve = 0,
@@ -2786,8 +2825,17 @@ function bilan() {
       : "Record de la carte : " + nombre(ancien) + ".")
   );
 }
+let rafaleFin = 0, degatsRecus = 0;
 function damagePlayer(n: number, de?: { x: number; z: number }) {
   if (banc || gameover) return;
+  if (soloDefi() && wave>1) {
+    // Limit a volley landing in the same instant, without cancelling the next swing.
+    if (elapsed>=rafaleFin) { rafaleFin=elapsed+.32; degatsRecus=0; }
+    const plafond = niveau.id==="facile" ? 25 : niveau.id==="moyen" ? 38 : 54;
+    n = Math.min(n,Math.max(0,plafond-degatsRecus));
+    if (!n) return;
+    degatsRecus+=n;
+  }
   etreTouche(de);
   soi.suite = 0;
   hp = Math.max(0, hp - n);
@@ -3456,18 +3504,20 @@ function gather() {
       nearest = s;
       best = dist + (s.hp ? 15 : 0);
     }
+    if (dist >= (mobile ? 8 : 16) && w !== tracked) {
+      cacher(label);
+      continue;
+    }
     const top = p.add(V(0, s.hp ? 1.36 : w === 5 ? 0.72 : 1.32, 0));
     const ou =
-      (dist < (mobile ? 8 : 16) || w === tracked) &&
-      !(labels.has(root) && labels.get(root)!.until > elapsed) &&
-      wallHit(pos, top) === Infinity &&
-      project(top);
+      !(labels.has(root) && labels.get(root)!.until > elapsed) && project(top);
     if (
       !ou ||
       ou.y > ecran.h - (ecran.l < 600 ? 155 : 110) ||
       ou.y < 85 ||
       ou.x < 55 ||
-      ou.x > ecran.l - 55
+      ou.x > ecran.l - 55 ||
+      wallHit(pos, top) !== Infinity
     )
       cacher(label);
     else {
@@ -3726,7 +3776,8 @@ function landing() {
     el.hidden = true;
     return;
   }
-  if (elapsed - calculatedAt < 0.04 && previousWeapon === weapon) return;
+  const delai = mobile && regulateur.cran < 5 ? .065 : .04;
+  if (elapsed - calculatedAt < delai && previousWeapon === weapon) return;
   previousWeapon = weapon;
   calculatedAt = elapsed;
   const start = cam.position.clone(),
@@ -3771,8 +3822,8 @@ function markers() {
         0,
       ),
     );
-    const ou = wallHit(cam.position, top) === Infinity && project(top);
-    if (ou) placerEn(b.el, ou);
+    const ou = project(top);
+    if (ou && wallHit(cam.position, top) === Infinity) placerEn(b.el, ou);
     else cacher(b.el);
   }
 }
@@ -3946,7 +3997,7 @@ function advance(p: Projectile, dt: number) {
   }
   const a = p.last,
     b = m.position.clone(),
-    r = p.w === 7 ? 0.029 : p.w === 4 ? 0.055 : p.w === 2 ? 0.14 : 0.11;
+    r = p.w === 7 ? 0.029 : p.w === 4 ? 0.055 : p.w === 2 ? 0.14 : m.name==="Meule" ? .16 : 0.11;
   if (d.radius && Vector3.DistanceSquared(p.from, b) > 0.1)
     m.getChildMeshes().forEach((x) => (x.isVisible = true));
   const auSol = floorHit(a, b, r, terrain),
@@ -5138,7 +5189,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
       e.cycle=(avant+dt)%8;
       if (avant<4.2 && e.cycle>=4.2) {
         e.protection.setEnabled(true);
-        notify("Planche levée · Vise la tête ou contourne-le");
+        son("bois1",{p,volume:.7});
       }
       if (e.cycle < avant) {
         e.protection.setEnabled(false);
@@ -5255,7 +5306,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
       const cap = Math.atan2(cibleDefi.x-p.x,cibleDefi.z-p.z);
       tourner(cap,6);
       if (d>1.8) {
-        const v=dt*f.vitesse*(e.slow>0?.38:1);
+        const v=dt*f.vitesse*(e.slow>0 ? .38 : 1);
         if (avancer(Math.sin(cap)*v,Math.cos(cap)*v)) {
           p.y=walk(p.x,p.z);
           return false;
@@ -5328,21 +5379,21 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
   if (charge) {
     if (bait) e.charge = Math.min(e.charge, 1);
     else if (dist < 11 * Math.min(1.3, k) && dist > 3.4 && e.charge <= 0 && vue) {
-      if (e.kind === 3 && !legendaire && dist < 6.5 && dist > 4) {
+      if (e.kind === 3 && !legendaire && defi!=="ruee" && dist < 6.5 && dist > 4) {
         e.bond = {t:0,de:p.clone(),a:V(pos.x,0,pos.z)};
         e.charge = 2.4;
         crier("chamois","attaque",p);
         return false;
       }
-      e.charge = bucheron || legendaire ? 4.65 : 3.75;
+      e.charge = bucheron || legendaire ? 4.65 : defi==="ruee" && e.kind===3 ? 4.32 : 3.75;
       e.cap = Math.atan2(pos.x - p.x, pos.z - p.z);
-      if (bucheron || e.boss || Math.random() < 0.5)
+      if (bucheron || e.boss || defi==="ruee" || Math.random() < 0.5)
         notify((e.boss?.nom ?? f.nom) + " en charge !");
       crier(voixDe(e), "attaque", p, 1.3, grave(e));
     }
     e.charge = Math.max(0, e.charge - dt);
   }
-  if ((bucheron || legendaire) && e.charge > 3.75) {
+  if (charge && e.charge > 3.75) {
     e.root.rotation.y = e.cap;
     e.attack = f.recharge;
     return false;
@@ -5480,7 +5531,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
         e.repos=2.8;
         e.cycle=(e.cycle??0)+1;
         if (e.cycle%2===1 && !chute) {
-          chute=new Abattage(scene,material,V(pos.x,walk(pos.x,pos.z),pos.z),e.root.rotation.y);
+          chute=new Abattage(scene,material,V(pos.x,walk(pos.x,pos.z),pos.z),e.root.rotation.y,leger);
           notify("Chute de sapin · Sors des lignes orange !");
         }
       }
@@ -5518,12 +5569,8 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
         const a = (i - (n - 1) / 2) * 0.15,
           c = Math.cos(a),
           q = Math.sin(a);
-        createProjectile(0, from, V(vers.x * c + vers.z * q, vers.y, vers.z * c - vers.x * q), true);
-        if (e.protection) {
-          const meule = projectiles.at(-1)!.mesh;
-          meule.material = material("Meule","#f5b039");
-          meule.scaling.set(1.7,.62,1.7);
-        }
+        createProjectile(0, from, V(vers.x * c + vers.z * q, vers.y, vers.z * c - vers.x * q),
+          true, moi, {meule: !!e.protection});
       }
       e.attack = 2.6;
     } else e.attack = 0.8;
@@ -5633,6 +5680,7 @@ function update(dt: number, realDt = dt) {
       for (const j of joueurs) champs[j.place].avancer(j.pos.x, j.pos.z, dt);
     arriver(dt);
     if (defi || chute) suivreDefi(dt);
+    if (!active) return;
     for (const e of [...enemies]) {
       if (!active) return;
       const attire = conduire(e, dt, baits);
@@ -5788,6 +5836,7 @@ function pause(fromPeer = false) {
 }
 function reset() {
   rangerDefi();
+  rafaleFin = degatsRecus = 0;
   cacher($("ficheArme"));
   inspection = reposMain = 0;
   cuisine.reset();
@@ -5926,6 +5975,8 @@ function cadrer() {
 function detailler(d: Detail, tranquille = false) {
   const avant = detail;
   detail = { ...d };
+  // Preserve close-range materials and hit feedback. Scale only debris.
+  effets?.budget(leger ? (d.image < 3 ? .23 : d.image < 6 ? .32 : .4) : d.image < 3 ? .58 : 1);
   if (avant?.image !== d.image) {
     const i = gamme[d.image];
     cadrer();

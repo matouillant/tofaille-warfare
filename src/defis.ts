@@ -1,4 +1,5 @@
-import { MeshBuilder, TransformNode, Vector3, type Scene, type Material } from "@babylonjs/core";
+import { Mesh, MeshBuilder, TransformNode, Vector3, type Scene, type Material } from "@babylonjs/core";
+import { matiere } from "./batiments";
 import { Vivant } from "./vivants";
 
 export { defis, programme, type Defi } from "./programme";
@@ -11,11 +12,12 @@ export class Refuge {
   temps = 0;
   groupe: TransformNode;
   troupeau: Vivant[] = [];
-  constructor(scene: Scene, convoi:boolean, mat: Palette, sol:Sol) {
+  constructor(scene: Scene, convoi:boolean, mat: Palette, sol:Sol, leger:boolean) {
     const racine = this.groupe = new TransformNode("À protéger",scene);
     const rond = (parent:TransformNode,nom:string,c:string,d:number,h:number,y:number) => {
       const m = MeshBuilder.CreateCylinder(nom,{height:h,diameter:d,tessellation:20},scene);
-      m.material = mat(nom,c);
+      m.material = nom==="Fonte" ? matiere("fer",scene,leger) :
+        nom==="Tartiflette" ? matiere("pate",scene,leger) : mat(nom,c);
       m.parent = parent;
       m.position.y = y;
       m.isPickable = false;
@@ -48,6 +50,16 @@ export class Refuge {
         anse.rotation.x = Math.PI/2;
       }
     }
+    // Bake static pieces per material. The pot uses five draws instead of seventeen.
+    if (!convoi) {
+      const lots=new Map<Material,Mesh[]>();
+      for(const m of racine.getChildMeshes()) if(m instanceof Mesh && m.material) {
+        const lot=lots.get(m.material) ?? [];
+        lot.push(m);
+        lots.set(m.material,lot);
+      }
+      for(const lot of lots.values()) if(lot.length>1) Mesh.MergeMeshes(lot,true)!.parent=racine;
+    }
     const cercle=MeshBuilder.CreateTorus("Protection",{diameter:2.6,thickness:.058,tessellation:32},scene);
     cercle.material=mat("Balise","#49deff");
     cercle.position.y=.095;
@@ -56,7 +68,7 @@ export class Refuge {
   }
   avancer(dt:number,sol:Sol) {
     this.temps+=dt;
-    const t=this.temps*.43, z=this.troupeau.length ? -3.2-2.55*Math.cos(t) : -2;
+    const t=this.temps*.54, z=this.troupeau.length ? -1.35-1.6*Math.cos(t) : -2;
     this.groupe.position.set(0,sol(0,z),z);
     for(const animal of this.troupeau) {
       const p=animal.root.position;
@@ -77,7 +89,7 @@ export class Abattage {
   racine:TransformNode;
   pivot:TransformNode;
   temps=0;
-  constructor(scene:Scene,mat:Palette,centre:Vector3,angle:number) {
+  constructor(scene:Scene,mat:Palette,centre:Vector3,angle:number,leger:boolean) {
     const root=this.racine=new TransformNode("Abattage",scene);
     root.position.copyFrom(centre);
     root.rotation.y=angle;
@@ -85,7 +97,7 @@ export class Abattage {
     pivot.parent=root;
     pivot.position.set(0,.27,-4);
     const tronc=MeshBuilder.CreateCylinder("Sapin",{diameterBottom:.58,diameterTop:.21,height:8,tessellation:10},scene);
-    tronc.material=mat("Écorce","#6a4328");
+    tronc.material=matiere("ecorce",scene,leger);
     tronc.parent=pivot; tronc.position.y=4;
     for(let i=0;i<3;i++){
       const branches=MeshBuilder.CreateCylinder("Ramure",{diameterBottom:2.4-.49*i,diameterTop:0,height:3,tessellation:9},scene);
