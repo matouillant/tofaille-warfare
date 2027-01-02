@@ -400,7 +400,7 @@ export const MIGNON = { echelle: 0.68, tete: 1.5, pv: 0.4, degats: 0.5, vitesse:
 /** He reigns over the three maps, and comes first. */
 const roi: Patron = {
   kind: 1,
-  nom: "LE ROI DE LA PATATE",
+  nom: level.enclos ? "LE ROI DES MARCAIRES" : "LE ROI DE LA PATATE",
   echelle: 1.55,
   pv: 11,
   degats: 1.3,
@@ -418,11 +418,11 @@ export const patrons: Patron[] = [
         { kind: 0, nom: "LE PÈRE MARCAIRE", echelle: 1.35, pv: 13, degats: 2, vitesse: 1.1, mignons: "MINI-MARCAIRES" },
       ],
       scierie: [
-        { kind: 2, nom: "LE PATRON", echelle: 1.38, pv: 8, degats: 1.4, vitesse: 1.15, mignons: "MINI-BÛCHERONS" },
+        { kind: 2, nom: level.enclos ? "LE GRAND BÛCHERON" : "LE PATRON", echelle: 1.38, pv: 8, degats: 1.4, vitesse: 1.15, mignons: "MINI-BÛCHERONS" },
         { kind: 8, nom: "LE DIX-CORS", echelle: 1.3, pv: 6, degats: 1.4, vitesse: 1, mignons: "MINI-CERFS" },
       ],
       cretes: [
-        { kind: 3, nom: "LE ROI DES CRÊTES", echelle: 1.75, pv: 21, degats: 2.2, vitesse: 1, mignons: "CABRIS" },
+        { kind: 3, nom: level.enclos ? "LE CHAMOIS LÉGENDAIRE" : "LE ROI DES CRÊTES", echelle: 1.75, pv: 21, degats: 2.2, vitesse: 1, mignons: "CABRIS" },
         { kind: 9, nom: "LE GRIPPEMINAUD", echelle: 1.8, pv: 17, degats: 1.6, vitesse: 0.95, mignons: "MINI-LYNX" },
       ],
     } as Record<string, Patron[]>

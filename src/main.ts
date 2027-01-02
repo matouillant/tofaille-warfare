@@ -1,3 +1,4 @@
+import { Abattage, Refuge, defis, programme, type Defi } from "./defis";
 import { costumer } from "./costumes";
 import { paysage, sculpture } from "./paysage";
 import { Cuisine, cartes, recettes, talents } from "./recettes";
@@ -344,6 +345,9 @@ let held: TransformNode,
 type Obstacle = { x: number; z: number; rx: number; rz: number; /** part of the fence */ bord?: boolean };
 const obstacles: Obstacle[] = [];
 type Enemy = {
+  protection?: Mesh;
+  cycle?: number;
+  repos?: number;
   net?: number;
   root: TransformNode;
   corps: Vivant;
@@ -1974,6 +1978,16 @@ function installer(a: Venu, vers = soi.pos) {
   const dossard = a.kind === 5 && !a.boss && !a.mini && (a.dossard ?? !dossardParti);
   if (dossard) dossardParti = true;
   const e = acteur(a.kind, root, a.boss, dossard, a.mini);
+  if (defi === "revanche" && e.kind === 2) e.hp = e.pvMax = Math.round(e.hp * 1.28);
+  if (soloDefi() && e.boss && e.kind === 1) {
+    const planche = MeshBuilder.CreateBox("Planche à découper",{width:1.32,height:1.44,depth:.11},scene);
+    planche.material = material("Hêtre","#a46231");
+    planche.parent = root;
+    planche.position.set(0,1.72,.69);
+    planche.isPickable = false;
+    planche.setEnabled(false);
+    e.protection = planche;
+  }
   e.cap = root.rotation.y;
   if (a.ciel) {
     e.alt = rng(9, 12);
@@ -2139,7 +2153,7 @@ function choisirBonus() {
       guide();
       newWave();
       begin();
-      notify(titre + " · Vague " + wave);
+      notify(defi ? defis[defi][1] : titre + " · Vague " + wave);
     };
     nav.append(btn);
   }
@@ -2156,8 +2170,60 @@ function devant() {
   }
   return undefined;
 }
+let defi: Defi | undefined, refuge: Refuge | undefined, chute: Abattage | undefined;
+let brumeAvant: number | undefined, secours = 0, perdu = false, impactRefuge = 0;
+const soloDefi = () => !online && !grande && !banc;
+function rangerDefi() {
+  refuge?.finir();
+  refuge = undefined;
+  chute?.racine.dispose();
+  chute = undefined;
+  if (brumeAvant !== undefined) scene.fogDensity = brumeAvant;
+  brumeAvant = undefined;
+  if (defi === "reserve") ammo[0] = Infinity;
+  defi = undefined;
+  perdu = false;
+  secours = impactRefuge = 0;
+}
+function ouvrirDefi() {
+  rangerDefi();
+  if (!soloDefi()) return;
+  defi = programme(level.base, wave, niveau.boss);
+  if (defi === "convoi" || defi === "marmite")
+    refuge = new Refuge(scene,defi === "convoi",material,walk);
+  if (defi === "reserve") {
+    ammo[0] = 6;
+    if (!ammo.slice(1).some(Boolean)) { ammo[4] = 30; proposer(4); }
+  }
+  if (defi === "fumee") {
+    brumeAvant = scene.fogDensity;
+    scene.fogDensity = .058;
+  }
+}
+function suivreDefi(dt:number) {
+  if (nextWave > 0) return;
+  if (refuge && !perdu) refuge.avancer(dt,walk);
+  if (defi === "reserve" && !ammo[0]) {
+    // Always leave a way out, even with no ammo and every supply on cooldown.
+    secours += dt;
+    if (secours >= 6) {
+      secours = 0;
+      ammo[0] = 2;
+      updateInventory();
+      notify("Fond du sac · 2 patates");
+    }
+  }
+  if (chute) {
+    if (chute.avancer(dt,cam.position)) hurt(soi,Math.round(20*niveau.degats),-1,chute.racine.position);
+    if (chute.temps > 2.45) {
+      chute.racine.dispose();
+      chute = undefined;
+    }
+  }
+}
 function newWave() {
   wave++;
+  ouvrirDefi();
   dossardParti = false;
   const effectif = Math.max(
     3,
@@ -2171,6 +2237,13 @@ function newWave() {
     // The ordinary cast leaves his species to the boss and his guard.
     const autres = [...new Set(distribution)].filter((k) => k !== chef.kind);
     distribution = distribution.map((k, i) => (k === chef.kind ? autres[i % autres.length] : k));
+  }
+  if (defi === "ruee" || defi === "revanche") {
+    const special = defi === "ruee" ? 3 : 2;
+    // Keep at least two other species and the same total wave size.
+    const autres = distribution.filter(k=>k!==special);
+    const n = Math.min(effectif-2, Math.ceil(effectif*.48));
+    distribution = Array(n).fill(special).concat(Array.from({length:effectif-n},(_,i)=>autres[i%autres.length]));
   }
   convier(distribution);
   introduction = wave === 1 && !online && !grande && !banc;
@@ -2202,6 +2275,8 @@ function newWave() {
       String(wave).padStart(2, "0") +
       (chef ? " — UN BOSS ET SES MIGNONS APPROCHENT" : " — " + noms.join(", ")),
   );
+  if (defi) notify(defis[defi][1]);
+  if (wave > 1 && soloDefi()) guide();
   son("vague", { volume: 0.55 });
   nextWave = 0;
 }
@@ -2258,7 +2333,7 @@ function recompenser(j: Joueur) {
 }
 function toucherPrime(plein: boolean) {
   if (plein) {
-    ammo = ammo.map((n, i) => (n > 0 ? data[i].count : n));
+    ammo = ammo.map((n, i) => (i && n > 0 ? data[i].count : n));
     updateInventory();
   }
   ligne(plein ? "Prime · +25 PV et armes rechargées" : "Prime · +25 PV", true);
@@ -2326,6 +2401,10 @@ function surveiller(dt: number) {
   carteA = elapsed + (leger ? 0.1 : 0.05);
   afficherSerie();
   const points: Point[] = [];
+  if (refuge && !perdu) {
+    const {x,z} = refuge.groupe.position;
+    points.push({x,z,genre:"allie",couleur:"#56effa"});
+  }
   for (const s of supplies)
     if (!s.ready && !s.hp && (s.w === 8 ? hp < pvMax() : ammo[s.w] < data[s.w].count))
       points.push({ x: s.root.position.x, z: s.root.position.z, genre: s.w === 8 ? "soin" : "arme" });
@@ -2354,11 +2433,16 @@ function eliminer(e: Enemy) {
   }
   if (!enemies.length && !file.length) {
     nextWave = !online && !banc && wave % 2 ? 1.3 : 5;
+    if (defi && !perdu) {
+      gagner(250 + 25 * Math.min(wave,20), defis[defi][0] + " · Réussi", true);
+      hp = Math.min(pvMax(),hp+8);
+    }
     notify("Vague repoussée !");
   }
 }
 function damageEnemy(e: Enemy, base: number, partie: Partie = "corps", reaction = true) {
   if (banc || e.hp <= 0) return;
+  if ((e.repos ?? 0) > 0) base *= 1.55;
   const amount = Math.round(
     base * (partie === "tete" && e.boss ? 1.7 : effet[partie]),
   );
@@ -2467,6 +2551,13 @@ function createProjectile(
 }
 function fire() {
   if (!hp || !active || cool > 0 || pending >= 0) return;
+  if (ammo[weapon] <= 0 && defi === "reserve" && !ammo[0]) {
+    const autre = ammo.findIndex((a,i)=>i>0 && a>0);
+    if (autre>0) selectWeapon(autre);
+    else notify("Plus de patates · Cherche les points jaunes");
+    cool = .3;
+    return;
+  }
   if (ammo[weapon] <= 0) {
     track(weapon);
     selectWeapon(0);
@@ -2761,6 +2852,7 @@ const specs = [
   "175 dégâts · Noyau de précision · Zoom ×4",
 ];
 function caracteristiques(w:number) {
+  if (w===0 && defi==="reserve") return Math.round(forcePatate()) + " dégâts · Stock limité";
   if (w===0 && !online) return Math.round(forcePatate()) + " dégâts · Tir droit, réserve illimitée";
   if (w===3 && talent("munster")) return specs[w].replace("6 m","9 m");
   if (w===5 && talent("lard")) return specs[w].replace("18 m","27 m");
@@ -3969,6 +4061,13 @@ function advance(p: Projectile, dt: number) {
           if (propage) recette(3);
         }
       }
+      if (cible.protection?.isEnabled() && hit.partie === "corps") {
+        const d = p.from.subtract(pos), cap = cible.root.rotation.y;
+        if (d.x*Math.sin(cap) + d.z*Math.cos(cap) > 0) {
+          force *= .14;
+          son("bois1",{p:at,volume:.7,repos:.25});
+        }
+      }
       damageEnemy(cible, force, hit.partie);
       if (p.w === 7 && talent("perce") && p.hit.size < 3) continue;
     } else if (hit.pig) {
@@ -5033,6 +5132,27 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
       notify("Mamie soigne " + fiches[patient.kind].nom + " · +" + gain + " PV");
     }
   }
+  if (e.boss && soloDefi()) {
+    if (e.protection) {
+      const avant=e.cycle ?? 0;
+      e.cycle=(avant+dt)%8;
+      if (avant<4.2 && e.cycle>=4.2) {
+        e.protection.setEnabled(true);
+        notify("Planche levée · Vise la tête ou contourne-le");
+      }
+      if (e.cycle < avant) {
+        e.protection.setEnabled(false);
+        e.repos=2.1;
+        decoiffer(e);
+        for (const m of e.parts) if (m.name==="Couronne") m.setEnabled(false);
+      }
+    }
+    if ((e.repos ?? 0)>0) {
+      e.repos = Math.max(0,e.repos!-dt);
+      e.attack=f.recharge;
+      return false;
+    }
+  }
   if (e.kind === 6) son("vtt_roue", { p, volume: 0.5, repos: 1.5, portee: 26 });
   const avancer = (mx: number, mz: number) => {
     // Small steps: at full speed, a bike would jump over a wall between two frames.
@@ -5128,6 +5248,37 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
       break;
     }
   }
+  if (!bait && refuge && !perdu && !e.bond && e.charge <= 2.45 && e.kind !== 6) {
+    const cibleDefi=refuge.groupe.position, d=Vector3.Distance(p,cibleDefi);
+    if (d < 8 && d < Math.sqrt(pres) + 2 && direct(p.x,p.z,cibleDefi.x,cibleDefi.z) &&
+        wallHit(p.add(V(0,.8,0)),cibleDefi.add(V(0,.8,0)))===Infinity) {
+      const cap = Math.atan2(cibleDefi.x-p.x,cibleDefi.z-p.z);
+      tourner(cap,6);
+      if (d>1.8) {
+        const v=dt*f.vitesse*(e.slow>0?.38:1);
+        if (avancer(Math.sin(cap)*v,Math.cos(cap)*v)) {
+          p.y=walk(p.x,p.z);
+          return false;
+        }
+      } else {
+        e.attack -= dt;
+        if (e.attack<=0 && elapsed>=impactRefuge) {
+          impactRefuge = elapsed + .45;
+          e.attack = 1.95;
+          frapper(e,1);
+          refuge.vie = Math.max(0,refuge.vie - Math.round(7*niveau.degats));
+          son("bois1",{p:cibleDefi,volume:.65});
+          if (!refuge.vie) {
+            perdu=true;
+            refuge.finir();
+            refuge=undefined;
+            notify("Défi perdu · Termine la vague pour survivre");
+          }
+        }
+        return false;
+      }
+    }
+  }
   const dist = Math.hypot(pos.x - p.x, pos.z - p.z);
   const portee = f.portee * (e.boss ? 1 + (k - 1) * 0.6 : 1),
     stop = bait ? (but === bait.pos ? 1.18 : 0.09) : portee * 0.72;
@@ -5172,17 +5323,18 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
   // Rush: straight ahead, so a side step avoids it.
   const bucheron = e.kind === 2 && !e.boss && !e.mini;
   const charge = !!f.charge && (e.kind !== 2 || (bucheron && !(introduction && tempsIntro < 11)));
+  const legendaire = e.boss && e.kind===3 && soloDefi();
   const rue = charge && e.charge > 2.45 && e.charge <= 3.75;
   if (charge) {
     if (bait) e.charge = Math.min(e.charge, 1);
     else if (dist < 11 * Math.min(1.3, k) && dist > 3.4 && e.charge <= 0 && vue) {
-      if (e.kind === 3 && dist < 6.5 && dist > 4) {
+      if (e.kind === 3 && !legendaire && dist < 6.5 && dist > 4) {
         e.bond = {t:0,de:p.clone(),a:V(pos.x,0,pos.z)};
         e.charge = 2.4;
         crier("chamois","attaque",p);
         return false;
       }
-      e.charge = bucheron ? 4.65 : 3.75;
+      e.charge = bucheron || legendaire ? 4.65 : 3.75;
       e.cap = Math.atan2(pos.x - p.x, pos.z - p.z);
       if (bucheron || e.boss || Math.random() < 0.5)
         notify((e.boss?.nom ?? f.nom) + " en charge !");
@@ -5190,7 +5342,7 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
     }
     e.charge = Math.max(0, e.charge - dt);
   }
-  if (bucheron && e.charge > 3.75) {
+  if ((bucheron || legendaire) && e.charge > 3.75) {
     e.root.rotation.y = e.cap;
     e.attack = f.recharge;
     return false;
@@ -5198,9 +5350,17 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
   const frein = e.slow > 0 || inZone ? 0.38 : 1;
   const mesure = Math.hypot(dx, dz) || 1;
   if (rue) {
-    const v = f.charge! * niveau.vitesse * frein * dt;
+    const v = f.charge! * niveau.vitesse * frein * dt * (legendaire ? 1.12 + .58*(1-e.hp/e.pvMax) : 1);
     e.root.rotation.y = e.cap;
-    if (!avancer(Math.sin(e.cap) * v, Math.cos(e.cap) * v)) e.charge = 2.4;
+    if (!avancer(Math.sin(e.cap) * v, Math.cos(e.cap) * v)) {
+      e.charge = 2.4;
+      if (legendaire) {
+        e.repos=3;
+        effets.foulee(p,1.8);
+        son("pierre1",{p,volume:1.25});
+        return false;
+      }
+    }
     if ((e.pas += dt) > 0.16) {
       e.pas = 0;
       effets.foulee(p, 0.7);
@@ -5306,13 +5466,24 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
     const avant = e.choc;
     e.choc -= dt;
     if (avant > f.elan && e.choc <= f.elan) {
-      if (dist < 7.5) frapper(e, 1);
+      if (dist < 7.5) {
+        frapper(e, 1);
+        if (soloDefi() && e.kind===2) notify("Onde de choc · Saute !");
+      }
       else e.choc += 1;
     }
     if (e.choc <= 0) {
       e.choc = rng(5, 7);
       const q = p.add(V(Math.sin(e.root.rotation.y) * 1.3, 0.1, Math.cos(e.root.rotation.y) * 1.3));
       secouer(q);
+      if (soloDefi() && e.kind===2) {
+        e.repos=2.8;
+        e.cycle=(e.cycle??0)+1;
+        if (e.cycle%2===1 && !chute) {
+          chute=new Abattage(scene,material,V(pos.x,walk(pos.x,pos.z),pos.z),e.root.rotation.y);
+          notify("Chute de sapin · Sors des lignes orange !");
+        }
+      }
       if (online) send({ t: "choc", p: q.asArray() });
       for (const j of [...joueurs]) {
         const o = j.pos,
@@ -5348,6 +5519,11 @@ function conduire(e: Enemy, dt: number, baits: Zone[]) {
           c = Math.cos(a),
           q = Math.sin(a);
         createProjectile(0, from, V(vers.x * c + vers.z * q, vers.y, vers.z * c - vers.x * q), true);
+        if (e.protection) {
+          const meule = projectiles.at(-1)!.mesh;
+          meule.material = material("Meule","#f5b039");
+          meule.scaling.set(1.7,.62,1.7);
+        }
       }
       e.attack = 2.6;
     } else e.attack = 0.8;
@@ -5456,6 +5632,7 @@ function update(dt: number, realDt = dt) {
     if (!versus)
       for (const j of joueurs) champs[j.place].avancer(j.pos.x, j.pos.z, dt);
     arriver(dt);
+    if (defi || chute) suivreDefi(dt);
     for (const e of [...enemies]) {
       if (!active) return;
       const attire = conduire(e, dt, baits);
@@ -5548,9 +5725,21 @@ function tableau() {
   }
   ecrire("score").texte = nombre(points) + " pts";
   const b = enemies.find((e) => e.boss);
-  $("boss").hidden = !b;
+  $("boss").hidden = !b && !defi;
+  ecrire("boss").classe("defi",!!defi && !b);
+  if (defi && !b) {
+    const etat = perdu ? "Défi perdu" : refuge ? refuge.vie+" PV" :
+      defi==="reserve" ? (ammo[0] ? ammo[0]+" patates" : "Dépannage "+Math.ceil(6-secours)+" s") :
+      (enemies.length+reserve)+" rivaux";
+    ecrire("bossNom").texte=defis[defi][0]+" · "+etat;
+    ecrire("bossVie").largeur=(perdu ? 0 : refuge?.vie ?? 100*(enemies.length+reserve)/Math.max(1,total))+"%";
+  }
   if (b) {
-    ecrire("bossNom").texte = b.boss!.nom;
+    const tactique = !soloDefi() ? "" : (b.repos??0)>0 ? "Vulnérable · +55 % dégâts" :
+      b.protection?.isEnabled() ? "Bouclier · Vise la tête" :
+      b.kind===3 ? (b.charge>3.75 ? "Décale-toi !" : "Attire-le sur un rocher") :
+      b.kind===2 ? "Saute à la frappe" : "";
+    ecrire("bossNom").texte = tactique || b.boss!.nom;
     ecrire("bossVie").largeur = Math.max(0, (100 * b.hp) / b.pvMax) + "%";
   }
 }
@@ -5598,6 +5787,7 @@ function pause(fromPeer = false) {
   );
 }
 function reset() {
+  rangerDefi();
   cacher($("ficheArme"));
   inspection = reposMain = 0;
   cuisine.reset();
@@ -6366,6 +6556,7 @@ export async function init() {
   );
   (window as any).__game = {
     cuisine,
+    get mission(){ return {defi,refuge,chute,perdu}; },
     get net() {
       return {
         online,
@@ -6435,6 +6626,7 @@ export async function init() {
     },
     /** Replace the current wave by this exact cast, spread far away. */
     vague(kinds: number[]) {
+      rangerDefi();
       for (const e of enemies) enterrer({ e });
       introduction = false;
       enemies.length = file.length = 0;

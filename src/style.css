@@ -3380,3 +3380,17 @@ body:not([data-monde]) #overlay {background:linear-gradient(90deg,#08150ff7 0%, 
   body:not([data-monde]) #overlay {background:linear-gradient(#08150f88,#07140feb 55%), url("./paysages.webp") var(--paysage,0%) center / auto 105% no-repeat}
 }
 @media (max-height:520px) {body:not([data-monde]) #overlay {background-color:#07140f;background-blend-mode:normal,soft-light}}
+
+/* Keep the wave objective in the boss bar's slot. */
+#boss.defi b { color:#dcfaff; letter-spacing:.45px; font-family:inherit; font-weight:800;
+  font-size:clamp(11px,1.25vw,16px); background:#102422da; padding:2px 6px; border-radius:3px; }
+#boss.defi .wavebar { height:5px; background:#0c2226d9; border-color:#64dcdd6e; }
+#boss.defi .wavebar i { background:linear-gradient(90deg,#2caba8,#8cf3e8); }
+@media (pointer:coarse) and (orientation:landscape) {
+  #boss.defi { width:46vw; }
+  #boss.defi b { font-size:clamp(10px,1.52vw,13px); }
+  #hud:has(#boss.defi:not([hidden])) #toast { top:28%; max-width:55vw; }
+}
+#hud:has(#boss.defi:not([hidden])) #ficheArme { visibility:visible }
+#hud:has(#ficheArme:not([hidden])) #boss.defi { visibility:hidden }
+#survie p {font-size:13px;line-height:1.45;color:#d4dfd6}

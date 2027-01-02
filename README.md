@@ -1,6 +1,14 @@
 # Tofaille Warfare — La bataille des Vosges
 
-FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.41.
+FPS 3D humoristique en solo ou de deux à quatre joueurs. Défends la ferme-auberge à coups de pommes de terre, tofailles, saucisson, munster, brimbelles et lard appât. Prototype V0.42.
+
+## V0.42 • Les défis du massif
+
+Sur les trois cartes solo, chaque vague ordinaire à partir de la deuxième propose un défi. La rotation dépend du lieu et saute les vagues de boss. La Cour débute avec la défense de la marmite, le Bief avec la revanche des bûcherons et le Col avec la ruée des chamois. Viennent ensuite la pénurie, la transhumance et l’écran de fumée. La météo reste fixe.
+
+- Défends le repère bleu. Les cochons au collier bleu ont une jauge commune. Si la jauge tombe à zéro, tu peux encore survivre à la vague. Chaque défi réussi rapporte 8 PV et des points.
+- En pénurie, commence avec six patates. Une fois le stock épuisé, deux reviennent après six secondes. Ramasse les armes du terrain entre les réapprovisionnements.
+- Le Roi des Marcaires lance des meules et se protège derrière sa planche. Vise la tête ou contourne-le. Le Grand Bûcheron frappe le sol et fait tomber un sapin entre les lignes orange. Saute à la frappe et écarte-toi. Le Chamois légendaire accélère avec les blessures. Amène-le à charger un rocher. Les trois subissent 55 % de dégâts supplémentaires pendant leur récupération.
 
 ## Nouveautés de la V0.38 à la V0.41
 
